@@ -1,0 +1,23 @@
+{
+  "dependencies": {
+    "express": "^4.21.2",
+    "socket.io": "^4.8.1"
+  },
+  "description": "Browser-based online 1v1 fighting game — Combat System 2.0: 6-skill kits on U/I/L/H/G/T (O unbound), tuned frame data",
+  "devDependencies": {
+    "socket.io-client": "^4.8.1"
+  },
+  "engines": {
+    "node": ">=20.19"
+  },
+  "main": "server/index.js",
+  "name": "jujutsu-kaisen-shinjuku-showdown",
+  "private": true,
+  "scripts": {
+    "dev": "node --watch server/index.js",
+    "start": "node server/index.js",
+    "test": "node tests/smoke.test.js && node tests/battle.test.js"
+  },
+  "type": "commonjs",
+  "version": "0.18.0"
+}
