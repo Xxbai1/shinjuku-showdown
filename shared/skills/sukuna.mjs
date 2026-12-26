@@ -1,0 +1,84 @@
+/**
+ * Ryomen Sukuna — skill configuration.
+ * Pure data: the server validates/executes it, the client animates it.
+ * Durations in ticks (60/s). Types: projectile | melee | aoe | buff |
+ * ultimate | domain | awakening.
+ */
+export const SUKUNA_SKILLS = {
+  skill1: {
+    id: 'sukuna-dismantle', kind: 'skill1', key: 'U',
+    name: '解', nameEn: 'Dismantle', icon: '解',
+    description: '无形斩击飞射而出，速度快、可空中释放。',
+    type: 'projectile', cost: 15, cooldownTicks: 150,
+    startup: 9, active: 2, recovery: 16, airAllowed: true,
+    damage: 68, hitstun: 24, blockstun: 13, knockback: 5.5, launch: 0,
+    projectile: { speed: 16.5, radius: 30, lifeTicks: 70, gravity: 0, spawnHeight: 96 },
+    animation: 'point', effect: 'slash-wave', sound: 'slash',
+  },
+  skill2: {
+    id: 'sukuna-cleave', kind: 'skill2', key: 'I',
+    name: '捌', nameEn: 'Cleave', icon: '捌',
+    description: '自动追踪斩击：斩击波锁定对手飞行轨迹追踪，伤害较低但难以躲避，空中也能释放。',
+    type: 'projectile', cost: 20, cooldownTicks: 300,
+    startup: 10, active: 2, recovery: 20, airAllowed: true,
+    damage: 48, hitstun: 22, blockstun: 12, knockback: 4.5, launch: 0,
+    projectile: {
+      speed: 10, radius: 36, lifeTicks: 125, gravity: 0,
+      spawnHeight: 96, homing: true, homingTurn: 0.052,
+    },
+    animation: 'cleave', effect: 'homing-slash', sound: 'cleave',
+  },
+  special: {
+    id: 'sukuna-spiderweb', kind: 'special', key: 'L',
+    name: '蜘蛛之网', nameEn: 'Spiderweb', icon: '网',
+    description: '斩击在地面蔓延成网，范围击飞；空中释放为下坠斩。',
+    type: 'aoe', cost: 35, cooldownTicks: 540,
+    startup: 14, active: 8, recovery: 26, airAllowed: true,
+    damage: 122, hitstun: 34, blockstun: 17, knockback: 6.5, launch: -12,
+    hitbox: { x: 0, y: -46, w: 360, h: 100 },
+    animation: 'slam', effect: 'spiderweb', sound: 'web',
+  },
+  ultimate: {
+    id: 'sukuna-fire-arrow', kind: 'ultimate', key: 'H',
+    name: '竈・火之箭', nameEn: 'Fire Arrow', icon: '竈',
+    description: '将火焰压缩成箭矢射出，贯穿并大爆裂。',
+    type: 'projectile', cost: 60, cooldownTicks: 1080,
+    startup: 30, active: 2, recovery: 34, airAllowed: true,
+    damage: 260, hitstun: 44, blockstun: 22, knockback: 11, launch: -9,
+    projectile: {
+      speed: 18, radius: 46, lifeTicks: 80, gravity: 0,
+      spawnHeight: 100, explosionRadius: 170, piercing: true,
+    },
+    invulnDuringStartup: true,
+    animation: 'bow', effect: 'fire-arrow', sound: 'ultimate-fire',
+  },
+  domain: {
+    id: 'sukuna-malevolent-shrine', kind: 'domain', key: 'G',
+    name: '领域展开・伏魔御厨子', nameEn: 'Malevolent Shrine', icon: '厨',
+    description: '展开领域，必中斩击持续切割对手；对方展开领域时会抵消。',
+    type: 'domain', cost: 80, cooldownTicks: 1680,
+    startup: 38, active: 2, recovery: 26, airAllowed: false,
+    invulnDuringStartup: true,
+    durationTicks: 480, tickInterval: 48, tickDamage: 16,
+    animation: 'domain-sign', effect: 'malevolent-shrine', sound: 'domain',
+  },
+  awakening: {
+    id: 'sukuna-true-form', kind: 'awakening', key: 'T',
+    name: '觉醒・真身显现', nameEn: 'True Form', icon: '醒',
+    description: '四臂真身：伤害+25%、移速+15%，解/捌变为双发斩击，命中吸血，被动回血x3，持续12秒。每局一次。',
+    type: 'awakening', cost: 50, cooldownTicks: 0, oncePerRound: true,
+    startup: 26, active: 2, recovery: 16, airAllowed: true,
+    durationTicks: 720, damageScale: 1.25, speedScale: 1.15, energyRegenPerTick: 0.045,
+    doubleSlash: true, lifestealPerHit: 4, passiveRegenScale: 3,
+    invulnDuringStartup: true,
+    animation: 'awaken', effect: 'true-form', sound: 'awakening',
+  },
+  rct: {
+    id: 'sukuna-rct', kind: 'rct', key: 'R',
+    name: '反转术式', nameEn: 'Reverse Cursed Technique', icon: '反',
+    description: '每局一次：恢复至100% HP，不消耗咒力。只能在地面自由行动时使用，施放中可被打断（打断不消耗次数）。',
+    type: 'rct', cost: 0, cooldownTicks: 0, // once-per-round enforced via fighter.rctUsed at heal time
+    startup: 24, active: 2, recovery: 21, airAllowed: false,
+    animation: 'rct', effect: 'rct', sound: 'rct',
+  },
+};

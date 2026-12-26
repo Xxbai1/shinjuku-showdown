@@ -1,0 +1,137 @@
+/**
+ * Shared combat data — the single source of truth for frame data.
+ * Imported by the browser (ES module) and required by the Node server,
+ * so client animation timing and server hit detection can never drift.
+ *
+ * All durations are in ticks. The simulation runs at a fixed 60 ticks/s,
+ * fighting-game style: startup -> active -> recovery, with cancel windows.
+ */
+
+export const TICK_RATE = 60;
+
+export const ARENA = {
+  width: 1280,
+  height: 720,
+  groundY: 620, // y of the floor (character origin = feet)
+  minX: 40,
+  maxX: 1240,
+};
+
+export const FIGHTER = {
+  maxHp: 1000,
+  hurtbox: { w: 56, h: 132 }, // body box, centered on x, feet at bottom
+  walkSpeed: 5.4, // px per tick
+  airSpeed: 5.7, // freer air movement / cross-ups
+  gravity: 1.02, // px per tick^2
+  jumpVelocity: -16.6,
+  maxFallSpeed: 21,
+  dashSpeed: 13.5,
+  dashTicks: 14,
+  dashCooldownTicks: 20,
+  dashInvuln: { from: 2, to: 9 }, // i-frames inside the dash
+  landingRecoveryTicks: 16, // after being launched / knocked down
+  getupInvulnTicks: 22,
+};
+
+/**
+ * Normal-attack frame data.
+ * hitbox: x = forward offset from body center (mirrored by facing),
+ *         y = offset from feet (negative = up), w/h = size.
+ * cancelFrom: earliest tick a buffered attack press chains to the next hit
+ *             (on hit/block confirm). whiffCancelFrom applies on whiff.
+ */
+export const ATTACKS = {
+  ground1: {
+    id: 'ground1', chainNext: 'ground2', air: false,
+    startup: 6, active: 4, recovery: 14,
+    damage: 55, hitstun: 23, blockstun: 12,
+    knockback: 4.6, launch: 0, stepIn: 2.6,
+    hitbox: { x: 62, y: -96, w: 92, h: 76 },
+    cancelFrom: 11, whiffCancelFrom: 19,
+  },
+  ground2: {
+    id: 'ground2', chainNext: 'ground3', air: false,
+    startup: 7, active: 4, recovery: 16,
+    damage: 68, hitstun: 25, blockstun: 13,
+    knockback: 5.6, launch: 0, stepIn: 3.0,
+    hitbox: { x: 66, y: -100, w: 98, h: 82 },
+    cancelFrom: 12, whiffCancelFrom: 21,
+  },
+  ground3: {
+    id: 'ground3', chainNext: 'ground4', air: false,
+    startup: 9, active: 5, recovery: 18,
+    damage: 82, hitstun: 30, blockstun: 15,
+    knockback: 6.2, launch: 0, stepIn: 3.4,
+    hitbox: { x: 72, y: -104, w: 112, h: 96 },
+    cancelFrom: 13, whiffCancelFrom: 22,
+  },
+  ground4: {
+    id: 'ground4', chainNext: null, air: false,
+    startup: 11, active: 5, recovery: 26,
+    damage: 112, hitstun: 36, blockstun: 17,
+    knockback: 8.4, launch: -13, stepIn: 3.8,
+    hitbox: { x: 76, y: -106, w: 118, h: 100 },
+    cancelFrom: Infinity, whiffCancelFrom: Infinity, // ender: skill-cancel only
+  },
+  air1: {
+    id: 'air1', chainNext: 'air2', air: true,
+    startup: 6, active: 5, recovery: 15,
+    damage: 55, hitstun: 26, blockstun: 12,
+    knockback: 4.2, launch: -3.2, stepIn: 1.6,
+    hitbox: { x: 62, y: -62, w: 96, h: 118 },
+    cancelFrom: 12, whiffCancelFrom: 20,
+  },
+  air2: {
+    id: 'air2', chainNext: null, air: true,
+    startup: 8, active: 5, recovery: 20,
+    damage: 85, hitstun: 34, blockstun: 15,
+    knockback: 7.4, launch: 4.5, stepIn: 2.0, // spike / knockdown ender
+    hitbox: { x: 64, y: -58, w: 102, h: 122 },
+    cancelFrom: Infinity, whiffCancelFrom: Infinity,
+  },
+  dashAttack: {
+    id: 'dashAttack', chainNext: 'ground2', air: false,
+    startup: 5, active: 5, recovery: 18,
+    damage: 72, hitstun: 26, blockstun: 13,
+    knockback: 6.4, launch: 0, stepIn: 5.2,
+    hitbox: { x: 70, y: -96, w: 104, h: 80 },
+    cancelFrom: 13, whiffCancelFrom: 22,
+  },
+};
+
+export function attackTotalTicks(attack) {
+  return attack.startup + attack.active + attack.recovery;
+}
+
+/** Energy economy. Skills themselves land in Phase 3; costs are locked now. */
+export const ENERGY = {
+  // Cursed energy (咒力) tuning — server-authoritative, see EnergySystem.
+  initialEnergy: 100, // both fighters start every round at 100%
+  maxEnergy: 100,
+  regenPerSecond: 5, // passive regen during the fight, no attacking needed
+  gainOnDealPerDamage: 0.12,
+  gainOnTakePerDamage: 0.08,
+  gainOnBlock: 2.2,
+  skillCost: 30,
+  ultimateCost: 100,
+};
+
+export const ROUND = {
+  countdownTicks: 150, // 2.5s "ROUND 1 ... FIGHT"
+  timeLimitTicks: 99 * TICK_RATE,
+  endTicks: 210, // KO slow-mo / banner before rematch prompt
+};
+
+/** Character combat identity. Same normals in the prototype; stats diverge in Phase 3. */
+export const COMBATANTS = {
+  sukuna: {
+    id: 'sukuna', accent: '#ff3355', walkScale: 1.0, damageScale: 1.05,
+    // Passive: Reverse Cursed Technique regeneration (very slow, always on).
+    // Tune here: HP restored per second while alive and below max HP.
+    passiveRegenHpPerSecond: 1.2,
+  },
+  gojo: {
+    id: 'gojo', accent: '#33aaff', walkScale: 1.08, damageScale: 0.97,
+    passiveRegenHpPerSecond: 0,
+  },
+};

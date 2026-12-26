@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Jujutsu Kaisen: Shinjuku Showdown</title>
+  <meta name="description" content="浏览器在线 1v1 格斗：两面宿傩 VS 五条悟，新宿决战。" />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <!-- Phaser 3 renders the animated Shinjuku backdrop behind the UI.
+       Phase 2 reuses this same canvas + scene system for the battle. -->
+  <div id="game-canvas" aria-hidden="true"></div>
+  <div class="vignette" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="brand">SHINJUKU <span>SHOWDOWN</span></div>
+    <div id="connection-status" class="connection-status is-connecting">
+      <span class="dot"></span><span id="connection-label">连接服务器中…</span>
+    </div>
+  </header>
+
+  <main>
+    <!-- ============ Screen 1: Home / create & join room ============ -->
+    <section id="screen-home" class="screen is-active">
+      <p class="eyebrow">JUJUTSU KAISEN · ONLINE 1V1</p>
+      <h1 class="title">新宿决战</h1>
+      <p class="subtitle">Ryomen Sukuna <em>VS</em> Satoru Gojo<br />创建房间，把邀请链接发给朋友，实时联机对决。</p>
+
+      <div class="panel home-panel">
+        <label class="field">
+          <span>你的名字</span>
+          <input id="player-name" type="text" maxlength="16" placeholder="例如：Le" autocomplete="nickname" />
+        </label>
+
+        <button id="btn-create" class="btn btn-primary btn-block" type="button">创建房间</button>
+
+        <div class="divider"><span>或加入好友的房间</span></div>
+
+        <div class="join-row">
+          <input id="join-code" type="text" maxlength="6" placeholder="房间码，如 K7QX2A"
+                 autocomplete="off" autocapitalize="characters" spellcheck="false" />
+          <button id="btn-join" class="btn btn-ghost" type="button">加入房间</button>
+        </div>
+        <p class="hint">收到邀请链接时，房间码会自动填好，输入名字后点「加入房间」即可。</p>
+      </div>
+    </section>
+
+    <!-- ============ Screen 2: Lobby + character select ============ -->
+    <section id="screen-lobby" class="screen">
+      <div class="lobby-head">
+        <div>
+          <p class="eyebrow">ROOM</p>
+          <h2 class="room-code" id="room-code">------</h2>
+        </div>
+        <div class="lobby-actions">
+          <button id="btn-copy-invite" class="btn btn-ghost" type="button">复制邀请链接</button>
+          <button id="btn-leave" class="btn btn-danger-ghost" type="button">离开房间</button>
+        </div>
+      </div>
+
+      <!-- Two-player connection status -->
+      <div id="player-slots" class="player-slots"></div>
+
+      <h3 class="section-title">选择你的角色</h3>
+      <div id="character-grid" class="character-grid"></div>
+
+      <div class="ready-bar">
+        <p id="ready-hint" class="ready-hint">选择角色后点击准备，双方都准备好即可开战。</p>
+        <button id="btn-ready" class="btn btn-primary" type="button" disabled>准备</button>
+      </div>
+
+      <div id="match-ready" class="match-ready" hidden>
+        <strong>双方已准备 — 战斗开始！</strong>
+        <span>正在进入新宿战场…</span>
+      </div>
+    </section>
+
+    <!-- ============ Screen 3: Battle HUD (Phaser canvas behind) ============ -->
+    <section id="screen-battle" class="screen battle-screen">
+      <div class="hud">
+        <div class="hud-side hud-left">
+          <div class="hud-name" id="hud-name-1">PLAYER 1</div>
+          <div class="hp-track"><div class="hp-fill" id="hp-1"></div><div class="hp-ghost" id="hp-ghost-1"></div></div>
+          <div class="energy-track"><div class="energy-fill" id="energy-1"></div></div>
+          <div class="combo" id="combo-1"></div>
+        </div>
+        <div class="hud-timer" id="hud-timer">99</div>
+        <div class="hud-side hud-right">
+          <div class="hud-name" id="hud-name-2">PLAYER 2</div>
+          <div class="hp-track"><div class="hp-fill" id="hp-2"></div><div class="hp-ghost" id="hp-ghost-2"></div></div>
+          <div class="energy-track"><div class="energy-fill" id="energy-2"></div></div>
+          <div class="combo" id="combo-2"></div>
+        </div>
+      </div>
+
+      <div class="battle-banner" id="battle-banner"></div>
+
+      <div class="battle-end" id="battle-end" hidden>
+        <div class="result-portrait" id="result-portrait"></div>
+        <div class="result-main">
+          <h3 id="battle-result">是五条悟赢了！</h3>
+          <p class="result-joke" id="result-joke">你成功改变了历史。。。</p>
+          <p class="result-brief" id="result-brief"></p>
+          <p id="rematch-status"></p>
+          <div class="battle-end-actions">
+            <button id="btn-rematch" class="btn btn-primary" type="button">REMATCH</button>
+            <button id="btn-battle-leave" class="btn btn-ghost" type="button">RETURN TO MENU</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="skill-bar" id="skill-bar"></div>
+
+      <div class="battle-controls">
+        <span><b>A/D</b> 移动</span><span><b>W</b> 跳</span><span><b>S</b> 防御</span>
+        <span><b>J</b> 普攻连招</span><span><b>K</b> 冲刺</span>
+        <span><b>U/I</b> 技能</span><span><b>L</b> 特殊</span><span><b>H</b> 奥义</span>
+        <span><b>G</b> 领域</span><span><b>T</b> 觉醒</span><span><b>R</b> 反转术式</span>
+        <button id="btn-mute" class="btn btn-ghost btn-small" type="button">音效：开</button>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/phaser@3.60.0/dist/phaser.min.js"></script>
+  <script src="/socket.io/socket.io.js"></script>
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>
