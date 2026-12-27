@@ -156,10 +156,21 @@ export class MangaFX {
     const { characterId, label, started } = this.cutIn;
     const t = (performance.now() - started) / 850;
     const slide = Math.min(1, t * 4) * Math.min(1, (1 - t) * 5 + 0.2);
-    const gojo = characterId === 'gojo';
-    const accent = gojo ? 0x57c8ff : 0xff3355;
-    const w = 560 * slide; const h = 168; const x = gojo ? 40 : 1280 - 40 - w; const y = 92;
-    // Panel with ink border + halftone shading.
+    // Per-character eye close-up: accent, iris, side, signature mark.
+    const EYES = {
+      gojo: { accent: 0x57c8ff, iris: 0x2e9bff, inner: 0x9fdcff, left: true },
+      sukuna: { accent: 0xff3355, iris: 0xd81f3c, inner: 0xff7a90, second: true },
+      yuji: { accent: 0xff7a59, iris: 0x6b3a1e, inner: 0xc98a4a, left: true },
+      yuta: { accent: 0x9fe0ff, iris: 0x2a3a44, inner: 0x7fd4ff, left: true, tired: true },
+      kashimo: { accent: 0xffe14d, iris: 0xd98a1f, inner: 0xffe14d, slit: true },
+      mahito: { accent: 0x8fd8d2, iris: 0x718ca3, inner: 0xc99a3c, stitch: true },
+      jogo: { accent: 0xff7a1f, iris: 0xff7a1f, inner: 0xffe45e, oneEye: true },
+      kenjaku: { accent: 0xc792ff, iris: 0x2a2138, inner: 0x9b5ee8, stitchBrow: true },
+    };
+    const cfg = EYES[characterId] || EYES.sukuna;
+    const accent = cfg.accent;
+    const w = 560 * slide; const h = 168;
+    const x = cfg.left ? 40 : 1280 - 40 - w; const y = 92;
     g.fillStyle(0x0a0a16, 0.92); g.fillRect(x, y, w, h);
     g.fillStyle(accent, 0.16); g.fillRect(x, y, w, h);
     g.fillStyle(0xffffff, 0.14);
@@ -171,34 +182,61 @@ export class MangaFX {
     g.lineStyle(6, 0xffffff, 0.95); g.strokeRect(x, y, w, h);
     g.lineStyle(2.5, accent, 1); g.strokeRect(x + 7, y + 7, w - 14, h - 14);
     if (w < 300) return;
-    // Eye close-up: almond shape, iris, manga lashes/highlight.
-    const ex = x + (gojo ? 150 : w - 150); const ey = y + h / 2;
+    const ex = x + (cfg.left ? 150 : w - 150); const ey = y + h / 2;
+    const eyeW = cfg.oneEye ? 150 : 196;
+    const eyeH = cfg.oneEye ? 118 : cfg.tired ? 62 : 82;
     g.fillStyle(0xffffff, 1);
-    g.fillEllipse(ex, ey, 196, 82);
-    g.lineStyle(7, 0x0a0a12, 1); g.strokeEllipse(ex, ey, 196, 82);
-    for (let i = -3; i <= 3; i += 1) { // lashes
+    g.fillEllipse(ex, ey, eyeW, eyeH);
+    g.lineStyle(7, 0x0a0a12, 1); g.strokeEllipse(ex, ey, eyeW, eyeH);
+    for (let i = -3; i <= 3; i += 1) {
       g.lineStyle(4.5, 0x0a0a12, 1);
-      g.lineBetween(ex + i * 26, ey - 36 + Math.abs(i) * 4, ex + i * 31, ey - 58 + Math.abs(i) * 5);
+      g.lineBetween(ex + i * 26, ey - eyeH / 2 + 5 + Math.abs(i) * 4,
+        ex + i * 31, ey - eyeH / 2 - 17 + Math.abs(i) * 5);
     }
-    g.fillStyle(gojo ? 0x2e9bff : 0xd81f3c, 1); g.fillCircle(ex, ey, 33);
-    g.fillStyle(gojo ? 0x9fdcff : 0xff7a90, 1); g.fillCircle(ex, ey, 20);
-    g.fillStyle(0x0a0a12, 1); g.fillCircle(ex, ey, gojo ? 9 : 7);
-    if (!gojo) { // Sukuna second eye hint
+    g.fillStyle(cfg.iris, 1); g.fillCircle(ex, ey, cfg.oneEye ? 42 : 33);
+    g.fillStyle(cfg.inner, 1); g.fillCircle(ex, ey, cfg.oneEye ? 27 : 20);
+    if (cfg.slit) {
+      g.fillStyle(0x2a1a04, 1); g.fillEllipse(ex, ey, 13, 52);
+    } else {
+      g.fillStyle(0x0a0a12, 1); g.fillCircle(ex, ey, characterId === 'gojo' ? 9 : 7);
+    }
+    if (cfg.second) { // Sukuna second eye hint
       g.fillStyle(0xffffff, 1); g.fillEllipse(ex, ey + 52, 74, 30);
       g.lineStyle(4, 0x0a0a12, 1); g.strokeEllipse(ex, ey + 52, 74, 30);
       g.fillStyle(0xd81f3c, 1); g.fillCircle(ex, ey + 52, 11);
       g.fillStyle(0x0a0a12, 1); g.fillCircle(ex, ey + 52, 4.5);
     }
+    if (cfg.stitch) { // Mahito seam across the panel eye
+      g.lineStyle(4, 0x6a5548, 0.95);
+      g.lineBetween(ex - 92, ey + 16, ex + 92, ey + 26);
+      for (let i = -3; i <= 3; i += 1) {
+        g.lineStyle(2.6, 0x6a5548, 0.95);
+        g.lineBetween(ex + i * 26, ey + 12 + i, ex + i * 26, ey + 30 + i);
+      }
+    }
+    if (cfg.stitchBrow) { // Kenjaku forehead stitch line
+      g.lineStyle(4, 0x6e5a6e, 0.95);
+      g.lineBetween(ex - 92, ey - 62, ex + 92, ey - 62);
+      for (let i = -4; i <= 4; i += 1) {
+        g.lineStyle(2.6, 0x6e5a6e, 0.95);
+        g.lineBetween(ex + i * 22, ey - 72, ex + i * 22, ey - 52);
+      }
+    }
+    if (cfg.tired) { // Yuta dark circle
+      g.lineStyle(5, 0x8a7a72, 0.8);
+      g.beginPath();
+      g.arc(ex, ey + 16, 62, 0.3, Math.PI - 0.3, false);
+      g.strokePath();
+    }
     g.fillStyle(0xffffff, 0.95); g.fillCircle(ex - 11, ey - 13, 7);
     g.fillCircle(ex + 13, ey + 12, 3.6);
-    // Speed lines inside panel.
     g.lineStyle(2, 0xffffff, 0.5);
     for (let i = 0; i < 9; i += 1) {
       const ly = y + 16 + i * 17;
-      const lx = gojo ? x + w - 190 : x + 24;
-      g.lineBetween(lx, ly, lx + (gojo ? 150 : 150), ly - 8);
+      const lx = cfg.left ? x + w - 190 : x + 24;
+      g.lineBetween(lx, ly, lx + 150, ly - 8);
     }
-    this.cutInLabel = { text: label, x: x + (gojo ? 300 : w - 300), y: ey, accent, alpha: slide };
+    this.cutInLabel = { text: label, x: x + (cfg.left ? 300 : w - 300), y: ey, accent, alpha: slide };
   }
 }
 

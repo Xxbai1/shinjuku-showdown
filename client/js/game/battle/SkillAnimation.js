@@ -570,6 +570,55 @@ export function poseForSkill(fighter) {
     }
   }
 
+  if (fighter.skillId === 'yuji-black-flash-rush') {
+    // 黑闪连击 independent keyframes on the 57-tick skill timeline:
+    // 蓄势 sink + fists pulled to waist (0-28) -> 连打 alternating
+    // full-extension punches (28-50) -> 终结蓄力 slow pull-back
+    // (50-54) -> 终结拳 full-body drive (54-57, recovery tail).
+    const mix = (a, b, k) => a + (b - a) * k;
+    const mixPt = (a, b, k) => [mix(a[0], b[0], k), mix(a[1], b[1], k)];
+    if (t < 28) {
+      const k = t / 28;
+      const e = k * k * (3 - 2 * k);
+      const tremble = Math.sin(t * 1.7) * (0.6 + k * 2.2);
+      return {
+        frontHand: mixPt([27, 14], [2 + tremble, 34], e),
+        backHand: mixPt([-17, 21], [-30 - tremble, 30], e),
+        frontFoot: mixPt([25, 0], [34, 0], e),
+        backFoot: mixPt([-27, 0], [-38, 0], e),
+      };
+    }
+    if (t < 50) {
+      const swing = Math.sin(((t - 28) / 5.5) * Math.PI);
+      const drive = Math.min(1, (t - 28) / 6);
+      return {
+        frontHand: [26 + Math.max(0, swing) * 76 * drive,
+          -12 + swing * 24],
+        backHand: [22 + Math.max(0, -swing) * 80 * drive,
+          8 - swing * 24],
+        frontFoot: [34 + Math.max(0, swing) * 10, 0],
+        backFoot: [-38 + Math.max(0, -swing) * 8, -Math.max(0, -swing) * 5],
+      };
+    }
+    if (t < 54) { // slow-motion wind-back for the finisher
+      const k = (t - 50) / 4;
+      const e = k * k;
+      return {
+        frontHand: mixPt([70, -6], [-24, 26], e),
+        backHand: mixPt([-6, 30], [16, -26], e),
+        frontFoot: [36, 0], backFoot: [-42, 0],
+      };
+    }
+    const k = Math.min(1, (t - 54) / 3);
+    const e = 1 - (1 - k) * (1 - k);
+    return {
+      frontHand: mixPt([-24, 26], [104, -8], e),
+      backHand: mixPt([16, -26], [-44, 34], e),
+      frontFoot: mixPt([36, 0], [52, 0], e),
+      backFoot: mixPt([-42, 0], [-48, -7], e),
+    };
+  }
+
   switch (def.animation) {
     case 'dismantle-cross': { // 解十字围杀: four finger-flick cuts,
       // one per incoming slash (top -> bottom -> left -> right),
@@ -612,11 +661,15 @@ export function poseForSkill(fighter) {
         backHand: [6 - pull * 8, -58 + extend * 92],
         frontFoot: [30, 0], backFoot: [-30, 0],
       };
-    case 'bow': // Fire Arrow: draw a bow
+    case 'bow': { // Fire Arrow: full draw to the cheek, trembling
+      // at full tension, then the string hand snaps through.
+      const tremble = pull > 0.85 ? Math.sin(t * 2.1) * 1.8 : 0;
       return {
-        frontHand: [64, -16],
-        backHand: [64 - pull * 56 + extend * 40, -16], ...feet,
+        frontHand: [66, -18],
+        backHand: [66 - pull * 74 + extend * 52, -18 + tremble],
+        frontFoot: [34, 0], backFoot: [-36, 0],
       };
+    }
     case 'palm': // Red: open palm thrust
       return {
         frontHand: [24 - pull * 30 + extend * 66, -4],
@@ -626,11 +679,15 @@ export function poseForSkill(fighter) {
       return {
         frontHand: [52, -6], backHand: [-52, -6], ...feet,
       };
-    case 'purple': // Hollow Purple: gather then push
+    case 'purple': { // Hollow Purple: palms orbit the fusing core,
+      // then both hands drive it forward together.
+      const orbit = Math.sin(t * 0.55) * (1 - extend) * 15;
       return {
-        frontHand: [20 - pull * 14 + extend * 58, -22 + extend * 8],
-        backHand: [14 - pull * 10 + extend * 50, -8 + extend * 6], ...feet,
+        frontHand: [34 - pull * 10 + extend * 52, -30 + orbit + extend * 16],
+        backHand: [30 - pull * 8 + extend * 48, -6 - orbit + extend * 4],
+        frontFoot: [30, 0], backFoot: [-32, 0],
       };
+    }
     case 'rct': // Reverse Cursed Technique: hands clasped at chest, head raised
       return {
         frontHand: [14 - pull * 6, -34 - extend * 10],

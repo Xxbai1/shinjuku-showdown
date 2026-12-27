@@ -312,7 +312,7 @@ export class AnimationController {
     const shoulderX = x + f * (lean + prof.lean);
     const shoulderY = hipY - prof.torso;
     const headX = shoulderX + f * (state === 'hitstun' || state === 'launched' ? -7 : 5);
-    const headY = shoulderY - 27;
+    const headY = shoulderY - 27 - (this._amber || 0) * 5; // beast: head rides clear of mane/collar
 
     const pose = this.#pose(fighter, t);
     const frontHand = { x: shoulderX + f * pose.frontHand[0] * prof.arm, y: shoulderY + pose.frontHand[1] * prof.arm };
@@ -712,7 +712,7 @@ export class AnimationController {
     if (parts.mane > 0.02) {
       const m = parts.mane;
       for (let layer = 0; layer < 3; layer += 1) {
-        const topY = headY + 2 + layer * 16;
+        const topY = headY + 16 + layer * 16; // below the jaw — never over the head
         const len = (86 - layer * 14) * m;
         const drop = (64 + layer * 22) * m;
         poly(g, [
@@ -739,9 +739,9 @@ export class AnimationController {
       const beat = Math.sin(t * 3.4 + fighter.slot) * 7;
       for (let i = 0; i < 4; i += 1) {
         const baseX = shoulderX - f * 8;
-        const baseY = shoulderY + 2 + i * 7;
+        const baseY = shoulderY + 13 + i * 7;
         const tipX = baseX - f * (58 + i * 17) * w + sway * 0.6;
-        const tipY = baseY - (52 - i * 17) * w + beat * (1 - i * 0.18);
+        const tipY = baseY - (40 - i * 13) * w + beat * (1 - i * 0.18);
         const midX = baseX - f * (34 + i * 10) * w;
         const midY = baseY - (34 - i * 11) * w + beat * 0.5;
         poly(g, [
@@ -1496,10 +1496,10 @@ export class AnimationController {
           // segments, electric edge, forked spark at the tip.
           const hx = tipX;
           const hy = tipY + 2;
-          const len = 34 * hornK;
-          const tx2 = hx + side * len * 0.52;
+          const len = 30 * hornK;
+          const tx2 = hx + side * len * 0.4 - f * len * 0.34;
           const ty2 = hy - len;
-          const mx = hx + side * len * 0.34;
+          const mx = hx + side * len * 0.28 - f * len * 0.14;
           const my = hy - len * 0.55;
           poly(g, [
             [hx - 5.2 * hornK, hy + 2], [mx - 3.6 * hornK, my],
@@ -1970,18 +1970,20 @@ export class AnimationController {
         1.9, p.outfitShade, alpha);
       line(g, [[shoulderX - 6, shoulderY + 18], [x - 4 + hem * 0.5, hipY + 8]],
         1.6, p.outfitShade, alpha * 0.8);
-      // Stacked high collar up around the chin.
+      // Stacked high collar. In beast form it drops to the neck so
+      // chin/jaw stay visible (it used to swallow the lower face).
+      const collarTop = shoulderY - 20 + (this._amber || 0) * 11;
       poly(g, [
-        [shoulderX - 13, shoulderY - 20], [shoulderX + 14, shoulderY - 20],
+        [shoulderX - 13, collarTop], [shoulderX + 14, collarTop],
         [shoulderX + 16, shoulderY - 4], [shoulderX - 15, shoulderY - 4],
       ], 0xf7f5ef, alpha);
       poly(g, [
-        [shoulderX + f * 5, shoulderY - 20], [shoulderX + f * 14, shoulderY - 20],
+        [shoulderX + f * 5, collarTop], [shoulderX + f * 14, collarTop],
         [shoulderX + f * 16, shoulderY - 4], [shoulderX + f * 5, shoulderY - 4],
       ], p.outfitShade, alpha * 0.6);
-      line(g, [[shoulderX - 13, shoulderY - 20], [shoulderX + 14, shoulderY - 20]],
+      line(g, [[shoulderX - 13, collarTop], [shoulderX + 14, collarTop]],
         2.4, p.outfitDark, alpha * 0.8);
-      line(g, [[shoulderX - 14, shoulderY - 13], [shoulderX + 15, shoulderY - 13]],
+      line(g, [[shoulderX - 14, collarTop + 7], [shoulderX + 15, collarTop + 7]],
         2, p.outfitShade, alpha);
       line(g, [[shoulderX - 15, shoulderY - 7], [shoulderX + 16, shoulderY - 7]],
         2, p.outfitShade, alpha);
@@ -2501,6 +2503,25 @@ export class AnimationController {
         g.fillCircle(headX + f * 9.6, eyeY - 1.6, 1.2);
       }
     }
+    if (fighter.characterId === 'kashimo' && this._amber > 0.05) {
+      // Dark face outline so the head separates from mane/wings at
+      // gameplay zoom in every state.
+      const hp2 = HEAD_PROFILES.kashimo;
+      const pts = [
+        [headX - f * 13 * hp2.jaw, headY - 13], [headX + f * 11 * hp2.jaw, headY - 14],
+        [headX + f * hp2.cheek, headY - 2], [headX + f * 12 * hp2.jaw, headY + 8],
+        [headX + f * 5 * hp2.jaw, headY + hp2.chin],
+        [headX - f * 4 * hp2.jaw, headY + hp2.chin - 1],
+        [headX - f * 12 * hp2.jaw, headY + 7], [headX - f * 14 * hp2.jaw, headY - 4],
+      ];
+      g.lineStyle(2.6, 0x2a1f14, alpha * 0.85 * this._amber);
+      g.beginPath();
+      pts.forEach(([px, py], i) => {
+        if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
+      });
+      g.closePath();
+      g.strokePath();
+    }
     this.#hair(g, fighter, p, headX, headY, alpha, t);
   }
 
@@ -2538,20 +2559,24 @@ export class AnimationController {
       // #signatureHead. Mythical Beast form: the hair becomes an
       // electric mane — longer, standing on end, amber-lit tips.
       const maneK = this._amberParts?.mane || 0;
-      const rise = -13 * maneK;
+      const rise = -7 * maneK;
+      // Beast mane sweeps BACK and the cap edge lifts clear of the
+      // brow — the face must stay fully readable (「又没头了」 fix).
+      const capLift = maneK * 5;
       poly(g, [
-        [headX - 16, headY - 4], [headX - 14, headY - 18 + rise],
+        [headX - 16, headY - 4 - capLift], [headX - 14, headY - 18 + rise],
         [headX - 5, headY - 23 + rise], [headX + 6, headY - 22 + rise],
-        [headX + 14, headY - 16 + rise], [headX + 16, headY - 3],
-        [headX + 9, headY - 10], [headX, headY - 12], [headX - 9, headY - 10],
+        [headX + 14, headY - 16 + rise], [headX + 16, headY - 3 - capLift],
+        [headX + 9, headY - 10 - capLift], [headX, headY - 12 - capLift],
+        [headX - 9, headY - 10 - capLift],
       ], p.hairShade, alpha);
       const locks = [
         [-13, -18, -14, 7], [-7, -11, -20, 7], [0, -2, -22, 7],
         [7, 10, -19, 7], [13, 18, -12, 6],
       ];
       locks.forEach(([bx, tx, ty, w], i) => {
-        const tipX = headX + tx * f * (1 + maneK * 0.55) + sway * 0.8;
-        const tipY = headY + ty * (1 + maneK * 0.8) + rise + lift;
+        const tipX = headX + (tx * (1 + maneK * 0.3) - maneK * 17) * f + sway * 0.8;
+        const tipY = headY + ty * (1 + maneK * 0.45) + rise + lift;
         const baseX = headX + bx * f;
         poly(g, [
           [baseX - w / 2 - maneK * 2, headY - 11], [tipX, tipY],
@@ -2574,8 +2599,10 @@ export class AnimationController {
       // Side locks framing the ears, swept back.
       poly(g, [[headX - f * 15, headY - 10], [headX - f * 9, headY - 12],
         [headX - f * 13 + sway * 0.5, headY + 10]], p.hair, alpha);
-      poly(g, [[headX + f * 13, headY - 12], [headX + f * 16, headY - 6],
-        [headX + f * 12 + sway * 0.5, headY + 2]], p.hair, alpha);
+      poly(g, [[headX + f * 13, headY - 12 - capLift],
+        [headX + f * 16, headY - 8 - capLift],
+        [headX + f * (12 - maneK * 5) + sway * 0.5,
+          headY + 2 - maneK * 9]], p.hair, alpha);
       return;
     }
     if (fighter.characterId === 'mahito') {

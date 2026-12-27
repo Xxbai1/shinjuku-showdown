@@ -192,6 +192,7 @@ class BattleSimulation {
     this.teamSwap = null; // { fallen:[{slot,characterId,nextId,side}], reason, winnerSlot }
     this.winnerSide = null;
     this.slowmoTicks = 0; // brief slow-mo when a teammate falls (team modes)
+    this.presentationQueue = []; // scheduled ultimate stage events (server-synced FX beats)
     // Spawn: teams line up on opposite sides, staggered by side order.
     const SPAWN_X = {
       school: { 1: [0.32], 2: [0.20, 0.34], 3: [0.14, 0.26, 0.38] },
@@ -473,6 +474,7 @@ class BattleSimulation {
     this.tickCount += 1;
     this.phaseTick += 1;
     this.events = [];
+    this.#processPresentationQueue();
     if (['fight', 'countdown', 'entrance'].includes(this.phase) && this.pendingIntroEvents.length) {
       this.events.push(...this.pendingIntroEvents);
       this.pendingIntroEvents = [];
@@ -1410,6 +1412,9 @@ class BattleSimulation {
       // Blocking builds posture fast; full posture = guard break.
       this.#addPosture(attacker, defender,
         Math.min(45, 4 + (attack.damage || 0) * 0.085), impactX, impactY);
+      if (attack.kind === 'ultimate') {
+        this.#scheduleUltimateStages(attacker, defender, attack, true);
+      }
       // Blocked normals still count toward the Black Flash cycle, so
       // the 3rd blocked hit opens the window to break guard.
       if (source === 'normal' && defender.hp > 0 && this.phase === 'fight'
@@ -1595,6 +1600,9 @@ class BattleSimulation {
       comboCount: combo.count, comboDamage: combo.totalDamage,
       launched: defender.fsm.state === 'launched', armored,
     });
+    if (attack.kind === 'ultimate') {
+      this.#scheduleUltimateStages(attacker, defender, attack, false);
+    }
 
     // Taking hits unguarded builds a little posture too.
     this.#addPosture(attacker, defender,
@@ -1609,6 +1617,66 @@ class BattleSimulation {
       this.#onFighterDown(attacker, defender);
     }
     return { blocked: false, damage: scaled };
+  }
+
+
+  /**
+   * Ultimate presentation beats, scheduled on the server so every
+   * client (players + relay spectators) sees the same staged
+   * sequence: stage 1 is the hit itself, stages 2-5 land on a fixed
+   * tick schedule with escalating hitstop and a slow-mo finale.
+   * Pure presentation — damage/判定 already resolved by the hit.
+   */
+  #scheduleUltimateStages(attacker, defender, attack, blocked, selfCast = false) {
+    const yuji = attack.id === 'yuji-black-flash-rush';
+    const delays = yuji ? [7, 14, 22, 32] : [6, 12, 19, 28];
+    const stops = yuji ? [3, 4, 6, 10] : [3, 4, 5, 8];
+    const count = blocked ? 2 : selfCast ? 3 : 4;
+    for (let i = 0; i < count; i += 1) {
+      this.presentationQueue.push({
+        atTick: this.tickCount + delays[i],
+        skillId: attack.id,
+        characterId: attacker.characterId,
+        attackerSlot: attacker.slot,
+        defenderSlot: defender.slot,
+        stage: i + 2,
+        final: i === count - 1,
+        blocked,
+        selfCast,
+        hitstop: selfCast ? 0 : stops[i],
+        slowmo: (!blocked && !selfCast && i === count - 1)
+          ? (yuji ? 36 : 30) : 0,
+        facing: attacker.facing,
+      });
+    }
+  }
+
+  #processPresentationQueue() {
+    if (!this.presentationQueue.length) return;
+    const due = this.presentationQueue.filter((q) => q.atTick <= this.tickCount);
+    if (!due.length) return;
+    this.presentationQueue = this.presentationQueue
+      .filter((q) => q.atTick > this.tickCount);
+    for (const q of due) {
+      const defender = this.fighters[q.defenderSlot - 1];
+      const attacker = this.fighters[q.attackerSlot - 1];
+      if (q.hitstop) {
+        this.hitstopTicks = Math.max(this.hitstopTicks || 0, q.hitstop);
+      }
+      if (q.slowmo && this.phase === 'fight') {
+        this.slowmoTicks = Math.max(this.slowmoTicks, q.slowmo);
+      }
+      this.events.push({
+        type: 'ultimate-stage', skillId: q.skillId,
+        characterId: q.characterId, attackerSlot: q.attackerSlot,
+        defenderSlot: q.defenderSlot, stage: q.stage, final: q.final,
+        blocked: q.blocked, selfCast: q.selfCast, hitstop: q.hitstop,
+        facing: q.facing,
+        x: defender ? defender.x : (attacker ? attacker.x : 960),
+        y: defender ? defender.y - 92 : 400,
+        groundY: defender ? (defender.floorY ?? ARENA.groundY) : ARENA.groundY,
+      });
+    }
   }
 
   /** 架势: accumulate; at 100 the guard breaks (unless already broken
@@ -2731,6 +2799,8 @@ class BattleSimulation {
         fighter.mahitoFormTicks = 480;
         fighter.status.add('attack-up', { durationTicks: 480, stacks: 2 });
         this.events.push({ type: 'mahito-form', slot: fighter.slot, x: fighter.x, y: fighter.y });
+        this.#scheduleUltimateStages(fighter, fighter,
+          { id: 'mahito-instant-spirit', kind: 'ultimate' }, false, true);
         break;
       case 'jogo-magma-fist': { // 地底喷发: 敌人脚下延迟柱+池
         const empowered = this.#consumeHeat(fighter);
@@ -2983,6 +3053,7 @@ class BattleSimulation {
         this.voidZones = [];
         this.summons = []; this.lavaPools = []; this.pendingEruptions = []; this.pendingDomainAttacks = [];
         this.domain = null;
+        this.presentationQueue = [];
         for (const f of this.fighters) {
           f.buffer = []; f.input = emptyInput(); f.combo.reset();
           f.rikaTicks = 0; f.infinityTicks = 0; f.awakeningTicks = 0;

@@ -1466,6 +1466,68 @@ function teamTests() {
   console.log('✓ team disconnect: fighter stands, can be KO’d, battle continues');
 }
 
+
+function ultimateTests() {
+  // Yuji H: five staged beats, escalating hitstop, damage unchanged
+  let sim = makeSim('yuji', 'sukuna');
+  sim.fighters[0].x = 700; sim.fighters[1].x = 820;
+  const hp0 = sim.fighters[1].hp;
+  sim.setInput(1, {}, ['ultimate']);
+  let ev = step(sim, 160);
+  const stages = ev.filter((e) => e.type === 'ultimate-stage');
+  assert.deepEqual(stages.map((e) => e.stage), [2, 3, 4, 5],
+    'yuji H stages 2-5 in order');
+  assert.deepEqual(stages.map((e) => e.hitstop), [3, 4, 6, 10],
+    'hitstop escalates per stage');
+  assert.ok(stages[3].final && !stages[0].final, 'final stage flagged');
+  assert.ok(Math.abs((hp0 - sim.fighters[1].hp) - 714) < 30,
+    `yuji H total damage ~700, dealt ${hp0 - sim.fighters[1].hp}`);
+  // Whiff: full cast, no stage beats
+  sim = makeSim('yuji', 'sukuna');
+  sim.fighters[0].x = 400; sim.fighters[1].x = 1500;
+  sim.setInput(1, {}, ['ultimate']);
+  ev = step(sim, 110);
+  assert.ok(ev.some((e) => e.type === 'skill-start'), 'whiff cast starts');
+  assert.equal(ev.filter((e) => e.type === 'ultimate-stage').length, 0,
+    'whiff has no hit stages');
+  // Blocked ultimate: reduced beats only
+  sim = makeSim('kashimo', 'gojo');
+  sim.fighters[0].x = 700; sim.fighters[1].x = 900;
+  sim.setInput(2, { down: true }, []);
+  step(sim, 3);
+  sim.setInput(1, {}, ['ultimate']);
+  sim.setInput(2, { down: true }, []);
+  ev = [];
+  for (let i = 0; i < 160; i += 1) {
+    sim.setInput(2, { down: true }, []);
+    ev.push(...sim.tick());
+  }
+  const blockedStages = ev.filter((e) => e.type === 'ultimate-stage');
+  if (ev.some((e) => e.type === 'block')) {
+    assert.ok(blockedStages.length <= 2
+      && blockedStages.every((e) => e.blocked),
+    'blocked ultimate gets reduced beats');
+  }
+  // Projectile ultimate hit also stages (Sukuna fire arrow)
+  sim = makeSim('sukuna', 'gojo');
+  sim.fighters[0].x = 600; sim.fighters[1].x = 950;
+  sim.setInput(1, {}, ['ultimate']);
+  ev = step(sim, 220);
+  assert.ok(ev.filter((e) => e.type === 'ultimate-stage'
+    && e.skillId === 'sukuna-fire-arrow').length >= 3,
+  'fire arrow hit stages');
+  // Mahito H transform self-cast beats (no hit needed)
+  sim = makeSim('mahito', 'gojo');
+  sim.fighters[0].x = 600; sim.fighters[1].x = 1300;
+  sim.setInput(1, {}, ['ultimate']);
+  ev = step(sim, 140);
+  const formStages = ev.filter((e) => e.type === 'ultimate-stage'
+    && e.selfCast);
+  assert.equal(formStages.length, 3, 'mahito transform beats');
+  assert.ok(sim.fighters[0].mahitoFormTicks > 0, 'mahito form active');
+  console.log('✓ ultimates: staged beats/escalating hitstop/whiff/blocked/mahito-form');
+}
+
 function dismantleTests() {
   // 解十字围杀: 4 slashes from top/bottom/left/right, sequential.
   let sim = makeSim('sukuna', 'yuji');
@@ -2450,6 +2512,7 @@ function combatSystemsTests() {
   console.log('✓ systems: substitution/air-tech/pursuit/parry/guard-push/cancel/air2/hitstop');
 }
 
+  ultimateTests();
   dismantleTests();
   stagePlatformTests();
   combatSystemsTests();

@@ -127,26 +127,48 @@ export class SkillEffects {
           break;
         }
         case 'fire-arrow': {
-          const big = true;
-          const r = proj.radius * (1 + Math.sin(t * 26) * 0.12);
-          g.fillStyle(0xff5a1e, 0.32);
-          g.fillCircle(proj.x, proj.y, r * 1.7);
-          g.fillStyle(0xff8a2a, 0.85);
-          g.fillCircle(proj.x, proj.y, r);
-          g.fillStyle(0xffe45e, 0.95);
-          g.fillCircle(proj.x, proj.y, r * 0.55);
-          // flame trail
-          for (let i = 1; i <= 4; i += 1) {
-            g.fillStyle(0xff5a1e, 0.34 - i * 0.07);
-            g.fillCircle(proj.x - dir * i * (big ? 30 : 20),
-              proj.y + Math.sin(t * 20 + i) * 6, r * (1 - i * 0.16));
-          }
-          if (big) {
-            g.lineStyle(5, 0xfff3b0, 0.95);
+          // 竈・火之箭: a giant compressed-flame arrow — broadhead,
+          // burning shaft, flame fletching, ember wake. Not a fireball.
+          const r = proj.radius * (1 + Math.sin(t * 26) * 0.08);
+          const tipX = proj.x + dir * r * 2.1;
+          const tailX = proj.x - dir * r * 2.6;
+          g.fillStyle(0xff5a1e, 0.22);
+          g.fillEllipse(proj.x, proj.y, r * 5.6, r * 2.2);
+          // Flame fletching streaming off the tail.
+          for (let i = -2; i <= 2; i += 1) {
+            const flick = 0.85 + 0.3 * Math.sin(t * 24 + i * 1.9);
+            g.fillStyle(i % 2 ? 0xff7a1f : 0xc93a08, 0.85);
             g.beginPath();
-            g.moveTo(proj.x - dir * 90, proj.y);
-            g.lineTo(proj.x + dir * 54, proj.y);
-            g.strokePath();
+            g.moveTo(tailX + dir * r * 0.7, proj.y + i * r * 0.16);
+            g.lineTo(tailX - dir * r * 1.5 * flick, proj.y + i * r * 0.52);
+            g.lineTo(tailX + dir * r * 0.4, proj.y + i * r * 0.3);
+            g.closePath();
+            g.fillPath();
+          }
+          // Shaft: layered flame core.
+          for (const [w, color, a] of [[r * 0.62, 0xc93a08, 0.9],
+            [r * 0.42, 0xff7a1f, 0.95], [r * 0.22, 0xffe45e, 0.98],
+            [r * 0.1, 0xffffff, 0.98]]) {
+            g.lineStyle(w, color, a);
+            g.lineBetween(tailX, proj.y, tipX - dir * r * 0.7, proj.y);
+          }
+          // Broadhead: white-hot triangular blade + barbs.
+          g.fillStyle(0xff8a2a, 0.97);
+          g.fillTriangle(tipX, proj.y, tipX - dir * r * 1.5, proj.y - r * 0.78,
+            tipX - dir * r * 1.5, proj.y + r * 0.78);
+          g.fillStyle(0xffe45e, 0.98);
+          g.fillTriangle(tipX, proj.y, tipX - dir * r * 1.15, proj.y - r * 0.46,
+            tipX - dir * r * 1.15, proj.y + r * 0.46);
+          g.fillStyle(0xffffff, 0.98);
+          g.fillTriangle(tipX, proj.y, tipX - dir * r * 0.8, proj.y - r * 0.22,
+            tipX - dir * r * 0.8, proj.y + r * 0.22);
+          // Ember wake + heat rings.
+          for (let i = 1; i <= 6; i += 1) {
+            const phase = (t * 1.9 + i * 0.17) % 1;
+            g.fillStyle(i % 2 ? 0xffb03c : 0xff5a1e, 0.85 * (1 - phase));
+            g.fillCircle(tailX - dir * phase * 130,
+              proj.y + Math.sin(i * 3.4 + t * 9) * 24 - phase * 34,
+              5 - phase * 3);
           }
           break;
         }
@@ -181,6 +203,31 @@ export class SkillEffects {
             }
             g.fillStyle(0xa64dff, 0.07);
             g.fillRect(0, 0, ARENA.width, ARENA.height);
+            // Space tear: jagged crack trailing the orb + purple
+            // light pillar where it passes.
+            g.fillStyle(0x9b30ff, 0.16);
+            g.fillRect(proj.x - 20, 0, 40, ARENA.groundY);
+            g.fillStyle(0xe6ccff, 0.28);
+            g.fillRect(proj.x - 6, 0, 12, ARENA.groundY);
+            for (const [w, color, a] of [[7, 0x2a0a4a, 0.9],
+              [3.4, 0xc77dff, 0.95], [1.6, 0xffffff, 0.95]]) {
+              g.lineStyle(w, color, a);
+              g.beginPath();
+              for (let i = 0; i <= 7; i += 1) {
+                const px = proj.x - dir * i * 44;
+                const py = proj.y + Math.sin(t * 21 + i * 2.3) * (10 + i * 5);
+                if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
+              }
+              g.strokePath();
+            }
+            for (let i = 0; i < 6; i += 1) {
+              const ang = (i / 6) * Math.PI * 2 + t * 2.6;
+              g.lineStyle(2.4, 0xe6ccff, 0.8);
+              g.lineBetween(proj.x + Math.cos(ang) * r * 1.15,
+                proj.y + Math.sin(ang) * r * 0.95,
+                proj.x + Math.cos(ang) * r * 2.1,
+                proj.y + Math.sin(ang) * r * 1.7);
+            }
           }
           // Space distortion rings around Blue/Red cores.
           if (proj.effect !== 'hollow-purple') {
@@ -276,6 +323,18 @@ export class SkillEffects {
             g.fillStyle(0xe6ccff, 0.98); g.fillCircle(proj.x - dir * 4, proj.y - 5, r * 0.34);
             g.lineStyle(3, 0xc792ff, 0.9);
             g.beginPath(); g.arc(proj.x, proj.y, r * 1.35, t * 9, t * 9 + 4.2, false); g.strokePath();
+            // 发射光柱: beam column + roar rings trailing the orb.
+            const bdir = proj.vx >= 0 ? 1 : -1;
+            g.fillStyle(0x9b4dff, 0.18);
+            g.fillRect(proj.x - 24, 0, 48, ARENA.groundY);
+            g.fillStyle(0xe6ccff, 0.3);
+            g.fillRect(proj.x - 8, 0, 16, ARENA.groundY);
+            for (let i = 1; i <= 3; i += 1) {
+              const phase = (t * 1.5 + i / 3) % 1;
+              g.lineStyle(4 - phase * 2, 0x9b4dff, (1 - phase) * 0.75);
+              g.strokeEllipse(proj.x - bdir * i * 58, proj.y,
+                60 + phase * 150, 84 + phase * 190);
+            }
           } else if (proj.effect === 'yuta-cursed-wave') {
             this.drawCrescentWave(g, proj, t);
           } else if (proj.effect.startsWith('yuta')) {
@@ -502,6 +561,25 @@ export class SkillEffects {
     // Head: binding ring (I) / storm core (H) + sparks.
     const hx = proj.x + dir * len * 0.42;
     if (sky) {
+      // 天雷柱: the bolt is called DOWN from the storm — a vertical
+      // lightning pillar rides the projectile head to the ground.
+      for (const [w, color, a] of [[17, 0x2e9fd8, 0.4],
+        [10, 0xffe14d, 0.75], [4.4, 0xffffff, 0.97]]) {
+        g.lineStyle(w, color, a);
+        g.beginPath();
+        const segs2 = 7;
+        for (let i = 0; i <= segs2; i += 1) {
+          const k = i / segs2;
+          const px = hx + Math.sin(t * 47 + i * 2.6) * 17 * Math.sin(k * Math.PI);
+          const py = 30 + (ARENA.groundY - 30) * k;
+          if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
+        }
+        g.strokePath();
+      }
+      g.fillStyle(0xffe14d, 0.3);
+      g.fillEllipse(hx, ARENA.groundY + 5, 190, 30);
+      g.lineStyle(3, 0x9fe8ff, 0.8);
+      g.strokeEllipse(hx, ARENA.groundY + 5, 240, 38);
       g.fillStyle(0xffe14d, 0.5);
       g.fillCircle(hx, proj.y, r * 0.95);
       g.fillStyle(0xffffff, 0.95);
