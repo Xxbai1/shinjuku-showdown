@@ -448,7 +448,14 @@ function hideHint() {
   el.classList.remove('is-visible');
   el.hidden = true;
 }
-function controlsHtml() {
+function compactControlsHtml() {
+  const k = keyName;
+  return `<span><b>${k('left')}/${k('right')}</b> 移动</span><span><b>${k('jump')}</b> 跳</span>`
+    + `<span><b>${k('guard')}</b> 防御</span><span><b>${k('attack')}</b> 普攻</span>`
+    + `<span><b>${k('shunpo')}</b> 瞬步</span><span><b>${k('substitution')}</b> 替身</span>`
+    + `<span><b>Esc</b> ⚙设置</span>`;
+}
+function fullControlsHtml() {
   const k = keyName;
   return `<span><b>${k('left')}/${k('right')}</b> 移动</span><span><b>${k('jump')}</b> 跳（空中再按二段跳）</span>`
     + `<span><b>${k('guard')}</b> 防御</span><span><b>${k('attack')}</b> 普攻连招</span>`
@@ -459,18 +466,63 @@ function controlsHtml() {
     + `<span>被击飞方向+<b>${k('jump')}</b> 空中受身</span>`
     + `<span><b>${k('skill1')}/${k('skill2')}</b> 技能</span><span><b>${k('special')}</b> 特殊</span>`
     + `<span><b>${k('ultimate')}</b> 奥义</span><span><b>${k('domain')}</b> 领域</span>`
-    + `<span><b>T</b> 被动</span><span><b>${k('rct')}</b> 反转术式</span>`
-    + `<button id="btn-mute" class="btn btn-ghost btn-small" type="button">音效：${soundFX.muted ? '关' : '开'}</button>`
-    + `<button id="btn-settings-battle" class="btn btn-ghost btn-small" type="button">⚙ 设置（Esc）</button>`;
+    + `<span><b>T</b> 被动</span><span><b>${k('rct')}</b> 反转术式</span>`;
+}
+// Bottom controls bar state: 'compact' (one line, auto-fades after battle
+// start) -> 'collapsed' (tiny tab only); hovering the screen bottom or the
+// tab expands the full version. Hints off hides bar + tab entirely; the
+// corner mute/settings buttons always stay.
+let controlsMode = 'compact';
+let controlsFadeTimer = null;
+let controlsCollapseTimer = null;
+function setControlsMode(mode) {
+  if (controlsMode === mode) return;
+  controlsMode = mode;
+  renderControls();
+}
+function showCompactControls(ms = 8000) {
+  if (!settings.hintsEnabled) return;
+  clearTimeout(controlsFadeTimer);
+  clearTimeout(controlsCollapseTimer);
+  controlsMode = 'compact';
+  renderControls();
+  controlsFadeTimer = setTimeout(() => setControlsMode('collapsed'), ms);
+}
+function expandControls() {
+  if (!settings.hintsEnabled) return;
+  clearTimeout(controlsFadeTimer);
+  clearTimeout(controlsCollapseTimer);
+  controlsCollapseTimer = null;
+  setControlsMode('expanded');
+}
+function scheduleCollapseControls() {
+  if (controlsMode !== 'expanded' || controlsCollapseTimer) return;
+  controlsCollapseTimer = setTimeout(() => {
+    controlsCollapseTimer = null;
+    setControlsMode('collapsed');
+  }, 700);
 }
 function renderControls() {
   const bar = $('battle-controls');
+  const tab = $('battle-controls-tab');
+  const corner = $('battle-corner');
+  const hintsOn = settings.hintsEnabled;
   if (bar) {
-    bar.innerHTML = controlsHtml();
+    bar.innerHTML = controlsMode === 'expanded' ? fullControlsHtml() : compactControlsHtml();
+    bar.classList.toggle('is-expanded', hintsOn && controlsMode === 'expanded');
+    bar.classList.toggle('is-compact', hintsOn && controlsMode === 'compact');
+    bar.classList.toggle('is-collapsed', !hintsOn || controlsMode === 'collapsed');
+    bar.setAttribute('aria-hidden', String(!hintsOn || controlsMode === 'collapsed'));
+    $('screen-battle')?.classList.toggle('controls-expanded', hintsOn && controlsMode === 'expanded');
+  }
+  if (tab) tab.hidden = !hintsOn || controlsMode !== 'collapsed';
+  if (corner) {
+    corner.innerHTML = `<button id="btn-mute" class="btn btn-ghost btn-small" type="button" title="音效开关">${soundFX.muted ? '🔇' : '🔊'}</button>`
+      + `<button id="btn-settings-battle" class="btn btn-ghost btn-small" type="button" title="设置（Esc）">⚙</button>`;
     $('btn-mute').addEventListener('click', (event) => {
       const muted = soundFX.toggleMute();
       gojoHalfBgm.muted = muted;
-      event.currentTarget.textContent = muted ? '音效：关' : '音效：开';
+      event.currentTarget.textContent = muted ? '🔇' : '🔊';
     });
     $('btn-settings-battle').addEventListener('click', openSettingsPanel);
   }
@@ -491,11 +543,32 @@ function openSettingsPanel() {
 }
 initSettings(() => {
   hintEngine.enabled = settings.hintsEnabled;
-  if (!settings.hintsEnabled) hideHint();
-  renderControls();
+  if (!settings.hintsEnabled) {
+    hideHint();
+    clearTimeout(controlsFadeTimer);
+    clearTimeout(controlsCollapseTimer);
+    controlsCollapseTimer = null;
+    controlsMode = 'collapsed';
+    renderControls();
+  } else if (getState().inBattle) {
+    showCompactControls();
+  } else {
+    renderControls();
+  }
   if (skillBarCharacterId) buildSkillBar(skillBarCharacterId);
 });
 renderControls();
+// Hovering the bottom edge (or the collapsed tab) expands the full
+// controls; moving away collapses back to the tab.
+document.addEventListener('mousemove', (event) => {
+  if (!settings.hintsEnabled || !getState().inBattle) return;
+  if (event.clientY >= window.innerHeight - 72) expandControls();
+  else scheduleCollapseControls();
+});
+$('battle-controls-tab')?.addEventListener('mouseenter', expandControls);
+$('battle-controls-tab')?.addEventListener('click', expandControls);
+$('battle-controls')?.addEventListener('mouseenter', expandControls);
+$('battle-controls')?.addEventListener('mouseleave', scheduleCollapseControls);
 $('btn-settings-home').addEventListener('click', openSettingsPanel);
 $('btn-settings-lobby').addEventListener('click', openSettingsPanel);
 window.addEventListener('keydown', (event) => {
@@ -577,6 +650,7 @@ const network = new NetworkSync(socket, {
     hintEngine.reset();
     fightStartedAt = null;
     wasActive = false;
+    showCompactControls(8000);
     if (settings.hintsEnabled) {
       toast(snapshot.fated
         ? `宿命对决！完成 QTE 吟唱/防御，双方各有一次免费领域（${keyName('domain')}）。${keyName('attack')} 普攻（第三击后 ${keyName('blackflash')} 黑闪），${keyName('skill1')}/${keyName('skill2')} 技能，${keyName('special')} 特殊，${keyName('ultimate')} 奥义，${keyName('rct')} 反转术式。`

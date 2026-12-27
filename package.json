@@ -19,5 +19,5 @@
     "test": "node tests/keybinds.test.mjs && node tests/smoke.test.js && node tests/battle.test.js"
   },
   "type": "commonjs",
-  "version": "2.20.0-stage-platforms"
+  "version": "2.20.1-hintbar"
 }

@@ -445,16 +445,47 @@ body.in-battle main { max-width: none; padding: 0; }
 .battle-end p { color: var(--muted); margin: 0 0 18px; }
 .battle-end-actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
 .battle-controls {
-  position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
-  display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; align-items: center;
+  position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%);
+  display: flex; justify-content: center; align-items: center;
   background: rgba(5, 6, 15, 0.66); border: 1px solid var(--panel-border);
-  border-radius: 999px; padding: 9px 20px; font-size: 13px; color: var(--muted);
-  max-width: 96vw;
+  color: var(--muted); z-index: 20;
+  opacity: 1; visibility: visible;
+  transition: opacity 0.45s ease, transform 0.45s ease, visibility 0.45s;
 }
 .battle-controls b { color: var(--text); }
+.battle-controls.is-compact {
+  flex-wrap: nowrap; white-space: nowrap; overflow: hidden;
+  gap: 14px; padding: 6px 16px; font-size: 12.5px;
+  border-radius: 999px; max-width: 96vw;
+}
+.battle-controls.is-expanded {
+  flex-wrap: wrap; gap: 4px 13px; padding: 7px 16px; font-size: 12px;
+  line-height: 1.55; border-radius: 16px; max-width: min(940px, 96vw);
+}
+.battle-controls.is-collapsed {
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transform: translate(-50%, 10px);
+}
+.battle-controls-tab {
+  position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%);
+  background: rgba(5, 6, 15, 0.5); border: 1px solid var(--panel-border);
+  border-radius: 999px; padding: 2px 12px; font-size: 11px;
+  color: var(--muted); cursor: pointer; opacity: 0.55; z-index: 20;
+  transition: opacity 0.25s ease;
+}
+.battle-controls-tab:hover { opacity: 1; color: var(--text); }
+.battle-controls-tab[hidden] { display: none; }
+.battle-corner {
+  position: absolute; right: 12px; bottom: 10px; z-index: 30;
+  display: flex; gap: 6px;
+}
+.battle-corner .btn-small {
+  padding: 4px 9px; font-size: 13px; line-height: 1.2;
+  background: rgba(5, 6, 15, 0.55);
+}
 .btn-small { padding: 5px 12px; font-size: 12px; border-radius: 999px; }
 @media (max-width: 720px) {
-  .battle-controls { display: none; }
+  .battle-controls, .battle-controls-tab { display: none; }
   .hud { gap: 8px; }
   .hud-timer { min-width: 64px; }
 }
@@ -464,7 +495,10 @@ body.in-battle main { max-width: none; padding: 0; }
 .skill-bar {
   position: absolute; left: 50%; bottom: 58px; transform: translateX(-50%);
   display: flex; gap: 8px; pointer-events: none;
+  transition: bottom 0.3s ease;
 }
+/* Full controls expanded: lift the skill bar clear of it. */
+#screen-battle.controls-expanded .skill-bar { bottom: 96px; }
 .skill-slot {
   position: relative; width: 58px; height: 58px; border-radius: 12px;
   background: rgba(5, 6, 15, 0.72); border: 1.5px solid rgba(139,147,167,0.55);
