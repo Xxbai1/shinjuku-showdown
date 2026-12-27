@@ -24,7 +24,7 @@ const socket = new SocketClient({
   onRoomState: (room) => setState({ room }),
 });
 
-subscribe(() => render({ onSelectCharacter, onSelectMap, onSelectMode, onSelectSide, onSwapSides, onReorderTeam }));
+subscribe(() => render({ onSelectCharacter, onSelectMap, onSelectMode, onSelectSide, onSwapSides, onReorderTeam, onAddBot, onRemoveBot, onSetBot }));
 
 // ---- Battle wiring ----------------------------------------------------------
 
@@ -460,7 +460,7 @@ function fullControlsHtml() {
   return `<span><b>${k('left')}/${k('right')}</b> 移动</span><span><b>${k('jump')}</b> 跳（空中再按二段跳）</span>`
     + `<span><b>${k('guard')}</b> 防御</span><span><b>${k('attack')}</b> 普攻连招</span>`
     + `<span><b>${k('blackflash')}</b> 黑闪时机</span><span><b>${k('dash')}</b>/双击方向 冲刺</span>`
-    + `<span><b>${k('shunpo')}</b> 瞬步（耗8蓝）</span><span><b>${k('substitution')}</b> 替身术（硬直中脱身耗30蓝）</span>`
+    + `<span><b>${k('shunpo')}</b> 瞬步（耗8蓝）</span><span><b>${k('substitution')}</b> 替身术（硬直脱身耗30蓝·现身无敌0.8秒·攻击提前结束）</span>`
     + `<span>击飞后朝敌方向+<b>${k('attack')}</b> 追击</span><span>防住瞬间<b>${k('attack')}</b> 弹反</span>`
     + `<span>防御中<b>${k('dash')}</b> 格挡推开</span><span>平台上双击<b>${k('guard')}</b> 或 <b>${k('guard')}</b>+<b>${k('jump')}</b> 下落</span>`
     + `<span>被击飞方向+<b>${k('jump')}</b> 空中受身</span>`
@@ -819,6 +819,18 @@ async function onReorderTeam(team) {
   await handle(await socket.selectTeam(team));
 }
 
+async function onAddBot(side) {
+  await handle(await socket.addBot(side), '人机已加入，选好角色点准备即可开打。');
+}
+
+async function onRemoveBot(slot) {
+  await handle(await socket.removeBot(slot), '人机已移除。');
+}
+
+async function onSetBot(slot, patch) {
+  await handle(await socket.setBot(slot, patch));
+}
+
 let homeMode = '1v1';
 for (const btn of document.querySelectorAll('[data-home-mode]')) {
   btn.addEventListener('click', () => {
@@ -886,7 +898,7 @@ if (inviteCode) {
   toast('已识别邀请房间码，输入名字后点「加入房间」。');
 }
 
-render({ onSelectCharacter, onSelectMap, onSelectMode, onSelectSide, onSwapSides, onReorderTeam });
+render({ onSelectCharacter, onSelectMap, onSelectMode, onSelectSide, onSwapSides, onReorderTeam, onAddBot, onRemoveBot, onSetBot });
 
 // Version corner tag: reads the server's /health (which reports
 // package.json), so the deployed build is identifiable at a glance.

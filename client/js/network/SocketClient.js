@@ -65,6 +65,18 @@ export class SocketClient {
     return this.#request('room:select-map', { mapId });
   }
 
+  addBot(side, difficulty = 'normal') {
+    return this.#request('room:add-bot', { side, difficulty });
+  }
+
+  removeBot(slot) {
+    return this.#request('room:remove-bot', { slot });
+  }
+
+  setBot(slot, patch) {
+    return this.#request('room:set-bot', { slot, ...patch });
+  }
+
   setReady(ready) {
     return this.#request('player:ready', { ready });
   }

@@ -103,6 +103,9 @@ class Fighter {
     this.dropTicks = 0; // drop-through platform ignore timer
     this.propHitDone = false; // one prop hit per normal swing
     this.substitutionCooldown = 0;
+    this.substitutionInvulnTicks = 0; // 替身现身无敌剩余 (48f, 攻击提前结束)
+    this.isBot = Boolean(player.isBot);
+    this.botDifficulty = player.botDifficulty || null;
     this.airTechCooldown = 0;
     this.parryWindowTicks = 0;
     this.parryAttackerSlot = null;
@@ -645,6 +648,7 @@ class BattleSimulation {
     if (fighter.guardPushCooldown > 0) fighter.guardPushCooldown -= 1;
     if (fighter.pursuitWindowTicks > 0) fighter.pursuitWindowTicks -= 1;
     if (fighter.invulnTicks > 0) fighter.invulnTicks -= 1;
+    if (fighter.substitutionInvulnTicks > 0) fighter.substitutionInvulnTicks -= 1;
     if (fighter.guardBreakTicks > 0) fighter.guardBreakTicks -= 1;
     fighter.postureIdleTicks += 1;
     if (fighter.posture > 0 && fighter.postureIdleTicks > 150
@@ -1020,12 +1024,15 @@ class BattleSimulation {
     fighter.platformId = opponent.platformId;
     fighter.vx = 0; fighter.vy = 0;
     fighter.facing = opponent.x > fighter.x ? 1 : -1;
-    fighter.invulnTicks = Math.max(fighter.invulnTicks, 18);
+    // 现身无敌 48f (~0.8s): 可移动拉开, 但主动攻击/技能提前结束
+    // (见 #endSubstitutionInvuln), 防替身后无脑反打.
+    fighter.invulnTicks = Math.max(fighter.invulnTicks, 48);
+    fighter.substitutionInvulnTicks = 48;
     fighter.attackId = null; fighter.skillId = null; fighter.skillDef = null;
     fighter.fsm.transition(fighter.grounded ? 'idle' : 'jump');
     opponent.combo.reset();
     this.events.push({ type: 'substitution', slot: fighter.slot, fromX, fromY,
-      x: fighter.x, y: fighter.y, characterId: fighter.characterId });
+      x: fighter.x, y: fighter.y, characterId: fighter.characterId, invulnTicks: 48 });
     return true;
   }
   #startParry(fighter) {
@@ -1103,7 +1110,17 @@ class BattleSimulation {
     this.events.push({ type: 'jump', slot: fighter.slot, x: fighter.x, y: fighter.y });
   }
 
+  /** Attacking ends substitution invulnerability early. */
+  #endSubstitutionInvuln(fighter) {
+    if (fighter.substitutionInvulnTicks > 0) {
+      fighter.invulnTicks = Math.max(0,
+        fighter.invulnTicks - fighter.substitutionInvulnTicks);
+      fighter.substitutionInvulnTicks = 0;
+    }
+  }
+
   #startAttack(fighter, attackId) {
+    this.#endSubstitutionInvuln(fighter);
     const attack = attackFor(fighter.characterId, attackId);
     fighter.attackId = attackId;
     fighter.hasHit = false;
@@ -1761,7 +1778,10 @@ class BattleSimulation {
       pair.red.reserved = true;
     }
     // 二段触发: 分身换位/改造人引爆/咒灵集火引爆/遍杀引爆 (免CD免蓝)
-    if (wanted && this.#tryMechanicRecast(fighter, wanted)) return true;
+    if (wanted && this.#tryMechanicRecast(fighter, wanted)) {
+      this.#endSubstitutionInvuln(fighter);
+      return true;
+    }
     const result = fighter.skills.tryUse(kind, fighter, this.tickCount);
     if (!result.ok) {
       this.events.push({
@@ -1770,6 +1790,7 @@ class BattleSimulation {
       return false;
     }
     const def = result.skill;
+    this.#endSubstitutionInvuln(fighter);
     fighter.attackId = null;
     fighter.skillId = def.id;
     fighter.skillDef = def;
@@ -3306,6 +3327,9 @@ class BattleSimulation {
         floorY: Math.round(f.floorY),
         platformId: f.platformId,
         substitutionCd: f.substitutionCooldown,
+        substitutionInvulnTicks: f.substitutionInvulnTicks,
+        isBot: Boolean(f.isBot),
+        botDifficulty: f.botDifficulty || null,
         pursuitWindow: f.pursuitWindowTicks,
         parryWindow: f.parryWindowTicks,
         invulnerable: f.invulnTicks > 0 || Boolean(f.dashInvuln),

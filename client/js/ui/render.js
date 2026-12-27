@@ -30,7 +30,28 @@ function statBar(label, value, accent) {
     </div>`;
 }
 
-function playerSlotHtml(player, slotNumber) {
+const BOT_DIFF_LABELS = { easy: '简单', normal: '普通', hard: '困难' };
+
+function botControlsHtml(player, isHost) {
+  const diff = BOT_DIFF_LABELS[player.botDifficulty] || '普通';
+  if (!isHost) {
+    return `<span class="bot-badge">🤖 人机 · ${diff}</span>`;
+  }
+  const diffOptions = Object.entries(BOT_DIFF_LABELS).map(([id, label]) =>
+    `<option value="${id}" ${player.botDifficulty === id ? 'selected' : ''}>${label}</option>`).join('');
+  const charOptions = `<option value="random">🎲 随机换角</option>`
+    + CHARACTERS.map((c) =>
+      `<option value="${c.id}" ${player.characterId === c.id ? 'selected' : ''}>${c.nameZh}</option>`).join('');
+  return `
+    <div class="bot-controls">
+      <span class="bot-badge">🤖 人机</span>
+      <label>难度 <select data-bot-difficulty="${player.slot}">${diffOptions}</select></label>
+      <label>角色 <select data-bot-character="${player.slot}">${charOptions}</select></label>
+      <button type="button" class="bot-remove" data-bot-remove="${player.slot}">移除人机</button>
+    </div>`;
+}
+
+function playerSlotHtml(player, slotNumber, isHost = false) {
   if (!player) {
     return `
       <article class="player-slot is-empty">
@@ -38,7 +59,8 @@ function playerSlotHtml(player, slotNumber) {
           <span class="slot-label">PLAYER ${slotNumber}</span>
           <span class="presence is-offline"><span class="dot"></span>等待加入</span>
         </div>
-        <p class="slot-empty-text">把邀请链接发给朋友，对方加入后这里会实时亮起。</p>
+        <p class="slot-empty-text">把邀请链接发给朋友，对方加入后这里会实时亮起。${isHost ? '一个人也能打：' : ''}</p>
+        ${isHost ? '<button type="button" class="btn-add-bot" data-add-bot="">+ 添加人机</button>' : ''}
       </article>`;
   }
   const character = characterById(player.characterId);
@@ -46,9 +68,9 @@ function playerSlotHtml(player, slotNumber) {
     <article class="player-slot ${player.isYou ? 'is-you' : ''}"
              style="--accent:${character ? character.accent : '#8b93a7'}">
       <div class="slot-head">
-        <span class="slot-label">PLAYER ${player.slot}${player.isHost ? ' · 房主' : ''}${player.isYou ? ' · 你' : ''}</span>
+        <span class="slot-label">PLAYER ${player.slot}${player.isHost ? ' · 房主' : ''}${player.isYou ? ' · 你' : ''}${player.isBot ? ' · 🤖' : ''}</span>
         <span class="presence ${player.connected ? 'is-online' : 'is-offline'}">
-          <span class="dot"></span>${player.connected ? '已连接' : '已断开'}
+          <span class="dot"></span>${player.isBot ? '人机就位' : player.connected ? '已连接' : '已断开'}
         </span>
       </div>
       <h4 class="slot-name">${escapeHtml(player.name)}</h4>
@@ -56,6 +78,7 @@ function playerSlotHtml(player, slotNumber) {
         character ? `${character.nameZh} · ${character.name}` : '尚未选择角色'}${
         player.queueOrder ? ` <span class="queue-order">出场顺序 ${player.queueOrder}</span>` : ''}</p>
       <span class="ready-badge ${player.ready ? 'is-ready' : ''}">${player.ready ? '✓ 已准备' : '未准备'}</span>
+      ${player.isBot ? botControlsHtml(player, isHost) : ''}
     </article>`;
 }
 
@@ -92,7 +115,11 @@ function characterCardHtml(character, room) {
     </button>`;
 }
 
-export function render({ onSelectCharacter, onSelectMap, onSelectMode, onSelectSide, onSwapSides, onReorderTeam }) {
+let lastHandlers = {};
+export function render(handlers = {}) {
+  lastHandlers = { ...lastHandlers, ...handlers };
+  const { onSelectCharacter, onSelectMap, onSelectMode, onSelectSide,
+    onSwapSides, onReorderTeam, onAddBot, onRemoveBot, onSetBot } = lastHandlers;
   const { connected, room, inBattle } = getState();
 
   const status = $('connection-status');
@@ -149,15 +176,18 @@ export function render({ onSelectCharacter, onSelectMap, onSelectMode, onSelectS
       const slots = [];
       for (let i = 0; i < room.teamSize; i += 1) {
         const member = members[i];
-        if (member) slots.push(playerSlotHtml(member, member.slot));
+        if (member) slots.push(playerSlotHtml(member, member.slot, mineMode?.isHost));
         else {
           const mineHere = mineMode?.side === side;
           slots.push(`
-            <button type="button" class="player-slot is-empty is-joinable" data-join-side="${side}"
-                    ${mineHere ? 'disabled' : ''}>
+            <article class="player-slot is-empty">
               <div class="slot-head"><span class="slot-label">${SIDES[side].label} · 空位</span></div>
-              <p class="slot-empty-text">${mineHere ? '等待队友加入…把邀请链接发给朋友' : `点击加入${SIDES[side].label}`}</p>
-            </button>`);
+              <p class="slot-empty-text">${mineHere ? '等待队友加入…把邀请链接发给朋友' : `可加入${SIDES[side].label}，或由房主补人机`}</p>
+              <div class="slot-actions">
+                ${mineHere ? '' : `<button type="button" class="btn-join-side" data-join-side="${side}">加入${SIDES[side].label}</button>`}
+                ${mineMode?.isHost ? `<button type="button" class="btn-add-bot" data-add-bot="${side}">+ 添加人机</button>` : ''}
+              </div>
+            </article>`);
         }
       }
       return `<div class="team-column is-${side}">
@@ -171,7 +201,22 @@ export function render({ onSelectCharacter, onSelectMap, onSelectMode, onSelectS
     }
   } else {
     const bySlot = [1, 2].map((slot) => room.players.find((p) => p.slot === slot) || null);
-    $('player-slots').innerHTML = bySlot.map((p, i) => playerSlotHtml(p, i + 1)).join('');
+    $('player-slots').innerHTML = bySlot.map((p, i) => playerSlotHtml(p, i + 1, mineMode?.isHost)).join('');
+  }
+
+  for (const btn of document.querySelectorAll('[data-add-bot]')) {
+    btn.addEventListener('click', () => onAddBot && onAddBot(btn.dataset.addBot || undefined));
+  }
+  for (const btn of document.querySelectorAll('[data-bot-remove]')) {
+    btn.addEventListener('click', () => onRemoveBot && onRemoveBot(Number(btn.dataset.botRemove)));
+  }
+  for (const sel of document.querySelectorAll('[data-bot-difficulty]')) {
+    sel.addEventListener('change', () => onSetBot
+      && onSetBot(Number(sel.dataset.botDifficulty), { difficulty: sel.value }));
+  }
+  for (const sel of document.querySelectorAll('[data-bot-character]')) {
+    sel.addEventListener('change', () => onSetBot
+      && onSetBot(Number(sel.dataset.botCharacter), { characterId: sel.value }));
   }
 
   const mine0 = me();
@@ -204,7 +249,7 @@ export function render({ onSelectCharacter, onSelectMap, onSelectMode, onSelectS
   for (const btn of document.querySelectorAll('[data-faction]')) {
     btn.addEventListener('click', () => {
       window.__factionFilter = btn.dataset.faction;
-      render({ onSelectCharacter, onSelectMap, onSelectMode, onSelectSide, onSwapSides, onReorderTeam });
+      render();
     });
   }
   $('character-grid').innerHTML = CHARACTERS

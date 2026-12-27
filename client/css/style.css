@@ -987,3 +987,29 @@ button.player-slot { text-align:left; font:inherit; color:inherit; width:100%; }
 .battle-hint.is-visible { opacity: 1; }
 .battle-hint[hidden] { display: none; }
 @media (max-width: 720px) { .battle-hint { bottom: 76px; font-size: 13px; } }
+
+/* 人机 (bots) lobby controls */
+.btn-add-bot, .btn-join-side {
+  margin-top: 14px; padding: 9px 16px; border-radius: 999px; cursor: pointer;
+  font: inherit; font-weight: 800; color: #0b1020;
+  background: linear-gradient(90deg, #ffd94d, #ffb84d); border: 0;
+}
+.btn-join-side { background: rgba(255,255,255,.14); color: var(--text); }
+.btn-add-bot:hover, .btn-join-side:hover { filter: brightness(1.1); }
+.slot-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.bot-badge {
+  display: inline-block; margin-top: 10px; padding: 4px 10px; border-radius: 999px;
+  background: rgba(255, 217, 77, .16); color: #ffd94d; font-size: 13px; font-weight: 700;
+}
+.bot-controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+.bot-controls label { font-size: 13px; color: var(--muted); display: inline-flex; gap: 5px; align-items: center; }
+.bot-controls select {
+  font: inherit; color: var(--text); background: rgba(255,255,255,.08);
+  border: 1px solid var(--panel-border); border-radius: 8px; padding: 4px 6px;
+}
+.bot-remove {
+  font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+  color: #ffb3c2; background: rgba(255,51,85,.14);
+  border: 1px solid rgba(255,51,85,.4); border-radius: 999px; padding: 5px 12px;
+}
+.bot-remove:hover { background: rgba(255,51,85,.28); }

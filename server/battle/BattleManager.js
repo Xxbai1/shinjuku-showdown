@@ -1,6 +1,7 @@
 'use strict';
 
 const BattleSimulation = require('./BattleSimulation');
+const { BotBrain } = require('./BotBrain');
 
 /**
  * Owns live battles: one 60Hz interval per room, snapshot + event
@@ -23,8 +24,19 @@ class BattleManager {
   start(room) {
     this.stop(room.id);
     const sim = new BattleSimulation(room.players, { mapId: room.mapId, mode: room.mode || '1v1' });
-    const battle = { sim, rematchVotes: new Set(), timer: null };
+    // Bots drive their fighters through the same input path as
+    // humans (sim.setInput); brains only read public battle state.
+    const brains = room.players
+      .map((player, i) => (player.isBot
+        ? { slot: i + 1, brain: new BotBrain(player.botDifficulty || 'normal') }
+        : null))
+      .filter(Boolean);
+    const battle = { sim, rematchVotes: new Set(), timer: null, brains };
     battle.timer = setInterval(() => {
+      for (const { slot, brain } of brains) {
+        const input = brain.decide(sim, slot);
+        sim.setInput(slot, input.keys, input.pressed);
+      }
       const events = sim.tick();
       for (const event of events) this.onEvent(room, event);
       this.onSnapshot(room, sim.snapshot());
@@ -47,6 +59,10 @@ class BattleManager {
     const battle = this.battles.get(room.id);
     if (!battle || battle.sim.phase !== 'end') return false;
     battle.rematchVotes.add(slot);
+    // Bots always accept a rematch.
+    room.players.forEach((player, i) => {
+      if (player.isBot) battle.rematchVotes.add(i + 1);
+    });
     const needed = room.players.filter((p) => p.connected).length;
     if (battle.rematchVotes.size >= Math.max(1, needed)) {
       return true; // caller purges disconnected, then calls start()

@@ -3,7 +3,7 @@
     "express": "^4.21.2",
     "socket.io": "^4.8.1"
   },
-  "description": "Browser-based online fighting game \u2014 1v1 + \u771f\u4eba\u8f66\u8f6e\u6218 relay 2v2/3v3 (4/6 humans), kits on U/I/L/H/G/R with T passive (O unbound)",
+  "description": "Browser-based online fighting game — 1v1 + 真人车轮战 relay 2v2/3v3 (4/6 humans), kits on U/I/L/H/G/R with T passive (O unbound)",
   "devDependencies": {
     "socket.io-client": "^4.8.1"
   },
@@ -16,8 +16,8 @@
   "scripts": {
     "dev": "node --watch server/index.js",
     "start": "node server/index.js",
-    "test": "node tests/keybinds.test.mjs && node tests/smoke.test.js && node tests/battle.test.js"
+    "test": "node tests/keybinds.test.mjs && node tests/smoke.test.js && node tests/battle.test.js && node tests/bots.test.js"
   },
   "type": "commonjs",
-  "version": "2.22.0-ultimates"
+  "version": "2.23.0-bots"
 }

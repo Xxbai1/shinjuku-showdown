@@ -119,6 +119,19 @@ export class AnimationController {
       g.fillStyle(palette.aura, state === 'attack' ? pulse : pulse * 0.8);
       g.fillEllipse(fighter.x, fighter.y - 76, 104, 176);
     }
+    // 替身现身无敌光效: pulsing cyan aura + ring while the 48f
+    // substitution invulnerability lasts (snapshot-driven, both
+    // clients + spectators see the same window).
+    if (fighter.substitutionInvulnTicks > 0) {
+      const fade = Math.min(1, fighter.substitutionInvulnTicks / 14);
+      const pulse = 0.5 + 0.5 * Math.sin(t * 16);
+      g.fillStyle(0x9fe8ff, (0.10 + 0.08 * pulse) * fade);
+      g.fillEllipse(fighter.x, fighter.y - 82, 128, 196);
+      g.lineStyle(3, 0xbfe9ff, (0.55 + 0.35 * pulse) * fade);
+      g.strokeEllipse(fighter.x, fighter.y - 82, 118 + pulse * 10, 188 + pulse * 8);
+      g.lineStyle(2.5, 0xffffff, 0.7 * fade);
+      g.strokeEllipse(fighter.x, fighter.y - 4, 92, 20);
+    }
     this.#body(g, fighter, palette, fighter.x, fighter.invulnerable ? 0.55 : 1, t);
 
     if (state === 'guard' || state === 'blockstun') {

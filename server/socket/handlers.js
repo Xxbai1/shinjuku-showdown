@@ -79,7 +79,8 @@ function registerSocketHandlers(io, roomManager) {
     const sideGone = (side) => room.players
       .filter((p) => p.side === side)
       .every((p) => !p.connected);
-    if (!teamMode || sideGone('school') || sideGone('curse')) {
+    const humansLeft = room.players.some((p) => !p.isBot && p.connected);
+    if (!humansLeft || !teamMode || sideGone('school') || sideGone('curse')) {
       endBattleToLobby(room, reason || 'opponent-disconnected');
       return true;
     }
@@ -191,6 +192,20 @@ function registerSocketHandlers(io, roomManager) {
         broadcastRoom(room);
       }
     });
+
+    // 人机管理 (host only, lobby only): add into an empty slot,
+    // remove, or tune difficulty/character. Adding the last seat
+    // while every human is ready starts the battle immediately.
+    const botOp = (fn) => (payload = {}, ack) => {
+      const { room, error } = fn(payload);
+      if (error) return reply(ack, { ok: false, error });
+      reply(ack, { ok: true, room: roomManager.snapshot(room, socket.id) });
+      if (room.phase === 'ready-check') startBattle(room);
+      else broadcastRoom(room);
+    };
+    socket.on('room:add-bot', botOp((payload) => roomManager.addBot(socket.id, payload)));
+    socket.on('room:remove-bot', botOp((payload) => roomManager.removeBot(socket.id, payload.slot)));
+    socket.on('room:set-bot', botOp((payload) => roomManager.setBot(socket.id, payload.slot, payload)));
 
     socket.on('battle:input', (payload = {}) => {
       const room = roomManager.roomOfSocket(socket.id);

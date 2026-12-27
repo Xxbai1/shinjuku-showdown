@@ -3,6 +3,13 @@
 const crypto = require('node:crypto');
 const config = require('../config');
 const { MODES, MODE_IDS, SIDES, SIDE_IDS, teamSizeOf, isTeamMode, isRelayMode, capacityOf, validatePick, validateTeam, teamComplete } = require('../../shared/team.mjs');
+const { BOT_DIFFICULTY_IDS } = require('../battle/BotBrain');
+
+const BOT_CHARACTER_NAMES = {
+  sukuna: '宿傩', gojo: '五条悟', yuji: '虎杖', yuta: '乙骨',
+  kashimo: '鹿紫云', mahito: '真人', jogo: '漏瑚', kenjaku: '羂索',
+};
+let botSeq = 0;
 
 /**
  * In-memory room registry.
@@ -65,7 +72,7 @@ class RoomManager {
     }
     const capacity = capacityOf(room.mode);
     if (room.players.length >= capacity) {
-      return { error: `房间已满（${capacity}/${capacity}），无法加入。` };
+      return { error: `房间已满（${capacity}/${capacity}），无法加入。${room.players.some((p) => p.isBot) ? '房主可先移除一个人机腾位。' : ''}` };
     }
     this.leaveRoom(socketId);
     let side;
@@ -93,14 +100,17 @@ class RoomManager {
     if (!room) return null;
 
     room.players = room.players.filter((p) => p.socketId !== socketId);
-    if (room.players.length === 0) {
+    if (!room.players.some((p) => !p.isBot)) {
+      // No humans left: bots alone never keep a room alive.
       this.rooms.delete(roomId);
       return { roomId, room: null };
     }
-    // Promote the earliest remaining player to host; clear ready flags,
+    // Promote the earliest remaining human to host; clear ready flags,
     // since the matchup they readied up for no longer exists.
-    if (!room.players.some((p) => p.isHost)) room.players[0].isHost = true;
-    for (const p of room.players) p.ready = false;
+    if (!room.players.some((p) => p.isHost && !p.isBot)) {
+      room.players.find((p) => !p.isBot).isHost = true;
+    }
+    for (const p of room.players) p.ready = Boolean(p.isBot);
     this.#refreshPhase(room);
     return { roomId, room };
   }
@@ -193,7 +203,7 @@ class RoomManager {
     if (!player.isHost) return { error: '只有房主可以交换阵营。' };
     for (const p of room.players) {
       p.side = p.side === 'school' ? 'curse' : 'school';
-      p.ready = false;
+      p.ready = Boolean(p.isBot);
     }
     this.#refreshPhase(room);
     return { room };
@@ -230,6 +240,7 @@ class RoomManager {
     for (const p of room.players) {
       p.team = []; p.characterId = null; p.ready = false;
     }
+    this.#reseatBots(room);
     this.#refreshPhase(room);
     return { room };
   }
@@ -243,7 +254,7 @@ class RoomManager {
     const player = room.players.find((p) => p.socketId === socketId);
     if (!player.isHost) return { error: '只有房主可以选择地图。' };
     room.mapId = mapId;
-    for (const p of room.players) p.ready = false; // re-confirm on map change
+    for (const p of room.players) p.ready = Boolean(p.isBot); // humans re-confirm; bots stay ready
     this.#refreshPhase(room);
     return { room };
   }
@@ -259,6 +270,131 @@ class RoomManager {
     player.ready = Boolean(ready);
     this.#refreshPhase(room);
     return { room };
+  }
+
+  /**
+   * Host adds a bot into an empty slot (1v1 opposite seat, or any
+   * relay side with room — teammate seats included). The bot picks
+   * a character (given or random, duplicate rules respected) and
+   * readies immediately, so a solo host can start right away.
+   */
+  addBot(socketId, { side, difficulty = 'normal', characterId = null } = {}) {
+    const room = this.#roomOf(socketId);
+    if (!room) return { error: '你不在任何房间中。' };
+    if (room.phase === 'battle') return { error: '战斗中不能添加人机。' };
+    const host = room.players.find((p) => p.socketId === socketId);
+    if (!host?.isHost) return { error: '只有房主可以添加人机。' };
+    if (!BOT_DIFFICULTY_IDS.includes(difficulty)) return { error: '未知难度。' };
+    if (room.players.length >= capacityOf(room.mode)) {
+      return { error: '房间已满，没有空位放人机。' };
+    }
+    let botSide;
+    if (isTeamMode(room.mode) || isRelayMode(room.mode)) {
+      botSide = SIDE_IDS.includes(side) ? side : null;
+      if (!botSide) return { error: '请选择人机加入哪一队。' };
+      if (room.players.filter((p) => p.side === botSide).length >= teamSizeOf(room.mode)) {
+        return { error: `${SIDES[botSide].label}已经满员了。` };
+      }
+    } else {
+      botSide = host.side === 'school' ? 'curse' : 'school';
+    }
+    const pickError = characterId
+      ? this.#botPickError(room, botSide, characterId, null) : null;
+    if (pickError) return { error: pickError };
+    botSeq += 1;
+    const bot = {
+      socketId: `bot:${botSeq}`,
+      name: '人机',
+      isHost: false,
+      isBot: true,
+      botDifficulty: difficulty,
+      connected: true,
+      characterId: null,
+      side: botSide,
+      team: [],
+      ready: true,
+      joinedAt: Date.now(),
+    };
+    room.players.push(bot);
+    this.#assignBotCharacter(room, bot, characterId);
+    this.#refreshPhase(room);
+    return { room };
+  }
+
+  /** Host removes a bot by lobby slot (1-based). */
+  removeBot(socketId, slot) {
+    const room = this.#roomOf(socketId);
+    if (!room) return { error: '你不在任何房间中。' };
+    if (room.phase === 'battle') return { error: '战斗中不能移除人机。' };
+    const host = room.players.find((p) => p.socketId === socketId);
+    if (!host?.isHost) return { error: '只有房主可以移除人机。' };
+    const bot = room.players[Number(slot) - 1];
+    if (!bot?.isBot) return { error: '该位置不是人机。' };
+    room.players = room.players.filter((p) => p !== bot);
+    this.#refreshPhase(room);
+    return { room };
+  }
+
+  /** Host tunes a bot: difficulty and/or character ('random' rerolls). */
+  setBot(socketId, slot, { difficulty, characterId } = {}) {
+    const room = this.#roomOf(socketId);
+    if (!room) return { error: '你不在任何房间中。' };
+    if (room.phase === 'battle') return { error: '战斗中不能调整人机。' };
+    const host = room.players.find((p) => p.socketId === socketId);
+    if (!host?.isHost) return { error: '只有房主可以调整人机。' };
+    const bot = room.players[Number(slot) - 1];
+    if (!bot?.isBot) return { error: '该位置不是人机。' };
+    if (difficulty !== undefined) {
+      if (!BOT_DIFFICULTY_IDS.includes(difficulty)) return { error: '未知难度。' };
+      bot.botDifficulty = difficulty;
+    }
+    if (characterId !== undefined) {
+      if (characterId !== 'random') {
+        const pickError = this.#botPickError(room, bot.side, characterId, bot);
+        if (pickError) return { error: pickError };
+      }
+      this.#assignBotCharacter(room, bot,
+        characterId === 'random' ? null : characterId);
+    }
+    bot.ready = true;
+    this.#refreshPhase(room);
+    return { room };
+  }
+
+  #botPickError(room, side, characterId, selfBot) {
+    if (!config.characterIds.includes(characterId)) return '未知角色。';
+    if (isTeamMode(room.mode) || isRelayMode(room.mode)) {
+      const teammatePicks = room.players
+        .filter((p) => p !== selfBot && p.side === side)
+        .map((p) => p.characterId).filter(Boolean);
+      return validatePick(room.mode, side, characterId, teammatePicks);
+    }
+    const taken = room.players.some(
+      (p) => p !== selfBot && p.characterId === characterId);
+    return taken ? '该角色已被对方选择。' : null;
+  }
+
+  #assignBotCharacter(room, bot, characterId) {
+    let pick = characterId;
+    if (!pick) {
+      const free = config.characterIds.filter(
+        (id) => !this.#botPickError(room, bot.side, id, bot));
+      pick = free[Math.floor(Math.random() * free.length)]
+        || config.characterIds[0];
+    }
+    bot.characterId = pick;
+    bot.team = [pick];
+    const base = `人机・${BOT_CHARACTER_NAMES[pick] || pick}`;
+    const clash = room.players.some((p) => p !== bot && p.name === base);
+    bot.name = clash ? `${base}${room.players.indexOf(bot) + 1}` : base;
+    bot.ready = true;
+  }
+
+  /** After a mode switch cleared picks: bots re-pick + re-ready. */
+  #reseatBots(room) {
+    for (const bot of room.players.filter((p) => p.isBot)) {
+      this.#assignBotCharacter(room, bot, null);
+    }
   }
 
   getRoom(roomId) {
@@ -285,16 +421,28 @@ class RoomManager {
    *  flags, purge players who disconnected mid-battle. */
   resetToLobby(room) {
     room.players = room.players.filter((p) => p.connected);
+    if (!room.players.some((p) => !p.isBot)) {
+      this.rooms.delete(room.id);
+      for (const socketId of [...this.socketToRoom.keys()]) {
+        if (this.socketToRoom.get(socketId) === room.id) {
+          this.socketToRoom.delete(socketId);
+        }
+      }
+      room.players = [];
+      room.phase = 'lobby';
+      return room;
+    }
     for (const socketId of [...this.socketToRoom.keys()]) {
       if (this.socketToRoom.get(socketId) === room.id
         && !room.players.some((p) => p.socketId === socketId)) {
         this.socketToRoom.delete(socketId);
       }
     }
-    if (room.players.length && !room.players.some((p) => p.isHost)) {
-      room.players[0].isHost = true;
+    if (!room.players.some((p) => p.isHost && !p.isBot)) {
+      room.players.find((p) => !p.isBot).isHost = true;
     }
-    for (const player of room.players) player.ready = false;
+    // Bots auto-ready for the next round; humans confirm again.
+    for (const player of room.players) player.ready = Boolean(player.isBot);
     room.phase = 'lobby';
     this.#refreshPhase(room);
   }
@@ -332,6 +480,8 @@ class RoomManager {
         sideLabel: SIDES[p.side]?.label || '',
         team: [...(p.team || [])],
         ready: p.ready,
+        isBot: Boolean(p.isBot),
+        botDifficulty: p.botDifficulty || null,
       })),
     };
   }
