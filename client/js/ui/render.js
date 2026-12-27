@@ -119,7 +119,7 @@ let lastHandlers = {};
 export function render(handlers = {}) {
   lastHandlers = { ...lastHandlers, ...handlers };
   const { onSelectCharacter, onSelectMap, onSelectMode, onSelectSide,
-    onSwapSides, onReorderTeam, onAddBot, onRemoveBot, onSetBot } = lastHandlers;
+    onSwapSides, onReorderTeam, onMoveQueue, onAddBot, onRemoveBot, onSetBot } = lastHandlers;
   const { connected, room, inBattle } = getState();
 
   const status = $('connection-status');
@@ -157,8 +157,9 @@ export function render(handlers = {}) {
     teamOrder.hidden = false;
     teamOrder.innerHTML = ['school', 'curse'].map((side) => {
       const members = room.players.filter((pl) => pl.side === side);
-      const chips = members.length ? members.map((pl) =>
-        `<span class="team-chip">${pl.queueOrder}. ${escapeHtml(pl.name)}${pl.isYou ? '（你）' : ''} · ${characterById(pl.characterId)?.nameZh || '未选角'}${pl.queueOrder === 1 ? ' 首发' : ' 等待登场'}</span>`)
+      const canMove = mineMode.side === side || mineMode.isHost;
+      const chips = members.length ? members.map((pl, mi) =>
+        `<span class="team-chip">${pl.queueOrder}. ${escapeHtml(pl.name)}${pl.isYou ? '（你）' : ''} · ${characterById(pl.characterId)?.nameZh || '未选角'}${pl.queueOrder === 1 ? ' 首发' : ' 等待登场'}${canMove && members.length > 1 ? `<button type="button" data-move-queue="${pl.slot}:up" ${mi === 0 ? 'disabled' : ''} title="提前登场">↑</button><button type="button" data-move-queue="${pl.slot}:down" ${mi === members.length - 1 ? 'disabled' : ''} title="延后登场">↓</button>` : ''}</span>`)
         .join('<span class="team-arrow">→</span>')
         : '<span class="team-order-empty">等待加入</span>';
       return `<span class="team-order-label">${SIDES[side].label}出场顺序：</span>${chips}`;
@@ -166,6 +167,13 @@ export function render(handlers = {}) {
   } else {
     teamOrder.hidden = true;
     teamOrder.innerHTML = '';
+  }
+
+  for (const btn of document.querySelectorAll('[data-move-queue]')) {
+    btn.addEventListener('click', () => {
+      const [slot, dir] = btn.dataset.moveQueue.split(':');
+      if (onMoveQueue) onMoveQueue(Number(slot), dir);
+    });
   }
 
   // Player slots: 1v1 two cards; team modes two team columns with
@@ -244,7 +252,7 @@ export function render(handlers = {}) {
   $('faction-filter').innerHTML = factions.map((f) =>
     `<button type="button" class="faction-btn ${f === activeFaction ? 'is-active' : ''}" data-faction="${f}">${f}</button>`).join('')
     + (teamMode
-      ? '<span class="faction-note">任意选角（阵营只是分类名）；同队不能重复，出场顺序按上方槽位，点空位可换边</span>'
+      ? '<span class="faction-note">任意选角（阵营只是分类名）；同队不能重复，点顺序条 ↑↓ 可换登场顺序，点空位可换边</span>'
       : '');
   for (const btn of document.querySelectorAll('[data-faction]')) {
     btn.addEventListener('click', () => {

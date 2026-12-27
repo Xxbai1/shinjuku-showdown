@@ -79,6 +79,7 @@ class Fighter {
     this.awakeningDef = null;
     this.rctUsed = false;
     this.rikaTicks = 0; this.rikaX = 0; this.rikaY = 0; this.rikaCd = 0;
+    this.storedCopy = null; // 乙骨复制储存 {characterId,kind,skillId,name,icon,ticks}
     BlackFlashSystem.initFighter(this);
     this.status = new StatusEffectSystem(this.slot);
     this.record = {
@@ -104,6 +105,7 @@ class Fighter {
     this.propHitDone = false; // one prop hit per normal swing
     this.substitutionCooldown = 0;
     this.substitutionInvulnTicks = 0; // 替身现身无敌剩余 (48f, 攻击提前结束)
+    this.substitutionSpeedTicks = 0; // 替身现身移速爆发剩余
     this.isBot = Boolean(player.isBot);
     this.botDifficulty = player.botDifficulty || null;
     this.airTechCooldown = 0;
@@ -173,6 +175,8 @@ class BattleSimulation {
     this.projectileSeq = 0;
     this.domain = null; // { ownerSlot, def, remainingTicks, nextTickIn }
     this.voidZones = []; // 茈残留虚无区域 {ownerSlot,x,radius,remainingTicks,nextTickIn}
+    this.pendingSlashes = []; // 捌五斩分时斩入 {ownerSlot,targetSlot,remaining,interval,perSlash,markPer}
+    this.webZones = []; // 蜘蛛之网残留斩网 {ownerSlot,x,radius,remainingTicks}
     this.summons = []; // 分身/改造人/咒灵 {id,ownerSlot,kind,spiritType,x,y,hp,maxHp,lifeTicks,attackCd}
     this.summonSeq = 0;
     this.lavaPools = []; // 漏瑚熔岩池 {ownerSlot,x,radius,remainingTicks,nextTickIn}
@@ -595,6 +599,8 @@ class BattleSimulation {
     this.#separateBodies();
     this.#updateProjectiles();
     this.#updateVoidZones();
+    this.#updatePendingSlashes();
+    this.#updateWebZones();
     this.#updateSummons();
     this.#updateLavaPools();
     this.#updatePending();
@@ -649,6 +655,7 @@ class BattleSimulation {
     if (fighter.pursuitWindowTicks > 0) fighter.pursuitWindowTicks -= 1;
     if (fighter.invulnTicks > 0) fighter.invulnTicks -= 1;
     if (fighter.substitutionInvulnTicks > 0) fighter.substitutionInvulnTicks -= 1;
+    if (fighter.substitutionSpeedTicks > 0) fighter.substitutionSpeedTicks -= 1;
     if (fighter.guardBreakTicks > 0) fighter.guardBreakTicks -= 1;
     fighter.postureIdleTicks += 1;
     if (fighter.posture > 0 && fighter.postureIdleTicks > 150
@@ -687,17 +694,25 @@ class BattleSimulation {
       if (fighter.rikaCd > 0) fighter.rikaCd -= 1;
       const rikaTarget = this.nearestEnemy(fighter, fighter.rikaX, fighter.rikaY);
       if (fighter.rikaCd <= 0 && rikaTarget
-        && Math.abs(rikaTarget.x - fighter.rikaX) < 270
-        && Math.abs(rikaTarget.y - fighter.rikaY) < 170) {
-        fighter.rikaCd = 55;
+        && Math.abs(rikaTarget.x - fighter.rikaX) < 335
+        && Math.abs(rikaTarget.y - fighter.rikaY) < 200) {
+        fighter.rikaCd = 46;
         this.#applyDamage(fighter, rikaTarget,
-          { damage: 48, hitstun: 18, blockstun: 10, knockback: 4, launch: -3 },
+          { damage: 68, hitstun: 20, blockstun: 11, knockback: 5.5, launch: -4 },
           rikaTarget.fsm.state === 'guard',
           { source: 'melee-skill', skillId: 'rika-claw' });
         this.events.push({ type: 'rika-attack', slot: fighter.slot,
           x: rikaTarget.x, y: rikaTarget.y - 90 });
       }
       if (fighter.rikaTicks === 0) fighter.status.remove('rika-summoned');
+    }
+    if (fighter.storedCopy) {
+      fighter.storedCopy.ticks -= 1;
+      if (fighter.storedCopy.ticks <= 0) {
+        this.events.push({ type: 'copy-expire', slot: fighter.slot,
+          copiedName: fighter.storedCopy.name, x: fighter.x, y: fighter.y });
+        fighter.storedCopy = null;
+      }
     }
     // Sukuna passive: Reverse Cursed Technique regeneration.
     // Server-only, very slow, capped at max HP, stops on death.
@@ -772,9 +787,10 @@ class BattleSimulation {
   #handleActions(fighter, opponent) {
     const tick = this.tickCount;
     const { state } = fighter.fsm;
-    // 替身术 (P): escape hitstun/launched, 30 energy, 12s CD
+    // 替身术 (P): escape hitstun/launched/blockstun, 25 energy, 7s CD
     if (fighter.hasPress('substitution', tick)
-      && ['hitstun', 'launched'].includes(state) && fighter.guardBreakTicks <= 0) {
+      && ['hitstun', 'launched', 'blockstun'].includes(state)
+      && fighter.guardBreakTicks <= 0) {
       fighter.consumePress('substitution', tick);
       if (this.#startSubstitution(fighter, opponent)) return;
     }
@@ -786,7 +802,7 @@ class BattleSimulation {
       const dir = fighter.input.left ? -1 : 1;
       fighter.airTechCooldown = 300;
       fighter.vy = -9; fighter.vx = dir * 7; fighter.facing = dir;
-      fighter.invulnTicks = Math.max(fighter.invulnTicks, 12);
+      fighter.invulnTicks = Math.max(fighter.invulnTicks, 18); // 空中受身无敌 +50%
       fighter.fsm.transition('jump');
       if (opponent) opponent.combo.reset();
       this.events.push({ type: 'air-tech', slot: fighter.slot, x: fighter.x, y: fighter.y, dir });
@@ -825,6 +841,13 @@ class BattleSimulation {
     // --- Skill state: execute at startup frame, allow big cancels on hit ---
     if (state === 'skill' && fighter.skillDef) {
       const def = fighter.skillDef;
+      // 血刃二段: 血刃飞行中再按 I 立即引爆（后摇中也可）。
+      if (fighter.characterId === 'yuji' && fighter.hasPress('skill2', tick)
+        && this.projectiles.some((pr) => pr.ownerSlot === fighter.slot
+          && pr.skillId === 'yuji-blood-edge' && pr.state === 'projectile')) {
+        fighter.consumePress('skill2', tick);
+        if (this.#startSkill(fighter, 'skill2')) return;
+      }
       if (!fighter.skillExecuted && fighter.fsm.stateTick >= def.startup) {
         fighter.skillExecuted = true;
         this.#executeSkill(fighter, opponent);
@@ -1011,12 +1034,12 @@ class BattleSimulation {
 
   #startSubstitution(fighter, opponent) {
     if (fighter.substitutionCooldown > 0 || !opponent) return false;
-    if (!fighter.energy.canSpend(30)) {
+    if (!fighter.energy.canSpend(25)) {
       this.events.push({ type: 'skill-denied', slot: fighter.slot, kind: 'substitution', reason: 'energy' });
       return false;
     }
-    fighter.energy.spend(30);
-    fighter.substitutionCooldown = 720;
+    fighter.energy.spend(25);
+    fighter.substitutionCooldown = 420; // 7s (was 12s)
     const fromX = fighter.x; const fromY = fighter.y;
     fighter.x = Math.max(ARENA.minX, Math.min(ARENA.maxX, opponent.x - opponent.facing * 95));
     fighter.y = opponent.y;
@@ -1029,6 +1052,9 @@ class BattleSimulation {
     fighter.invulnTicks = Math.max(fighter.invulnTicks, 48);
     fighter.substitutionInvulnTicks = 48;
     fighter.attackId = null; fighter.skillId = null; fighter.skillDef = null;
+    fighter.stunTicks = 0; fighter.buffer = [];
+    // 现身利落: 0.5s 移速爆发，立刻能拉开/绕背。
+    fighter.substitutionSpeedTicks = 30;
     fighter.fsm.transition(fighter.grounded ? 'idle' : 'jump');
     opponent.combo.reset();
     this.events.push({ type: 'substitution', slot: fighter.slot, fromX, fromY,
@@ -1142,6 +1168,7 @@ class BattleSimulation {
     const speedScale = fighter.awakeningActive && fighter.awakeningDef
       ? (fighter.awakeningDef.speedScale || 1) : 1;
     const walk = FIGHTER.walkSpeed * fighter.stats.walkScale * speedScale
+      * (fighter.substitutionSpeedTicks > 0 ? 1.4 : 1)
       * fighter.status.modifier('speed')
       * (fighter.gravityState === 'press' ? 0.45 : 1)
       * (fighter.mahitoFormTicks > 0 ? 1.25 : 1)
@@ -1180,7 +1207,10 @@ class BattleSimulation {
           fighter.vx = fighter.facing * 5.5;
           fighter.vy = Math.max(fighter.vy, 12); // diving slash
         } else if (fighter.grounded) {
-          fighter.vx = def.stepIn && fighter.fsm.stateTick < def.startup + def.active
+          // 升龙踏步突进只在前摇推进，起跳后不再滑行。
+          const stepWindow = def.id === 'yuji-soul-punch'
+            ? def.startup : def.startup + def.active;
+          fighter.vx = def.stepIn && fighter.fsm.stateTick < stepWindow
             ? fighter.facing * def.stepIn
             : fighter.vx * 0.72;
         } else {
@@ -1269,7 +1299,7 @@ class BattleSimulation {
       if (techDir && fighter.hp > 0) {
         fighter.dashDir = techDir;
         fighter.facing = techDir;
-        fighter.invulnTicks = Math.max(fighter.invulnTicks, 14);
+        fighter.invulnTicks = Math.max(fighter.invulnTicks, 21); // 落地受身无敌 +50%
         fighter.fsm.transition('dash');
         this.events.push({ type: 'tech-roll', slot: fighter.slot, x: fighter.x, y: fighter.y, dir: techDir });
         return;
@@ -1283,6 +1313,10 @@ class BattleSimulation {
       fighter.attackId = null;
       fighter.fsm.transition('idle');
     } else if (state === 'skill') {
+      // 蜘蛛之网空中下坠斩落地: 斩网冲击波 + 残留斩网。
+      if (fighter.skillDef?.id === 'sukuna-spiderweb') {
+        this.#spiderwebLanding(fighter);
+      }
       fighter.skillId = null;
       fighter.skillDef = null;
       fighter.fsm.transition('idle');
@@ -1485,12 +1519,21 @@ class BattleSimulation {
       defender.vy = 0;
     } else if (shouldLaunch) {
       defender.vy = attack.launch !== 0 ? attack.launch : -4.6;
+      // 连段保护: 7 段起击飞高度衰减，长连段更快落地脱身。
+      if (combo.count >= 7) {
+        defender.vy *= Math.max(0.55, 1 - (combo.count - 6) * 0.06);
+      }
       defender.vx = dir * attack.knockback;
       defender.bounced = false;
       defender.y = Math.min(defender.y, ARENA.groundY - 2);
       defender.fsm.transition('launched');
     } else {
-      const decay = combo.count >= 5 ? Math.max(0.55, 1 - combo.count * 0.04) : 1;
+      // 连段保护硬直衰减: 5 段起每段 -4%，9 段起额外每段 -5%，
+      // 下限 35%（旧: 下限 55%）——长连段后段硬直明显缩短可脱身。
+      const decay = combo.count >= 5
+        ? Math.max(0.35, 1 - combo.count * 0.04
+          - Math.max(0, combo.count - 8) * 0.05)
+        : 1;
       defender.stunTicks = Math.round(attack.hitstun * decay
         * (defender.awakeningActive && defender.awakeningDef
           ? (defender.awakeningDef.hitstunScale || 1) : 1));
@@ -1554,6 +1597,8 @@ class BattleSimulation {
     }
     // Sukuna Slash Mark: normals + slash skills mark the target.
     if (attacker.characterId === 'sukuna'
+      && !String(attack.id || '').startsWith('sukuna-cleave-slash')
+      && attack.id !== 'sukuna-cleave-detonate'
       && ['normal', 'skill', 'melee-skill', 'domain', 'projectile'].includes(source)) {
       const consumeIds = CHARACTER_MECHANICS.sukuna.skillInteractions.consumeOn;
       const marks = defender.status.get('slash-mark')?.stackCount || 0;
@@ -1600,7 +1645,8 @@ class BattleSimulation {
     }
     if (defender.hp > 0 && attacker !== defender
       && (defender.fsm.state === 'launched' || attack.knockback >= 7)) {
-      attacker.pursuitWindowTicks = 30; // 追击窗 0.5s
+      // 升龙命中给强化追击窗 0.83s，其余 0.5s。
+      attacker.pursuitWindowTicks = attack.id === 'yuji-soul-punch' ? 50 : 30;
       attacker.pursuitTargetSlot = defender.slot;
     }
     if (this.phase === 'fight' && defender.hp > 0 && (attack.damage || 0) >= 30) {
@@ -1920,6 +1966,10 @@ class BattleSimulation {
         if (def.id === 'jogo-maximum-meteor' || def.id === 'jogo-ember-insects') {
           spawnDef = this.#jogoEmpower(fighter, def);
         }
+        if (proj.cleaveSequence) {
+          // 捌: 投射物命中只是第一斩，之后四斩分时斩入。
+          spawnDef = { ...def, damage: proj.cleaveSequence.perSlash };
+        }
         this.projectileSeq += 1;
         this.projectiles.push({
           id: this.projectileSeq,
@@ -1966,6 +2016,10 @@ class BattleSimulation {
           this.projectiles.push({
             ...first, id: this.projectileSeq,
             y: first.y - 52, vy: -3.2, hasHit: false, ageTicks: 0,
+            // 真身双发: 第二发是单发重斩，不再触发五斩序列。
+            noCleaveSeq: true,
+            def: first.def?.projectile?.cleaveSequence
+              ? { ...first.def, damage: 95 } : first.def,
           });
         }
         break;
@@ -2000,6 +2054,19 @@ class BattleSimulation {
             fighter.rikaCd = 30;
             this.events.push({ type: 'rika-summon', slot: fighter.slot,
               x: fighter.rikaX, y: fighter.y });
+            // 里香降临冲击波: 近身敌人被震飞。
+            this.events.push({ type: 'rika-arrival', slot: fighter.slot,
+              x: fighter.x, y: fighter.y, radius: 275 });
+            for (const foe of this.enemiesOf(fighter)) {
+              if (foe.hp <= 0 || foe.dashInvuln || foe.skillInvuln) continue;
+              if (Math.hypot(foe.x - fighter.x, (foe.y - 70) - (fighter.y - 70)) > 275) continue;
+              const blockedR = CombatSystem.isBlocking(foe, fighter);
+              this.#applyDamage(fighter, foe, {
+                id: 'rika-arrival', kind: 'skill1', damage: 95,
+                hitstun: 28, blockstun: 15, knockback: 11, launch: -9,
+              }, blockedR, { source: 'melee-skill',
+                dir: foe.x >= fighter.x ? 1 : -1, x: foe.x, y: foe.y - 90 });
+            }
           }
           fighter.status.add(def.statusId, {
             durationTicks: def.durationTicks, stacks: def.statusStacks || 1,
@@ -2063,51 +2130,46 @@ class BattleSimulation {
         break;
       }
       case 'copy': {
+        // 复制储存: 先复制存下（15蓝），10 秒内再按 L 强化释放。
         const foe = this.nearestEnemy(fighter) || this.enemiesOf(fighter)[0];
         if (!foe) break;
         const foeKit = CHARACTER_SKILLS[foe.characterId];
         let copied = foeKit[copyableKind(foe.characterId)];
         if (!copied || !['projectile', 'melee', 'aoe'].includes(copied.type)) {
           copied = [foeKit.skill1, foeKit.skill2]
-            .find((s) => s && ['projectile', 'melee', 'aoe'].includes(s.type));
+            .find((sk) => sk && ['projectile', 'melee', 'aoe'].includes(sk.type));
         }
-        const boost = this.domain && this.domain.ownerSlot === fighter.slot ? 1.3 : 1;
-        this.events.push({ type: 'copy-skill', slot: fighter.slot,
-          copiedName: copied ? copied.name : '无', x: fighter.x, y: fighter.y });
-        if (copied && copied.type === 'projectile' && copied.projectile.crossSlash) {
-          // Copying 解: same four-direction cross slash, boosted.
-          this.#spawnCrossSlash(fighter, {
-            ...copied, damage: Math.round(copied.damage * boost),
-          });
-        } else if (copied && copied.type === 'projectile') {
-          this.projectileSeq += 1;
-          const proj = copied.projectile;
-          this.projectiles.push({
-            id: this.projectileSeq, ownerSlot: fighter.slot,
-            skillId: copied.id, effect: copied.effect, kind: 'special', def: copied,
-            x: fighter.x + fighter.facing * 46, y: fighter.y - (proj.spawnHeight || 100),
-            vx: fighter.facing * proj.speed, vy: 0, speed: proj.speed,
-            radius: proj.radius, gravity: proj.gravity || 0,
-            lifeTicks: proj.lifeTicks, damage: Math.round(copied.damage * boost),
-            hitstun: copied.hitstun, blockstun: copied.blockstun,
-            knockback: copied.knockback, launch: copied.launch,
-            piercing: !!proj.piercing, homing: !!proj.homing,
-            homingTurn: proj.homingTurn || 0, hasHit: false, ageTicks: 0,
-            state: 'projectile', lingerTicks: 0, reserved: false,
-            pullRadius: 0, pullStrength: 0, pushRadius: 0, pushStrength: 0,
-          });
-        } else if (copied && Math.abs(foe.x - fighter.x) < 240 && foe.hp > 0) {
-          this.#applyDamage(fighter, foe,
-            { ...copied, damage: Math.round((copied.damage || 150) * boost) },
-            false, { source: 'melee-skill', skillId: copied.id });
+        if (copied) {
+          fighter.storedCopy = {
+            characterId: foe.characterId, skillId: copied.id,
+            name: copied.name, icon: copied.icon, ticks: 600,
+          };
+          this.events.push({ type: 'copy-store', slot: fighter.slot,
+            copiedName: copied.name, x: fighter.x, y: fighter.y });
         }
         break;
       }
       case 'mechanic':
         this.#executeMechanic(fighter, def);
         break;
-      default:
-        break; // melee / aoe resolve through #resolveSkillHits
+      default: {
+        // melee / aoe resolve through #resolveSkillHits; execute
+        // hooks only add movement / zones / presentation events.
+        if (def.id === 'yuji-soul-punch' && fighter.grounded) {
+          fighter.vy = -12.5; // 冲天升龙: 本体随拳压升空
+          fighter.vx = fighter.facing * 3.2;
+          fighter.y = Math.min(fighter.y, ARENA.groundY - 2);
+          this.events.push({ type: 'uppercut-rise', slot: fighter.slot,
+            x: fighter.x + fighter.facing * 60, y: fighter.y });
+        }
+        if (def.id === 'sukuna-spiderweb' && fighter.grounded) {
+          this.#addWebZone(fighter, fighter.x,
+            def.webZone?.radius || 250, def.webZone?.durationTicks || 150);
+          this.events.push({ type: 'spiderweb-cast', slot: fighter.slot,
+            x: fighter.x, y: ARENA.groundY, radius: def.webZone?.radius || 250 });
+        }
+        break;
+      }
     }
   }
 
@@ -2144,9 +2206,13 @@ class BattleSimulation {
         const empowered = this.#consumeHeat(attacker);
         this.#addLavaPool(attacker, attacker.x, empowered ? 260 : 200, 360);
       }
+      // 蜘蛛之网末段斩: 更重 + 高击飞（前两段 52，末段 68）。
+      const hitDef = def.id === 'sukuna-spiderweb' && attacker.skillHits >= 3
+        ? { ...def, damage: 68, launch: -15, knockback: 8.5, hitstun: 36 }
+        : def;
       for (const defender of targets) {
         const blocked = CombatSystem.isBlocking(defender, attacker);
-        this.#applyDamage(attacker, defender, def, blocked, {
+        this.#applyDamage(attacker, defender, hitDef, blocked, {
           source: 'melee-skill',
           x: defender.x - attacker.facing * 24,
           y: defender.y - 92,
@@ -2224,18 +2290,27 @@ class BattleSimulation {
         const dx = proj.x - defender.x;
         const dy = proj.y - (defender.y - 70);
         const dist = Math.hypot(dx, dy);
+        // 苍/赫强化: 力场强度随距离变化——越靠近核心越强。
         if (proj.pullRadius && dist > 30 && dist < proj.pullRadius) {
-          defender.x += (dx / dist) * proj.pullStrength;
-          if (!defender.grounded) defender.y += (dy / dist) * proj.pullStrength * 0.6;
+          const pull = proj.pullStrength * (1.7 - dist / proj.pullRadius);
+          defender.x += (dx / dist) * pull;
+          if (!defender.grounded) defender.y += (dy / dist) * pull * 0.65;
         }
         if (proj.pushRadius && dist > 30 && dist < proj.pushRadius) {
-          defender.x -= (dx / dist) * proj.pushStrength;
+          const push = proj.pushStrength * (1.7 - dist / proj.pushRadius);
+          defender.x -= (dx / dist) * push;
           defender.x = Math.max(ARENA.minX, Math.min(ARENA.maxX, defender.x));
+          if (!defender.grounded) defender.y -= (dy / dist) * push * 0.5;
         }
         const fieldRadius = proj.pullRadius || proj.pushRadius;
         if (fieldRadius && dist < fieldRadius && defender.hp > 1
           && this.tickCount % 30 === 0) {
-          const tickDamage = proj.pullRadius ? 15 : 20;
+          const fp = proj.def?.projectile || {};
+          let tickDamage = fp.fieldTickDamage || (proj.pullRadius ? 15 : 20);
+          // 苍核心区: 持续伤害翻倍。
+          if (fp.fieldCoreRadius && dist < fp.fieldCoreRadius) {
+            tickDamage = Math.round(tickDamage * (fp.fieldCoreScale || 1));
+          }
           defender.hp = Math.max(1, defender.hp - tickDamage);
           owner.record.damageDealt += tickDamage;
           defender.record.damageTaken += tickDamage;
@@ -2263,6 +2338,7 @@ class BattleSimulation {
         this.events.push({
           type: 'field-settle', skillId: proj.skillId, x: proj.x, y: proj.y,
         });
+        this.#redSettleBurst(proj, owner, enemies);
       }
 
       // Projectiles can shoot down summons (clone/transfigured/spirits).
@@ -2309,6 +2385,22 @@ class BattleSimulation {
               ? proj.hitDir : (Math.sign(proj.vx) || owner.facing),
             x: proj.x, y: proj.y,
           });
+          // 捌五斩: 首斩命中后锁定目标，其余四斩分时斩入，
+          // 末斩引爆斩印。替身/无敌可断锁定（见 #updatePendingSlashes）。
+          const cleaveSeq = proj.def?.projectile?.cleaveSequence;
+          if (cleaveSeq && !proj.noCleaveSeq && target.hp > 0) {
+            this.pendingSlashes.push({
+              ownerSlot: owner.slot, targetSlot: target.slot,
+              remaining: cleaveSeq.slashes - 1,
+              interval: cleaveSeq.intervalTicks, wait: cleaveSeq.intervalTicks,
+              perSlash: proj.def.damage,
+              markPer: Math.round(cleaveSeq.markDetonatePer
+                * (proj.def.damage / cleaveSeq.perSlash)),
+              stage: 1, total: cleaveSeq.slashes,
+            });
+            this.events.push({ type: 'cleave-lock', slot: owner.slot,
+              defenderSlot: target.slot, x: target.x, y: target.y - 90 });
+          }
           if (proj.explosionRadius) this.#explode(proj, owner, target.slot);
           if (proj.skillId === 'gojo-hollow-purple') {
             this.#purpleSecondStage(owner, target, proj);
@@ -2316,9 +2408,11 @@ class BattleSimulation {
           if (proj.skillId === 'jogo-ember-insects') this.#addLavaPool(owner, target.x, proj.def.empowered ? 150 : 110, 300, false, target.y);
           if (proj.skillId === 'jogo-maximum-meteor') this.#addLavaPool(owner, target.x, proj.def.empowered ? 320 : 260, 480, true, target.y);
           if (isField) {
+            const wasTravel = proj.state === 'travel';
             proj.state = 'linger';
             proj.vx = 0;
             proj.vy = 0;
+            if (wasTravel) this.#redSettleBurst(proj, owner, enemies);
           } else if (!proj.piercing) {
             dead = true;
           }
@@ -2766,12 +2860,74 @@ class BattleSimulation {
         blocked, { source: 'ultimate', x: foe.x, y: foe.y - 100 });
     }
   }
+  /** 乙骨复制二段释放: 储存技能以强化版打出（+40%，领域内 +70%）。 */
+  #releaseCopy(fighter) {
+    const stored = fighter.storedCopy;
+    if (!stored) return false;
+    if (!fighter.energy.canSpend(20)) {
+      this.events.push({ type: 'skill-denied', slot: fighter.slot,
+        kind: 'special', reason: 'energy' });
+      return true; // 储存保留，蓝够再放
+    }
+    fighter.energy.spend(20);
+    fighter.storedCopy = null;
+    const foeKit = CHARACTER_SKILLS[stored.characterId];
+    const copied = Object.values(foeKit).find((sk) => sk.id === stored.skillId);
+    if (!copied) return true;
+    const boost = this.domain && this.domain.ownerSlot === fighter.slot ? 1.7 : 1.4;
+    this.events.push({ type: 'copy-release', slot: fighter.slot,
+      copiedName: copied.name, boost, x: fighter.x, y: fighter.y });
+    this.events.push({ type: 'copy-skill', slot: fighter.slot,
+      copiedName: copied.name, x: fighter.x, y: fighter.y });
+    if (copied.type === 'projectile' && copied.projectile.crossSlash) {
+      this.#spawnCrossSlash(fighter, {
+        ...copied, damage: Math.round(copied.damage * boost),
+      });
+    } else if (copied.type === 'projectile') {
+      this.projectileSeq += 1;
+      const proj = copied.projectile;
+      this.projectiles.push({
+        id: this.projectileSeq, ownerSlot: fighter.slot,
+        skillId: copied.id, effect: copied.effect, kind: 'special',
+        def: proj.cleaveSequence
+          ? { ...copied, damage: Math.round(proj.cleaveSequence.perSlash * boost) }
+          : { ...copied, damage: Math.round(copied.damage * boost) },
+        x: fighter.x + fighter.facing * 46, y: fighter.y - (proj.spawnHeight || 100),
+        vx: fighter.facing * proj.speed, vy: 0, speed: proj.speed,
+        radius: proj.radius, gravity: proj.gravity || 0,
+        lifeTicks: proj.lifeTicks, damage: Math.round(copied.damage * boost),
+        hitstun: copied.hitstun, blockstun: copied.blockstun,
+        knockback: copied.knockback, launch: copied.launch,
+        piercing: !!proj.piercing, homing: !!proj.homing,
+        homingTurn: proj.homingTurn || 0, hasHit: false, ageTicks: 0,
+        state: 'projectile', lingerTicks: 0, reserved: false,
+        pullRadius: proj.pullRadius || 0, pullStrength: proj.pullStrength || 0,
+        pushRadius: proj.pushRadius || 0, pushStrength: proj.pushStrength || 0,
+        explosionRadius: proj.explosionRadius || 0,
+        hitSlots: [], delayTicks: 0,
+      });
+    } else {
+      const foe = this.nearestEnemy(fighter);
+      if (foe && Math.abs(foe.x - fighter.x) < 280 && foe.hp > 0) {
+        const blocked = CombatSystem.isBlocking(foe, fighter);
+        this.#applyDamage(fighter, foe,
+          { ...copied, damage: Math.round((copied.damage || 150) * boost) },
+          blocked, { source: 'melee-skill', skillId: copied.id });
+      }
+    }
+    return true;
+  }
+
   #tryMechanicRecast(fighter, def) {
     const done = (type, extra = {}) => {
       this.events.push({ type, slot: fighter.slot, x: fighter.x, y: fighter.y, ...extra });
       fighter.fsm.transition(fighter.grounded ? 'idle' : 'jump');
       return true;
     };
+    if (def.id === 'yuta-copy' && fighter.storedCopy) {
+      this.#releaseCopy(fighter);
+      return done('copy-release-cast', { x: fighter.x, y: fighter.y });
+    }
     if (def.id === 'mahito-transfigured-human') {
       const clone = this.summons.find((m) => m.ownerSlot === fighter.slot && m.kind === 'mahito-clone');
       if (!clone) return false;
@@ -2797,6 +2953,26 @@ class BattleSimulation {
         return done('spirit-detonate-all');
       }
       return false; // 首次集火走正常施法
+    }
+    if (def.id === 'yuji-blood-edge') {
+      // 血刃二段引爆: 飞行中再按 I，血刃原地血爆（免 CD 免蓝）。
+      const blade = this.projectiles.find((pr) => pr.ownerSlot === fighter.slot
+        && pr.skillId === 'yuji-blood-edge' && pr.state === 'projectile');
+      if (!blade) return false;
+      this.projectiles = this.projectiles.filter((pr) => pr !== blade);
+      const det = def.projectile.bloodDetonate || { radius: 175, damage: 140 };
+      for (const foe of this.enemiesOf(fighter)) {
+        if (foe.hp <= 0 || foe.dashInvuln || foe.skillInvuln) continue;
+        if (Math.hypot(foe.x - blade.x, (foe.y - 80) - blade.y) > det.radius) continue;
+        const blockedD = CombatSystem.isBlocking(foe, fighter);
+        this.#applyDamage(fighter, foe, {
+          id: 'yuji-blood-detonate', kind: 'skill2', damage: det.damage,
+          hitstun: 30, blockstun: 15, knockback: 9, launch: -9,
+        }, blockedD, { source: 'projectile',
+          dir: foe.x >= blade.x ? 1 : -1, x: blade.x, y: blade.y });
+      }
+      this.#hitPropsAt(fighter, blade.x, blade.y, det.radius, det.damage, 'projectile');
+      return done('blood-detonate', { x: blade.x, y: blade.y, radius: det.radius });
     }
     if (def.id === 'mahito-instant-spirit' && fighter.mahitoFormTicks > 0) {
       fighter.mahitoFormTicks = 0;
@@ -2861,6 +3037,131 @@ class BattleSimulation {
       default: break;
     }
   }
+  /** 赫落点斥力爆发: 赫球停驻瞬间范围内敌人吃一发击飞。 */
+  #redSettleBurst(proj, owner, enemies) {
+    const burst = proj.def?.projectile?.settleBurst;
+    if (!burst || !owner || owner.hp <= 0) return;
+    this.events.push({ type: 'red-burst', slot: owner.slot,
+      x: proj.x, y: proj.y, radius: burst.radius });
+    for (const foe of enemies) {
+      if (foe.hp <= 0 || foe.dashInvuln || foe.skillInvuln) continue;
+      if (Math.hypot(foe.x - proj.x, (foe.y - 70) - proj.y) > burst.radius) continue;
+      const blockedB = CombatSystem.isBlocking(foe, owner);
+      this.#applyDamage(owner, foe, {
+        id: 'gojo-red-burst', kind: 'skill2', damage: burst.damage,
+        hitstun: 26, blockstun: 14,
+        knockback: burst.knockback, launch: burst.launch,
+      }, blockedB, { source: 'projectile',
+        dir: foe.x >= proj.x ? 1 : -1, x: foe.x, y: foe.y - 90 });
+    }
+  }
+
+  /** 捌五斩分时斩入: 每 interval 一斩锁定斩向目标当前位置；
+   *  目标替身/无敌/倒下则断锁定。末斩引爆全部斩印（≥3 层）。 */
+  #updatePendingSlashes() {
+    if (!this.pendingSlashes.length || this.phase !== 'fight') return;
+    const keep = [];
+    for (const seq of this.pendingSlashes) {
+      const owner = this.fighters[seq.ownerSlot - 1];
+      const target = this.fighters[seq.targetSlot - 1];
+      if (!owner || !target || target.hp <= 0 || owner.hp <= 0
+        || target.invulnTicks > 0 || target.substitutionInvulnTicks > 0
+        || target.dashInvuln || target.skillInvuln) {
+        if (target && target.hp > 0) {
+          this.events.push({ type: 'cleave-broken', slot: seq.ownerSlot,
+            defenderSlot: seq.targetSlot, x: target.x, y: target.y - 90 });
+        }
+        continue;
+      }
+      seq.wait -= 1;
+      if (seq.wait > 0) { keep.push(seq); continue; }
+      seq.wait = seq.interval;
+      seq.remaining -= 1;
+      seq.stage += 1;
+      const final = seq.remaining <= 0;
+      const blocked = CombatSystem.isBlocking(target, owner);
+      this.events.push({ type: 'cleave-slash', slot: owner.slot,
+        defenderSlot: target.slot, stage: seq.stage, total: seq.total,
+        final, x: target.x, y: target.y - 90 });
+      this.#applyDamage(owner, target, {
+        id: 'sukuna-cleave-slash', kind: 'skill2', damage: seq.perSlash,
+        hitstun: 16, blockstun: 10,
+        knockback: final ? 6 : 2, launch: final ? -7 : 0,
+      }, blocked, { source: 'projectile',
+        dir: target.x >= owner.x ? 1 : -1, x: target.x, y: target.y - 90 });
+      if (final) {
+        // 末斩引爆斩印: ≥3 层全部消耗，每层 markPer 伤。
+        const marks = target.status.get('slash-mark')?.stackCount || 0;
+        if (marks >= 3 && target.hp > 0) {
+          const blocked2 = CombatSystem.isBlocking(target, owner);
+          this.#applyDamage(owner, target, {
+            id: 'sukuna-cleave-detonate', kind: 'skill2',
+            damage: marks * seq.markPer,
+            hitstun: 30, blockstun: 16, knockback: 9, launch: -10,
+          }, blocked2, { source: 'projectile',
+            dir: target.x >= owner.x ? 1 : -1, x: target.x, y: target.y - 90 });
+          target.status.remove('slash-mark');
+          owner.status.remove('slash-ready');
+          this.events.push({ type: 'cleave-detonate', slot: owner.slot,
+            defenderSlot: target.slot, marks, bonus: marks * seq.markPer,
+            x: target.x, y: target.y - 110 });
+        }
+      } else {
+        keep.push(seq);
+      }
+    }
+    this.pendingSlashes = keep;
+  }
+
+  #addWebZone(owner, x, radius, durationTicks) {
+    this.webZones = this.webZones.filter((z) => z.ownerSlot !== owner.slot);
+    this.webZones.push({ ownerSlot: owner.slot,
+      x: Math.max(ARENA.minX, Math.min(ARENA.maxX, x)),
+      radius, remainingTicks: durationTicks });
+  }
+
+  /** 残留斩网: 敌人站在网内持续减速（刷新 slow）。 */
+  #updateWebZones() {
+    if (!this.webZones.length || this.phase !== 'fight') return;
+    const keep = [];
+    for (const zone of this.webZones) {
+      zone.remainingTicks -= 1;
+      if (zone.remainingTicks <= 0) continue;
+      const owner = this.fighters[zone.ownerSlot - 1];
+      if (owner) {
+        for (const foe of this.enemiesOf(owner)) {
+          if (foe.hp <= 0) continue;
+          if (Math.abs(foe.x - zone.x) < zone.radius
+            && foe.y > ARENA.groundY - 150) {
+            foe.status.add('slow', { durationTicks: 30 });
+          }
+        }
+      }
+      keep.push(zone);
+    }
+    this.webZones = keep;
+  }
+
+  /** 蜘蛛之网空中版落地冲击波。 */
+  #spiderwebLanding(fighter) {
+    const def = fighter.skillDef;
+    this.#addWebZone(fighter, fighter.x,
+      def?.webZone?.radius || 250, def?.webZone?.durationTicks || 150);
+    this.events.push({ type: 'spiderweb-land', slot: fighter.slot,
+      x: fighter.x, y: ARENA.groundY, radius: 270 });
+    for (const foe of this.enemiesOf(fighter)) {
+      if (foe.hp <= 0 || foe.dashInvuln || foe.skillInvuln) continue;
+      if (Math.abs(foe.x - fighter.x) > 270 || foe.y < ARENA.groundY - 190) continue;
+      const blocked = CombatSystem.isBlocking(foe, fighter);
+      this.#applyDamage(fighter, foe, {
+        id: 'sukuna-spiderweb-land', kind: 'special', damage: 125,
+        hitstun: 32, blockstun: 16, knockback: 8, launch: -13,
+      }, blocked, { source: 'melee-skill',
+        dir: foe.x >= fighter.x ? 1 : -1, x: foe.x, y: foe.y - 80 });
+    }
+    this.#hitPropsAt(fighter, fighter.x, ARENA.groundY - 40, 270, 125, 'melee-skill');
+  }
+
   #updatePending() {
     if (this.phase !== 'fight') return;
     const resolve = (list, isDomain) => {
@@ -3072,12 +3373,13 @@ class BattleSimulation {
         this.phaseTick = 0;
         this.projectiles = [];
         this.voidZones = [];
+        this.pendingSlashes = []; this.webZones = [];
         this.summons = []; this.lavaPools = []; this.pendingEruptions = []; this.pendingDomainAttacks = [];
         this.domain = null;
         this.presentationQueue = [];
         for (const f of this.fighters) {
           f.buffer = []; f.input = emptyInput(); f.combo.reset();
-          f.rikaTicks = 0; f.infinityTicks = 0; f.awakeningTicks = 0;
+          f.rikaTicks = 0; f.infinityTicks = 0; f.awakeningTicks = 0; f.storedCopy = null;
           if (fallen.some((x) => x.slot === f.slot)) {
             f.hp = Math.min(f.hp, 0); // timeout loser counts as down
             f.fsm.state = 'ko'; f.fsm.stateTick = 0;
@@ -3350,6 +3652,8 @@ class BattleSimulation {
           awakeningTicks: f.awakeningTicks,
           rctUsed: f.rctUsed,
         rika: f.rikaTicks > 0 ? { x: Math.round(f.rikaX), y: Math.round(f.rikaY), ticks: f.rikaTicks } : null,
+          storedCopy: f.storedCopy ? { name: f.storedCopy.name,
+            icon: f.storedCopy.icon, ticks: f.storedCopy.ticks } : null,
           rctFx: f.rctFxTicks > 0,
           passiveRegen: f.passiveRegenActive,
           freeDomain: Boolean(f.freeDomainAvailable),
@@ -3378,6 +3682,10 @@ class BattleSimulation {
       })),
       voidZones: this.voidZones.map((z) => ({
         x: Math.round(z.x), radius: z.radius, remainingTicks: z.remainingTicks,
+      })),
+      webZones: this.webZones.map((z) => ({
+        ownerSlot: z.ownerSlot, x: Math.round(z.x), radius: z.radius,
+        remainingTicks: z.remainingTicks,
       })),
       summons: this.summons.map((m) => ({
         id: m.id, ownerSlot: m.ownerSlot, kind: m.kind, spiritType: m.spiritType,

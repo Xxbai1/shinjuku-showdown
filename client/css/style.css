@@ -517,6 +517,7 @@ body.in-battle main { max-width: none; padding: 0; }
   background: rgba(0, 0, 0, 0.68); pointer-events: none;
 }
 .skill-slot.is-unaffordable { opacity: 0.45; }
+.skill-slot.is-stored-copy { border-color:#9fe0ff; box-shadow:0 0 14px rgba(159,224,255,.65); }
 .skill-slot.is-ultimate { border-color: #ffcc44; box-shadow: 0 0 12px rgba(255,204,68,0.35); }
 .skill-slot.is-domain { border-color: #b06aff; box-shadow: 0 0 12px rgba(176,106,255,0.4); }
 .skill-slot.is-awakening { border-color: #ff5577; box-shadow: 0 0 12px rgba(255,85,119,0.4); }

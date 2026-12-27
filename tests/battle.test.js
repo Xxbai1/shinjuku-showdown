@@ -349,9 +349,9 @@ function skillTests() {
   assert.ok(bloodSpawnTick >= 27 && bloodSpawnTick <= 32,
     `blood blade fires right after 0.45s (stateTick=${bloodSpawnTick})`);
   assert.ok(bloodHit, 'blood blade connects');
-  assert.ok(bloodHit.damage >= 260 && bloodHit.damage <= 270,
-    `blood blade base damage stays 260 (dealt ${bloodHit.damage} with modifiers)`);
-  assert.ok(sukunaHp - sim.fighters[1].hp >= 255, 'blood blade removes ~260 HP');
+  assert.ok(bloodHit.damage >= 205 && bloodHit.damage <= 225,
+    `blood blade pierce damage 210 (dealt ${bloodHit.damage} with modifiers)`);
+  assert.ok(sukunaHp - sim.fighters[1].hp >= 200, 'blood blade removes ~210 HP');
   // Interrupted mid-condensation: blade never forms.
   sim = makeSim('yuji', 'sukuna');
   sim.fighters[0].x = 500; sim.fighters[1].x = 592;
@@ -366,7 +366,7 @@ function skillTests() {
     && e.skillId === 'yuji-blood-edge'), 'interrupted condensation never fires');
   assert.notEqual(sim.fighters[0].skillId, 'yuji-blood-edge',
     'condensation cancelled by the hit');
-  console.log('✓ yuji I: 0.45s interruptible blood condensation -> 260 blade');
+  console.log('✓ yuji I: 0.45s interruptible blood condensation -> 210 piercing blade');
 
   // Reverse Cursed Technique: once per round, full heal, server-validated
   sim = makeSim();
@@ -594,8 +594,8 @@ function introTests() {
     sim.fighters[1].y = 380; sim.fighters[1].vy = 0;
   }
   assert.ok(homingHit, 'homing slash curves up and hits airborne target');
-  assert.ok(sim.fighters[1].hp >= 2380 && sim.fighters[1].hp < 2500,
-    `lower damage, hp=${sim.fighters[1].hp}`);
+  assert.ok(sim.fighters[1].hp >= 2290 && sim.fighters[1].hp < 2400,
+    `five-slash total ~140, hp=${sim.fighters[1].hp}`);
   // Passives replace T awakening; fated free domain once each.
   sim = makeSim();
   assert.equal(sim.fated, true, 'gojo vs sukuna is fated');
@@ -1581,10 +1581,13 @@ function dismantleTests() {
   // Yuta copies 解: same four-direction cross slash.
   sim = makeSim('yuta', 'sukuna');
   sim.fighters[0].x = 500; sim.fighters[1].x = 1100;
-  sim.setInput(1, {}, ['special']); // L copy
+  sim.setInput(1, {}, ['special']); // L copy: store first
   ev = step(sim, 40);
+  assert.ok(ev.some((e) => e.type === 'copy-store'), 'yuta stores copied 解');
+  sim.setInput(1, {}, ['special']); // L again: boosted release
+  ev = step(sim, 20);
   assert.ok(ev.some((e) => e.type === 'cross-slash-start' && e.slot === 1),
-    'yuta copy spawns cross slash');
+    'yuta copy release spawns cross slash');
   assert.ok(sim.projectiles.some((p) => p.skillId === 'sukuna-dismantle'
     && p.ownerSlot === 1), 'copied slashes owned by yuta');
   console.log('✓ dismantle: cross slash top/bottom/left/right, ~84 total, block chip+posture, dodge, yuta copy');
@@ -2097,15 +2100,15 @@ function combatReworkTests() {
   console.log('✓ rework: all 8 normal->skill cancel combos');
 
   // Gojo Red field tick damage + bigger radius; Purple two-stage + zone
-  assert.equal(CHARACTER_SKILLS.gojo.skill1.projectile.pullRadius, 322);
-  assert.equal(CHARACTER_SKILLS.gojo.skill2.projectile.pushRadius, 280);
+  assert.equal(CHARACTER_SKILLS.gojo.skill1.projectile.pullRadius, 390);
+  assert.equal(CHARACTER_SKILLS.gojo.skill2.projectile.pushRadius, 345);
   sim = makeSim('gojo', 'yuji');
   sim.fighters[0].x = 400; sim.fighters[1].x = 700;
   sim.fighters[0].energy.value = 100;
   sim.setInput(1, {}, ['skill2']); // Red
   ev = step(sim, 200);
-  assert.ok(ev.some((e) => e.type === 'field-damage' && e.damage === 20),
-    'red field ticks 20/0.5s');
+  assert.ok(ev.some((e) => e.type === 'field-damage' && e.damage === 30),
+    'red field ticks 30/0.5s');
   // Purple: plant blue+red orbs, cast H, expect burst + zone + residue
   sim = makeSim('gojo', 'yuji');
   sim.fighters[0].x = 400; sim.fighters[1].x = 760;
@@ -2214,6 +2217,250 @@ function entranceTests() {
   assert.equal(sim.phase, 'fated-title', 'fated uses QTE as entrance');
   console.log('✓ entrance: phase/lock/skip/fated-no-stack');
 }
+
+
+function skillRedesignTests() {
+  const { CHARACTER_SKILLS } = require('../shared/CharacterSkills.mjs');
+  // 五条苍强化: bigger radius/strength, tick 22, core x2; 赫 tick 30 + settle burst
+  assert.equal(CHARACTER_SKILLS.gojo.skill1.projectile.fieldTickDamage, 22);
+  assert.equal(CHARACTER_SKILLS.gojo.skill2.projectile.fieldTickDamage, 30);
+  assert.ok(CHARACTER_SKILLS.gojo.skill1.projectile.pullStrength >= 2);
+  let sim = makeSim('gojo', 'yuji');
+  sim.fighters[0].x = 400; sim.fighters[1].x = 760;
+  sim.fighters[0].energy.value = 100;
+  sim.setInput(1, {}, ['skill1']); // Blue travels ~390px then lingers
+  let ev = step(sim, 240);
+  assert.ok(ev.some((e) => e.type === 'field-damage'
+    && (e.damage === 22 || e.damage === 33)),
+    'blue field ticks 22/0.5s (core x1.5 = 33)');
+  sim = makeSim('gojo', 'yuji');
+  sim.fighters[0].x = 500; sim.fighters[1].x = 900;
+  sim.fighters[0].energy.value = 100;
+  sim.setInput(1, {}, ['skill2']); // Red settle burst near foe
+  ev = step(sim, 120);
+  assert.ok(ev.some((e) => e.type === 'red-burst'), 'red settle burst fires');
+  console.log('✓ redesign: gojo blue/red buffed fields + red burst');
+
+  // 宿傩 I 捌五斩分时斩入 + 斩印引爆
+  sim = makeSim('sukuna', 'yuji');
+  sim.fighters[0].x = 600; sim.fighters[1].x = 850;
+  sim.fighters[1].status.add('slash-mark', { durationTicks: 900, stacks: 3 });
+  sim.fighters[0].energy.value = 100;
+  const hp0 = sim.fighters[1].hp;
+  sim.setInput(1, {}, ['skill2']);
+  ev = step(sim, 220);
+  assert.ok(ev.some((e) => e.type === 'cleave-lock'), 'cleave locks on');
+  assert.equal(ev.filter((e) => e.type === 'cleave-slash').length, 4,
+    'four follow-up slashes after the first');
+  assert.ok(ev.some((e) => e.type === 'cleave-detonate' && e.marks >= 3),
+    'final slash detonates slash marks');
+  assert.ok(hp0 - sim.fighters[1].hp > 170,
+    `five slashes + detonate >170, dealt ${hp0 - sim.fighters[1].hp}`);
+  assert.equal(sim.fighters[1].status.get('slash-mark'), null, 'marks consumed');
+  // 替身断锁定
+  sim = makeSim('sukuna', 'yuji');
+  sim.fighters[0].x = 600; sim.fighters[1].x = 850;
+  sim.fighters[0].energy.value = 100; sim.fighters[1].energy.value = 100;
+  sim.setInput(1, {}, ['skill2']);
+  ev = [];
+  for (let i = 0; i < 120 && !ev.some((e) => e.type === 'cleave-lock'); i += 1) {
+    ev.push(...step(sim, 1));
+  }
+  assert.ok(ev.some((e) => e.type === 'cleave-lock'), 'lock before escape');
+  sim.setInput(2, {}, ['substitution']);
+  ev = step(sim, 90);
+  assert.ok(ev.some((e) => e.type === 'substitution'), 'substitution escapes');
+  assert.ok(ev.filter((e) => e.type === 'cleave-slash').length < 4,
+    'substitution breaks the five-slash lock');
+  console.log('✓ redesign: sukuna cleave five-slash + mark detonate + escape');
+
+  // 宿傩 L 蜘蛛之网三段 + 残留斩网减速 + 空中落地冲击波
+  sim = makeSim('sukuna', 'yuji');
+  sim.fighters[0].x = 800; sim.fighters[1].x = 950;
+  sim.fighters[0].energy.value = 100;
+  const hp1 = sim.fighters[1].hp;
+  sim.setInput(1, {}, ['special']);
+  ev = step(sim, 90);
+  assert.ok(ev.some((e) => e.type === 'spiderweb-cast'), 'web cast event');
+  assert.ok(hp1 - sim.fighters[1].hp > 130,
+    `three web hits >130, dealt ${hp1 - sim.fighters[1].hp}`);
+  assert.ok(sim.webZones.length >= 1, 'lingering web zone');
+  assert.ok(sim.snapshot().webZones.length >= 1, 'web zone in snapshot');
+  sim.fighters[1].x = 820; sim.fighters[1].y = 620;
+  step(sim, 5);
+  assert.ok(sim.fighters[1].status.has('slow'), 'web zone slows');
+  sim = makeSim('sukuna', 'yuji');
+  sim.fighters[0].x = 800; sim.fighters[0].y = 330;
+  sim.fighters[0].fsm.transition('jump');
+  sim.fighters[1].x = 920;
+  sim.fighters[0].energy.value = 100;
+  sim.setInput(1, {}, ['special']);
+  ev = step(sim, 120);
+  assert.ok(ev.some((e) => e.type === 'spiderweb-land'), 'air web landing shockwave');
+  console.log('✓ redesign: sukuna spiderweb 3-hit + slow zone + dive landing');
+
+  // 虎杖 I 血刃穿透 + 二段引爆
+  sim = makeSim('yuji', 'sukuna');
+  sim.fighters[0].x = 400; sim.fighters[1].x = 760;
+  sim.fighters[0].energy.value = 100;
+  sim.setInput(1, {}, ['skill2']);
+  ev = [];
+  for (let i = 0; i < 160 && !ev.some((e) => e.type === 'hit'
+    && e.skillId === 'yuji-blood-edge'); i += 1) ev.push(...step(sim, 1));
+  assert.ok(ev.some((e) => e.type === 'hit' && e.skillId === 'yuji-blood-edge'),
+    'piercing blade hits');
+  assert.ok(sim.projectiles.some((pr) => pr.skillId === 'yuji-blood-edge'),
+    'blade pierces through and keeps flying');
+  const hp2 = sim.fighters[1].hp;
+  sim.setInput(1, {}, ['skill2']); // recast = detonate
+  ev = step(sim, 10);
+  assert.ok(ev.some((e) => e.type === 'blood-detonate'), 'blood detonate fires');
+  assert.ok(!sim.projectiles.some((pr) => pr.skillId === 'yuji-blood-edge'),
+    'blade consumed by detonation');
+  assert.ok(hp2 - sim.fighters[1].hp > 80,
+    `detonate AoE damage, dealt ${hp2 - sim.fighters[1].hp}`);
+  console.log('✓ redesign: yuji blood pierce + recast detonate');
+
+  // 虎杖 L 升龙: 踏步突进 + 升空 + 强化追击窗
+  sim = makeSim('yuji', 'gojo');
+  sim.fighters[0].x = 700; sim.fighters[1].x = 860;
+  sim.fighters[0].energy.value = 100;
+  const hp3 = sim.fighters[1].hp;
+  sim.setInput(1, {}, ['special']);
+  ev = step(sim, 24);
+  assert.ok(ev.some((e) => e.type === 'uppercut-rise'), 'uppercut rises');
+  assert.ok(hp3 - sim.fighters[1].hp > 320,
+    `uppercut 365, dealt ${hp3 - sim.fighters[1].hp}`);
+  assert.ok(sim.fighters[0].pursuitWindowTicks > 35,
+    `extended pursuit window, got ${sim.fighters[0].pursuitWindowTicks}`);
+  console.log('✓ redesign: yuji rising uppercut + pursuit window');
+
+  // 乙骨 L 复制储存二段: 先存（15蓝）再强化释放（20蓝，+40%）
+  sim = makeSim('yuta', 'gojo');
+  sim.fighters[0].x = 500; sim.fighters[1].x = 900;
+  sim.fighters[0].energy.value = 100;
+  sim.setInput(1, {}, ['special']); // store Blue
+  ev = step(sim, 40);
+  assert.ok(ev.some((e) => e.type === 'copy-store'), 'copy stored first');
+  assert.ok(sim.fighters[0].storedCopy, 'stored copy held');
+  assert.equal(sim.snapshot().fighters[0].buffs.storedCopy.name, '术式顺转・苍');
+  assert.ok(!sim.projectiles.some((pr) => pr.skillId === 'gojo-blue'),
+    'nothing fired while stored');
+  sim.setInput(1, {}, ['special']); // release boosted
+  ev = step(sim, 12);
+  assert.ok(ev.some((e) => e.type === 'copy-release' && e.boost === 1.4),
+    'boosted release +40%');
+  assert.ok(sim.projectiles.some((pr) => pr.skillId === 'gojo-blue'),
+    'stored Blue released');
+  assert.equal(sim.fighters[0].storedCopy, null, 'storage consumed');
+  // 乙骨 U 里香降临冲击波 + 爪击强化; I 月牙贯穿; H 半径/爆炸
+  assert.equal(CHARACTER_SKILLS.yuta.skill2.damage, 245);
+  assert.equal(CHARACTER_SKILLS.yuta.skill2.projectile.radius, 52);
+  assert.equal(CHARACTER_SKILLS.yuta.ultimate.projectile.radius, 46);
+  assert.equal(CHARACTER_SKILLS.yuta.ultimate.projectile.explosionRadius, 230);
+  assert.equal(CHARACTER_SKILLS.yuta.ultimate.damage, 800);
+  sim = makeSim('yuta', 'yuji');
+  sim.fighters[0].x = 800; sim.fighters[1].x = 950;
+  sim.fighters[0].energy.value = 100;
+  const hpR = sim.fighters[1].hp;
+  sim.setInput(1, {}, ['skill1']); // Rika arrival
+  ev = step(sim, 60);
+  assert.ok(ev.some((e) => e.type === 'rika-arrival'), 'rika arrival shockwave');
+  assert.ok(hpR - sim.fighters[1].hp >= 85, 'arrival damage ~95');
+  sim.fighters[1].x = sim.fighters[0].x + 200; sim.fighters[1].y = 620;
+  sim.fighters[1].fsm.state = 'idle'; sim.fighters[1].vy = 0;
+  const hpC = sim.fighters[1].hp;
+  ev = step(sim, 120);
+  assert.ok(ev.some((e) => e.type === 'rika-attack'), 'rika claws');
+  assert.ok(hpC - sim.fighters[1].hp >= 60, 'claw damage 68');
+  console.log('✓ redesign: yuta copy store/boost, rika arrival+claw, crescent, H radius');
+
+  // 车轮换顺序: 队内上移/下移、权限、准备清除、顺序进战斗队列
+  const RoomManager = require('../server/rooms/RoomManager');
+  const rm = new RoomManager();
+  const room = rm.createRoom('s1', 'A', 'relay2');
+  rm.joinRoom('s2', room.id, 'B');
+  rm.joinRoom('s3', room.id, 'C');
+  rm.joinRoom('s4', room.id, 'D');
+  // sides auto-balance: s1 school, s2 curse, s3 school, s4 curse
+  rm.selectCharacter('s1', 'gojo'); rm.selectCharacter('s3', 'yuji');
+  rm.selectCharacter('s2', 'sukuna'); rm.selectCharacter('s4', 'mahito');
+  rm.setReady('s1', true); rm.setReady('s3', true);
+  let snap = rm.snapshot(room, 's1');
+  assert.equal(snap.players.find((p) => p.name === 'A').queueOrder, 1);
+  assert.equal(snap.players.find((p) => p.name === 'C').queueOrder, 2);
+  // C (school member) moves self up -> starter
+  const cSlot = snap.players.find((p) => p.name === 'C').slot;
+  let res = rm.moveInQueue('s3', cSlot, 'up');
+  assert.ok(!res.error, res.error);
+  snap = rm.snapshot(room, 's1');
+  assert.equal(snap.players.find((p) => p.name === 'C').queueOrder, 1,
+    'C moved to starter');
+  assert.equal(snap.players.find((p) => p.name === 'A').queueOrder, 2);
+  assert.equal(snap.players.find((p) => p.name === 'A').ready, false,
+    'swapped human must re-ready');
+  // already first -> error; enemy non-host cannot reorder other side
+  const cSlot2 = snap.players.find((p) => p.name === 'C').slot;
+  assert.ok(rm.moveInQueue('s3', cSlot2, 'up').error, 'already starter');
+  const bSlot = snap.players.find((p) => p.name === 'B').slot;
+  assert.ok(rm.moveInQueue('s3', bSlot, 'down').error,
+    'non-host cannot reorder enemy side');
+  // host can reorder curse side (bots/enemy)
+  res = rm.moveInQueue('s1', bSlot, 'down');
+  assert.ok(!res.error, res.error);
+  snap = rm.snapshot(room, 's1');
+  assert.equal(snap.players.find((p) => p.name === 'D').queueOrder, 1,
+    'host moved D to curse starter');
+  // battle queue follows lobby order
+  const simR = new BattleSimulation(room.players, { intro: false, mode: 'relay2' });
+  const schoolQ = simR.teams.find((t) => t.side === 'school').queue;
+  assert.equal(simR.fighters[schoolQ[0] - 1].characterId, 'yuji',
+    'relay starter is reordered C/yuji');
+  console.log('✓ redesign: relay queue reorder + permissions + battle order');
+
+  // 替身追加: 25蓝 / 7s CD / 防御硬直可用 / 现身移速爆发
+  sim = makeSim('yuji', 'gojo');
+  sim.fighters[0].x = 900; sim.fighters[1].x = 975;
+  sim.setInput(2, { down: true }, []); step(sim, 3);
+  sim.setInput(1, {}, ['attack']); step(sim, 12);
+  assert.equal(sim.fighters[1].fsm.state, 'blockstun');
+  sim.fighters[1].energy.value = 25;
+  sim.setInput(2, {}, ['substitution']);
+  ev = step(sim, 3);
+  assert.ok(ev.some((e) => e.type === 'substitution'),
+    'substitution usable from blockstun at 25 energy');
+  assert.ok(sim.fighters[1].substitutionCooldown <= 420
+    && sim.fighters[1].substitutionCooldown > 400, '7s CD');
+  assert.ok(sim.fighters[1].substitutionSpeedTicks > 0, 'speed burst on re-entry');
+  console.log('✓ redesign: substitution 25 energy / 7s CD / blockstun escape');
+
+  // 挨打保护: 起身/受身无敌 +50%，连段硬直衰减加强
+  const { FIGHTER } = require('../shared/combat.mjs');
+  assert.equal(FIGHTER.getupInvulnTicks, 33, 'getup invuln 22->33 (+50%)');
+  sim = makeSim('yuji', 'gojo');
+  sim.fighters[1].x = 700; sim.fighters[1].y = 560; sim.fighters[1].vy = 8;
+  sim.fighters[1].fsm.state = 'launched';
+  sim.setInput(2, { left: true }, []);
+  ev = []; let maxInvuln = 0;
+  for (let i = 0; i < 20; i += 1) {
+    ev.push(...step(sim, 1));
+    maxInvuln = Math.max(maxInvuln, sim.fighters[1].invulnTicks);
+  }
+  assert.ok(ev.some((e) => e.type === 'tech-roll'), 'tech roll fires');
+  assert.ok(maxInvuln >= 20, `tech-roll invuln ~21, got ${maxInvuln}`);
+  // 长连段硬直衰减: 预置 11 段连击后一拳硬直应远低于基础值
+  sim = makeSim('yuji', 'gojo');
+  sim.fighters[0].x = 900; sim.fighters[1].x = 975;
+  sim.fighters[0].combo.count = 11;
+  sim.fighters[1].fsm.state = 'hitstun'; sim.fighters[1].stunTicks = 40;
+  sim.setInput(1, {}, ['attack']);
+  step(sim, 10);
+  assert.equal(sim.fighters[1].fsm.state, 'hitstun');
+  assert.ok(sim.fighters[1].stunTicks <= 10,
+    `late-combo stun decays hard, got ${sim.fighters[1].stunTicks}`);
+  console.log('✓ redesign: getup/tech invuln +50%, combo stun decay floor 35%');
+}
+
 
 (async () => {
   unitTests();
@@ -2445,8 +2692,9 @@ function combatSystemsTests() {
   let ev = step(sim, 3);
   assert.ok(ev.some((e) => e.type === 'substitution'), 'substitution fires');
   assert.ok(sim.fighters[1].x < sim.fighters[0].x, 'teleports behind attacker');
-  assert.ok(en - sim.fighters[1].energy.value >= 29, 'costs 30');
-  assert.ok(sim.fighters[1].substitutionCooldown > 700, '12s CD');
+  assert.ok(en - sim.fighters[1].energy.value >= 24, 'costs 25');
+  assert.ok(sim.fighters[1].substitutionCooldown > 400
+    && sim.fighters[1].substitutionCooldown <= 420, '7s CD');
   assert.equal(sim.fighters[0].combo.count, 0, 'combo broken');
   // 空中受身: launched + direction + jump
   sim = makeSim('yuji', 'gojo');
@@ -2516,6 +2764,7 @@ function combatSystemsTests() {
   dismantleTests();
   stagePlatformTests();
   combatSystemsTests();
+  skillRedesignTests();
   combatReworkTests();
   entranceTests();
   trioDomainTests();

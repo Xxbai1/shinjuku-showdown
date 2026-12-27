@@ -35,7 +35,7 @@ export const FIGHTER = {
   dashCooldownTicks: 20,
   dashInvuln: { from: 2, to: 9 }, // i-frames inside the dash
   landingRecoveryTicks: 16, // after being launched / knocked down
-  getupInvulnTicks: 22,
+  getupInvulnTicks: 33, // 起身无敌 0.55s (v2.24 +50%)
 };
 
 /**

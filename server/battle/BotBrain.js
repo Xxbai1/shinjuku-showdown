@@ -148,7 +148,7 @@ class BotBrain {
       const comboTaken = enemy.combo?.count || 0;
       if (tick === this._stunEntry + p.thinkEvery
         && fighter.substitutionCooldown <= 0
-        && fighter.energy.value >= 30
+        && fighter.energy.value >= 25
         && (comboTaken >= 3 || fighter.hp < fighter.maxHp * 0.35)
         && this.roll(p.escapeChance)) {
         pressed.push('substitution');

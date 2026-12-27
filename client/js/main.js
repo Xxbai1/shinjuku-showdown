@@ -24,7 +24,7 @@ const socket = new SocketClient({
   onRoomState: (room) => setState({ room }),
 });
 
-subscribe(() => render({ onSelectCharacter, onSelectMap, onSelectMode, onSelectSide, onSwapSides, onReorderTeam, onAddBot, onRemoveBot, onSetBot }));
+subscribe(() => render({ onSelectCharacter, onSelectMap, onSelectMode, onSelectSide, onSwapSides, onReorderTeam, onMoveQueue, onAddBot, onRemoveBot, onSetBot }));
 
 // ---- Battle wiring ----------------------------------------------------------
 
@@ -178,10 +178,10 @@ function buildSkillBar(characterId) {
       <span class="skill-cost">被动</span>
     </div>` : '';
   const subSlot = `<div class="skill-slot is-substitution" id="skill-substitution"
-    title="替身术：硬直/被击飞时瞬移到对手身后（30蓝，CD12秒）">
+    title="替身术：硬直/防御硬直/被击飞时瞬移到对手身后（25蓝，CD7秒）">
     <span class="skill-key">${keyName('substitution')}</span>
     <span class="skill-icon">🪵</span>
-    <span class="skill-cost">30</span>
+    <span class="skill-cost">25</span>
     <div class="skill-cd" id="skill-cd-substitution"></div>
   </div>`;
   $('skill-bar').innerHTML = passiveSlot + SKILL_KINDS.map((kind) => {
@@ -201,14 +201,23 @@ function updateSkillBar(snapshot) {
   if (!meFighter) return;
   const subCd = $('skill-cd-substitution');
   if (subCd) subCd.style.height = meFighter.substitutionCd > 0
-    ? `${Math.min(100, (meFighter.substitutionCd / 720) * 100)}%` : '0%';
+    ? `${Math.min(100, (meFighter.substitutionCd / 420) * 100)}%` : '0%';
   const subEl = $('skill-substitution');
   if (subEl) subEl.classList.toggle('is-unaffordable',
-    meFighter.energy < 30 || meFighter.substitutionCd > 0);
+    meFighter.energy < 25 || meFighter.substitutionCd > 0);
   for (const kind of SKILL_KINDS) {
     const skill = skillBarKit[kind];
     const slotEl = $(`skill-${kind}`);
     if (!slotEl) continue;
+    if (kind === 'special' && skillBarCharacterId === 'yuta') {
+      const stored = meFighter.buffs?.storedCopy;
+      const iconEl = slotEl.querySelector('.skill-icon');
+      if (iconEl) iconEl.textContent = stored ? stored.icon : skill.icon;
+      slotEl.title = stored
+        ? `已储存：${stored.name}（${Math.ceil(stored.ticks / 60)}秒内再按L强化释放，20蓝）`
+        : `${skill.name}：${skill.description}`;
+      slotEl.classList.toggle('is-stored-copy', Boolean(stored));
+    }
     const remaining = meFighter.cooldowns ? meFighter.cooldowns[kind] : 0;
     const total = skill.cooldownTicks || 1;
     $(`skill-cd-${kind}`).style.height = remaining > 0
@@ -460,7 +469,7 @@ function fullControlsHtml() {
   return `<span><b>${k('left')}/${k('right')}</b> 移动</span><span><b>${k('jump')}</b> 跳（空中再按二段跳）</span>`
     + `<span><b>${k('guard')}</b> 防御</span><span><b>${k('attack')}</b> 普攻连招</span>`
     + `<span><b>${k('blackflash')}</b> 黑闪时机</span><span><b>${k('dash')}</b>/双击方向 冲刺</span>`
-    + `<span><b>${k('shunpo')}</b> 瞬步（耗8蓝）</span><span><b>${k('substitution')}</b> 替身术（硬直脱身耗30蓝·现身无敌0.8秒·攻击提前结束）</span>`
+    + `<span><b>${k('shunpo')}</b> 瞬步（耗8蓝）</span><span><b>${k('substitution')}</b> 替身术（硬直/防御硬直脱身耗25蓝·CD7秒·现身无敌0.8秒+移速爆发·攻击提前结束）</span>`
     + `<span>击飞后朝敌方向+<b>${k('attack')}</b> 追击</span><span>防住瞬间<b>${k('attack')}</b> 弹反</span>`
     + `<span>防御中<b>${k('dash')}</b> 格挡推开</span><span>平台上双击<b>${k('guard')}</b> 或 <b>${k('guard')}</b>+<b>${k('jump')}</b> 下落</span>`
     + `<span>被击飞方向+<b>${k('jump')}</b> 空中受身</span>`
@@ -611,8 +620,8 @@ function evaluateHints(snapshot) {
     domainWarning,
     justBecameActive,
     pursuitWindow: (meFighter.pursuitWindow || 0) > 0,
-    canSubstitute: ['hitstun', 'launched'].includes(meFighter.state)
-      && meFighter.energy >= 30 && !(meFighter.substitutionCd > 0),
+    canSubstitute: ['hitstun', 'launched', 'blockstun'].includes(meFighter.state)
+      && meFighter.energy >= 25 && !(meFighter.substitutionCd > 0),
     parryWindow: (meFighter.parryWindow || 0) > 0,
   }, performance.now());
   if (hintId) {
@@ -819,6 +828,10 @@ async function onReorderTeam(team) {
   await handle(await socket.selectTeam(team));
 }
 
+async function onMoveQueue(slot, dir) {
+  await handle(await socket.moveQueue(slot, dir));
+}
+
 async function onAddBot(side) {
   await handle(await socket.addBot(side), '人机已加入，选好角色点准备即可开打。');
 }
@@ -898,7 +911,7 @@ if (inviteCode) {
   toast('已识别邀请房间码，输入名字后点「加入房间」。');
 }
 
-render({ onSelectCharacter, onSelectMap, onSelectMode, onSelectSide, onSwapSides, onReorderTeam, onAddBot, onRemoveBot, onSetBot });
+render({ onSelectCharacter, onSelectMap, onSelectMode, onSelectSide, onSwapSides, onReorderTeam, onMoveQueue, onAddBot, onRemoveBot, onSetBot });
 
 // Version corner tag: reads the server's /health (which reports
 // package.json), so the deployed build is identifiable at a glance.

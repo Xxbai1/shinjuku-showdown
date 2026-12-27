@@ -111,6 +111,17 @@ export class SkillEffects {
             g.lineStyle(2.2, 0xffffff, 0.95);
             g.beginPath(); g.arc(cx, cy, arcR - 6, a0 - 1.0, a0 + 1.0, false); g.strokePath();
           }
+          // Outer counter-rotating slash ring (five-arc cage).
+          for (let k = 0; k < 5; k += 1) {
+            const a0 = -t * 7 + (k * Math.PI * 2) / 5;
+            g.lineStyle(4.5, 0xff3355, 0.75);
+            g.beginPath();
+            g.arc(proj.x, proj.y, 66, a0, a0 + 0.85, false);
+            g.strokePath();
+            g.fillStyle(0xffffff, 0.9);
+            g.fillCircle(proj.x + Math.cos(a0 + 0.85) * 66,
+              proj.y + Math.sin(a0 + 0.85) * 66, 3);
+          }
           // Core + lock-on mark (rotating diamond brackets + 斬 eye).
           g.fillStyle(0x1a050c, 0.95); g.fillCircle(proj.x, proj.y, 13);
           g.fillStyle(0xff2244, 0.98); g.fillCircle(proj.x, proj.y, 8);
@@ -229,6 +240,31 @@ export class SkillEffects {
                 proj.y + Math.sin(ang) * r * 1.7);
             }
           }
+          // Layered core: counter-rotating inner arcs + hot center.
+          if (proj.effect !== 'hollow-purple') {
+            for (let i = 0; i < 4; i += 1) {
+              const start = -t * 13 + (i * Math.PI) / 2;
+              g.lineStyle(3.4, 0xffffff, 0.85);
+              g.beginPath();
+              g.arc(proj.x, proj.y, r * 0.78, start, start + 1.1, false);
+              g.strokePath();
+            }
+            g.fillStyle(0xffffff, 0.95);
+            g.fillCircle(proj.x, proj.y, r * 0.2);
+            // Gravity streaks: Blue sucks debris inward, Red blasts out.
+            for (let i = 0; i < 8; i += 1) {
+              const ang = (i / 8) * Math.PI * 2 + t * 2.2;
+              const phase = (t * 1.6 + i / 8) % 1;
+              const d0 = proj.effect === 'blue-orb'
+                ? r + (1 - phase) * 150 : r + phase * 150;
+              const d1 = d0 + (proj.effect === 'blue-orb' ? -34 : 34);
+              g.lineStyle(3, color, 0.65 * (1 - phase));
+              g.lineBetween(proj.x + Math.cos(ang) * d0,
+                proj.y + Math.sin(ang) * d0 * 0.78,
+                proj.x + Math.cos(ang) * d1,
+                proj.y + Math.sin(ang) * d1 * 0.78);
+            }
+          }
           // Space distortion rings around Blue/Red cores.
           if (proj.effect !== 'hollow-purple') {
             for (let i = 0; i < 3; i += 1) {
@@ -242,11 +278,11 @@ export class SkillEffects {
           // Field entity (Blue/Red staying on the battlefield):
           // control-range ring + remaining-duration arc.
           if (proj.state === 'linger' || proj.state === 'travel') {
-            const range = proj.effect === 'blue-orb' ? 322 : 280;
+            const range = proj.effect === 'blue-orb' ? 390 : 345;
             g.lineStyle(2, color, 0.22 + Math.sin(t * 6) * 0.08);
             g.strokeCircle(proj.x, proj.y, range);
             if (proj.state === 'linger') {
-              const frac = Math.max(0, Math.min(1, (proj.lingerTicks || 0) / 360));
+              const frac = Math.max(0, Math.min(1, (proj.lingerTicks || 0) / 420));
               g.lineStyle(5, color, 0.9);
               g.beginPath();
               g.arc(proj.x, proj.y, r + 14, -Math.PI / 2,
@@ -1964,7 +2000,7 @@ export class SkillEffects {
     const dir = proj.vx >= 0 ? 1 : -1;
     const r = proj.radius || 36;
     const pulse = 1 + Math.sin(t * 22) * 0.045;
-    const R = r * 1.62 * pulse;
+    const R = r * 1.9 * pulse;
     // Crescent polygon: outer arc + offset inner arc meeting at horns.
     const pts = (cx, cy, rad) => {
       const out = [];
@@ -1986,10 +2022,10 @@ export class SkillEffects {
       return out;
     };
     // Afterimage trail: shrinking ghost crescents behind the blade.
-    for (let i = 5; i >= 1; i -= 1) {
+    for (let i = 8; i >= 1; i -= 1) {
       const gx = proj.x - dir * i * 27;
       const gy = proj.y + Math.sin(t * 16 + i * 1.4) * 4;
-      g.fillStyle(0x3fa9f5, 0.30 - i * 0.05);
+      g.fillStyle(i % 2 ? 0x3fa9f5 : 0x9fdcff, Math.max(0.05, 0.34 - i * 0.038));
       g.fillPoints(pts(gx, gy, R * (1 - i * 0.07)), true);
     }
     // Energy streaks streaming off the horns and the spine.
@@ -2127,8 +2163,18 @@ export class SkillEffects {
   drawBloodBlade(g, proj, t) {
     const dir = proj.vx >= 0 ? 1 : -1;
     const r = proj.radius || 28;
-    const R = r * 1.5;
+    const R = r * 1.75;
     const spin = t * 21 * dir;
+    // Blood trail: droplets + pulsing detonate hint ring.
+    for (let i = 1; i <= 7; i += 1) {
+      const phase = (t * 2.2 + i / 7) % 1;
+      g.fillStyle(i % 2 ? 0xd81f3e : 0x7d0d22, 0.85 * (1 - phase));
+      g.fillCircle(proj.x - dir * phase * 190,
+        proj.y + Math.sin(i * 2.7 + t * 12) * 16 + phase * 26,
+        5.5 - phase * 3.5);
+    }
+    g.lineStyle(2.6, 0xff7a8a, 0.45 + 0.3 * Math.sin(t * 14));
+    g.strokeCircle(proj.x, proj.y, R * 1.12);
     // Ghost crescents trailing behind, each rotated a step further back.
     for (let i = 5; i >= 1; i -= 1) {
       const gx = proj.x - dir * i * 27;
@@ -2367,8 +2413,10 @@ export class SkillEffects {
     const f = fighter.facing;
     const swingAge = swingAt ? (timeMs - swingAt) / 1000 : 9;
     const swing = swingAge < 0.42 ? Math.sin((swingAge / 0.42) * Math.PI) : 0;
-    g.fillStyle(0x7a2bff, 0.16 + Math.sin(t * 5) * 0.05);
-    g.fillEllipse(x, y - 125 * sc, 225 * sc, 310 * sc);
+    g.fillStyle(0x7a2bff, 0.2 + Math.sin(t * 5) * 0.06);
+    g.fillEllipse(x, y - 125 * sc, 255 * sc, 340 * sc);
+    g.lineStyle(3, 0x9b4dff, 0.5 + 0.25 * Math.sin(t * 7));
+    g.strokeEllipse(x, y - 125 * sc, 245 * sc, 330 * sc);
     // Black lower body tapering into a curling tail.
     g.fillStyle(0x0d0d14, 0.97);
     g.fillPoints([
@@ -2395,7 +2443,7 @@ export class SkillEffects {
     g.lineBetween(x - 30 * sc, y - 150 * sc, x + 30 * sc, y - 150 * sc);
     g.lineBetween(x - 27 * sc, y - 132 * sc, x + 27 * sc, y - 132 * sc);
     // Long white arms with claws; front arm raises and claws on attack.
-    const armSwing = (Math.sin(t * 4.4) * 10 + swing * 66) * (sc / 0.72);
+    const armSwing = (Math.sin(t * 4.4) * 12 + swing * 92) * (sc / 0.72);
     for (const s of [-1, 1]) {
       const lift = s === f ? armSwing : Math.sin(t * 4.4 + 2) * 9 * (sc / 0.72);
       const sx = x + s * 50 * sc; const sy = y - 188 * sc;
@@ -2410,8 +2458,10 @@ export class SkillEffects {
       g.fillStyle(0xf4f1ea, 0.98);
       for (let i = 0; i < 4; i += 1) {
         const cx = hx + (i - 1.5) * 10 * sc;
-        g.fillTriangle(cx - 4 * sc, hy + 8 * sc, cx + 4 * sc, hy + 8 * sc,
-          cx + s * 3 * sc, hy + 34 * sc);
+        g.fillTriangle(cx - 5 * sc, hy + 8 * sc, cx + 5 * sc, hy + 8 * sc,
+          cx + s * 6 * sc, hy + 50 * sc);
+        g.lineStyle(2.4, 0x9b4dff, 0.85);
+        g.lineBetween(cx, hy + 10 * sc, cx + s * 6 * sc, hy + 50 * sc);
       }
     }
     // Elongated white mask head, no eyes, center seam.

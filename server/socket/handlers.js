@@ -203,6 +203,9 @@ function registerSocketHandlers(io, roomManager) {
       if (room.phase === 'ready-check') startBattle(room);
       else broadcastRoom(room);
     };
+    // 车轮换顺序 (队内成员/房主, 大厅): 上移/下移登场顺序。
+    socket.on('room:move-queue', botOp(
+      (payload) => roomManager.moveInQueue(socket.id, payload.slot, payload.dir)));
     socket.on('room:add-bot', botOp((payload) => roomManager.addBot(socket.id, payload)));
     socket.on('room:remove-bot', botOp((payload) => roomManager.removeBot(socket.id, payload.slot)));
     socket.on('room:set-bot', botOp((payload) => roomManager.setBot(socket.id, payload.slot, payload)));

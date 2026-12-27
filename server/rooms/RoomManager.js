@@ -192,6 +192,40 @@ class RoomManager {
     return { room };
   }
 
+  /**
+   * 车轮换顺序: move a member up/down within their own side's
+   * entrance queue (players-array order within the side IS the
+   * queue). Permission: any member of that side may reorder their
+   * own team; the host may also reorder the other side (bots).
+   * Swapped humans must re-ready; bots stay ready.
+   */
+  moveInQueue(socketId, slot, dir) {
+    const room = this.#roomOf(socketId);
+    if (!room) return { error: '你不在任何房间中。' };
+    if (room.phase === 'battle') return { error: '战斗中不能调整出场顺序。' };
+    if (!isRelayMode(room.mode)) return { error: '只有车轮战可以调整出场顺序。' };
+    const me = room.players.find((p) => p.socketId === socketId);
+    const target = room.players[Number(slot) - 1];
+    if (!me || !target) return { error: '目标不在房间中。' };
+    if (me.side !== target.side && !me.isHost) {
+      return { error: '只能调整自己队伍的出场顺序（房主可调人机）。' };
+    }
+    const step = dir === 'up' ? -1 : dir === 'down' ? 1 : 0;
+    if (!step) return { error: '方向无效。' };
+    const mates = room.players.filter((p) => p.side === target.side);
+    const idx = mates.indexOf(target);
+    const swapWith = mates[idx + step];
+    if (!swapWith) {
+      return { error: step < 0 ? '已经是首发了。' : '已经是最后登场了。' };
+    }
+    const i = room.players.indexOf(target);
+    const j = room.players.indexOf(swapWith);
+    [room.players[i], room.players[j]] = [room.players[j], room.players[i]];
+    for (const p of [target, swapWith]) p.ready = Boolean(p.isBot);
+    this.#refreshPhase(room);
+    return { room };
+  }
+
   /** 车轮战: host swaps which side is 咒术高专 / 诅咒方; picks kept
    *  (free pick), ready flags cleared. */
   swapSides(socketId) {

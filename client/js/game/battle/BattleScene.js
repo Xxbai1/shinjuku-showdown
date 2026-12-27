@@ -604,12 +604,28 @@ export class BattleScene extends PhaserScene {
           if (this.camera) this.camera.addImpact(0.35);
         }
         if (event.skillId === 'sukuna-spiderweb') {
-          // Ground web cracks radiate from Sukuna.
-          for (let i = 0; i < 7; i += 1) {
+          // 斩网扩散: three expanding web rings + crack bursts.
+          for (let i = 0; i < 9; i += 1) {
             this.impactFx.ring(event.x, ARENA.groundY + 8, {
-              color: 0xff3355, maxRadius: 90 + i * 46, width: 3.4, speed: 7,
+              color: i % 3 ? 0xff3355 : 0xffffff,
+              maxRadius: 80 + i * 52, width: 3.6, speed: 8,
             });
           }
+          this.impactFx.burst(event.x, ARENA.groundY - 10, {
+            count: 44, color: [0xff3355, 0x1a050c, 0xffffff],
+            speed: 9, size: 4.5, streak: true,
+          });
+          if (this.camera) this.camera.addImpact(0.4);
+        }
+        if (event.skillId === 'yuji-soul-punch') {
+          // 升龙蓄势: ground crack ring + rising pressure column.
+          this.impactFx.ring(event.x, ARENA.groundY + 6, {
+            color: 0xffb03c, maxRadius: 150, width: 5, speed: 10,
+          });
+          this.impactFx.burst(event.x + (event.facing || 1) * 50, event.y - 60, {
+            count: 40, color: [0x33c8ff, 0xffb03c, 0xffffff],
+            speed: 8, size: 5, streak: true,
+          });
         }
         if (['ultimate', 'domain', 'awakening'].includes(event.kind)) {
           if (this.manga && event.skillId) {
@@ -707,6 +723,125 @@ export class BattleScene extends PhaserScene {
           color: 0xff3355, maxRadius: 90, width: 4, speed: 8,
         });
         this.spawnDamageNumber(event.x, event.y - 150, '解・十字围杀', true);
+        break;
+      case 'cleave-lock':
+        this.spawnDamageNumber(event.x, event.y - 120, '捌・五斩锁定', true);
+        this.impactFx.ring(event.x, event.y, {
+          color: 0xff3355, maxRadius: 110, width: 4, speed: 9,
+        });
+        break;
+      case 'cleave-slash': {
+        this.impactFx.burst(event.x, event.y, {
+          count: event.final ? 60 : 34,
+          color: [0xff3355, 0x1a050c, 0xffffff], speed: 10, size: 5, streak: true,
+        });
+        this.clawMarks = this.clawMarks || [];
+        this.clawMarks.push({ x: event.x, y: event.y, life: 1 });
+        if (this.clawMarks.length > 9) this.clawMarks.shift();
+        this.spawnDamageNumber(event.x, event.y - 110,
+          `斬 ${event.stage}/${event.total}`, true);
+        if (this.manga) {
+          this.manga.speedLines(event.x, event.y,
+            { intensity: event.final ? 1.8 : 1.1, color: 0xff3355 });
+        }
+        if (this.camera) this.camera.addImpact(event.final ? 0.7 : 0.3);
+        soundFX.hit(event.final);
+        break;
+      }
+      case 'cleave-detonate':
+        this.spawnDamageNumber(event.x, event.y - 60,
+          `斩印引爆 ×${event.marks} -${event.bonus}`, true);
+        if (this.manga) {
+          this.manga.inkBurst(event.x, event.y, 0xff2244, 1.6);
+          this.manga.impactFrame(event.x, event.y, { intensity: 1.3 });
+        }
+        if (this.camera) this.camera.addImpact(0.85);
+        soundFX.blackFlash(2);
+        break;
+      case 'cleave-broken':
+        this.spawnDamageNumber(event.x, event.y - 110, '锁定解除', true);
+        break;
+      case 'blood-detonate':
+        this.impactFx.burst(event.x, event.y, {
+          count: 80, color: [0xd81f3e, 0xff7a8a, 0x7d0d22, 0xffffff],
+          speed: 12, size: 6, streak: true,
+        });
+        this.impactFx.ring(event.x, event.y, {
+          color: 0xe83a52, maxRadius: event.radius || 175, width: 7, speed: 16,
+        });
+        this.spawnDamageNumber(event.x, event.y - 130, '血爆！', true);
+        if (this.manga) {
+          this.manga.speedLines(event.x, event.y, { intensity: 1.6, color: 0xd81f3e });
+        }
+        if (this.camera) this.camera.addImpact(0.75);
+        soundFX.hit(true);
+        break;
+      case 'spiderweb-cast':
+      case 'spiderweb-land': {
+        for (let i = 0; i < 6; i += 1) {
+          this.impactFx.ring(event.x, ARENA.groundY + 8, {
+            color: 0xff3355, maxRadius: 90 + i * 55, width: 4, speed: 10,
+          });
+        }
+        this.impactFx.dust(event.x, ARENA.groundY, { count: 26, spread: 320 });
+        this.spawnDamageNumber(event.x, ARENA.groundY - 210,
+          event.type === 'spiderweb-land' ? '斩网冲击波' : '蜘蛛之网', true);
+        if (this.camera) this.camera.addImpact(0.55);
+        break;
+      }
+      case 'red-burst':
+        this.impactFx.ring(event.x, event.y, {
+          color: 0xff2244, maxRadius: event.radius || 300, width: 8, speed: 18,
+        });
+        this.impactFx.burst(event.x, event.y, {
+          count: 60, color: [0xff2244, 0xff7a8a, 0xffffff],
+          speed: 12, size: 5.5, streak: true,
+        });
+        this.spawnDamageNumber(event.x, event.y - 150, '赫・斥力爆发', true);
+        if (this.camera) this.camera.addImpact(0.7);
+        break;
+      case 'uppercut-rise':
+        this.impactFx.ring(event.x, ARENA.groundY + 6, {
+          color: 0x33c8ff, maxRadius: 190, width: 6, speed: 13,
+        });
+        this.impactFx.burst(event.x, event.y - 80, {
+          count: 50, color: [0x33c8ff, 0xffb03c, 0xffffff],
+          speed: 10, size: 5.5, streak: true,
+        });
+        this.spawnDamageNumber(event.x, event.y - 230, '升龙！', true);
+        if (this.camera) this.camera.addImpact(0.6);
+        break;
+      case 'rika-arrival':
+        this.impactFx.ring(event.x, ARENA.groundY + 6, {
+          color: 0x9b4dff, maxRadius: event.radius || 275, width: 8, speed: 17,
+        });
+        this.impactFx.burst(event.x, event.y - 90, {
+          count: 70, color: [0x9b4dff, 0xe6ccff, 0xffffff],
+          speed: 11, size: 6, streak: true,
+        });
+        this.spawnDamageNumber(event.x, event.y - 250, '里香降临！', true);
+        if (this.camera) this.camera.addImpact(0.8);
+        soundFX.hit(true);
+        break;
+      case 'copy-store':
+        this.spawnDamageNumber(event.x, event.y - 210,
+          `复制储存：${event.copiedName}（再按L强化释放）`, true);
+        this.impactFx.ring(event.x, event.y - 100, {
+          color: 0x9fe0ff, maxRadius: 120, width: 5, speed: 11,
+        });
+        break;
+      case 'copy-release':
+        this.spawnDamageNumber(event.x, event.y - 230,
+          `复制强化・${event.copiedName}！`, true);
+        if (this.manga) {
+          this.manga.speedLines(event.x, event.y - 100,
+            { intensity: 1.5, color: 0x9fe0ff });
+        }
+        if (this.camera) this.camera.addImpact(0.55);
+        break;
+      case 'copy-expire':
+        this.spawnDamageNumber(event.x, event.y - 200,
+          `复制储存过期：${event.copiedName}`, true);
         break;
       case 'copy-skill':
         this.spawnDamageNumber(event.x, event.y - 190, `复制术式：${event.copiedName}`, true);
@@ -1254,6 +1389,24 @@ export class BattleScene extends PhaserScene {
           const py = ARENA.groundY - ((time * 0.05 + i * 29) % 90);
           this.fxG.fillStyle(0xc77dff, 0.7 * frac);
           this.fxG.fillCircle(px, py, 3.4);
+        }
+      }
+      for (const zone of state.webZones || []) {
+        // 残留斩网: red web lattice on the ground (slow zone).
+        const frac = Math.max(0, Math.min(1, zone.remainingTicks / 150));
+        this.fxG.fillStyle(0x2a0510, 0.42 * frac + 0.1);
+        this.fxG.fillEllipse(zone.x, ARENA.groundY + 8, zone.radius * 2, 52);
+        for (let i = 1; i <= 4; i += 1) {
+          this.fxG.lineStyle(2.2, 0xff3355, (0.75 - i * 0.13) * frac + 0.12);
+          this.fxG.strokeEllipse(zone.x, ARENA.groundY + 8,
+            (zone.radius * 2 * i) / 4, (52 * i) / 4);
+        }
+        for (let i = 0; i < 10; i += 1) {
+          const ang = (i / 10) * Math.PI * 2 + time * 0.0004;
+          this.fxG.lineStyle(2, 0xff5577, 0.55 * frac + 0.1);
+          this.fxG.lineBetween(zone.x, ARENA.groundY + 8,
+            zone.x + Math.cos(ang) * zone.radius,
+            ARENA.groundY + 8 + Math.sin(ang) * 26);
         }
       }
       if (state.phase === 'entrance' && state.entrance) {

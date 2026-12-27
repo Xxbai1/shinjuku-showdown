@@ -98,7 +98,7 @@ export function hintText(id, key, extra = {}) {
     case 'pursuit-window':
       return `追击窗口！朝敌人方向+${key('attack')} 瞬步续连（10蓝）`;
     case 'substitution-escape':
-      return `被连招了：按 ${key('substitution')} 替身术脱身到对手身后（30蓝，现身无敌0.8秒，攻击会提前结束无敌）`;
+      return `被连招了：按 ${key('substitution')} 替身术脱身到对手身后（25蓝/CD7秒，现身无敌0.8秒+移速爆发，攻击会提前结束无敌）`;
     case 'parry-window':
       return `防住了！立刻按 ${key('attack')} 弹反，或防御中按 ${key('dash')} 格挡推开`;
     case 'blackflash-window':

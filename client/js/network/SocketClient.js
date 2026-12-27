@@ -65,6 +65,10 @@ export class SocketClient {
     return this.#request('room:select-map', { mapId });
   }
 
+  moveQueue(slot, dir) {
+    return this.#request('room:move-queue', { slot, dir });
+  }
+
   addBot(side, difficulty = 'normal') {
     return this.#request('room:add-bot', { side, difficulty });
   }

@@ -19,5 +19,5 @@
     "test": "node tests/keybinds.test.mjs && node tests/smoke.test.js && node tests/battle.test.js && node tests/bots.test.js"
   },
   "type": "commonjs",
-  "version": "2.23.0-bots"
+  "version": "2.24.0-skill-redesign"
 }
