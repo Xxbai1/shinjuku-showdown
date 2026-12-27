@@ -75,9 +75,9 @@ export class BattleScene extends PhaserScene {
 
   layout() {
     const { width, height } = this.scale;
-    this.viewScale = Math.min(width / ARENA.width, height / ARENA.height);
-    this.offsetX = (width - ARENA.width * this.viewScale) / 2;
-    this.offsetY = (height - ARENA.height * this.viewScale) / 2;
+    this.viewScale = Math.min(width / ARENA.viewWidth, height / ARENA.viewHeight);
+    this.offsetX = (width - ARENA.viewWidth * this.viewScale) / 2;
+    this.offsetY = (height - ARENA.viewHeight * this.viewScale) / 2;
     for (const g of [this.domainG, this.shadowG, this.rikaG, this.fighterG, this.fxG, this.mangaG]) {
       if (!g) continue;
       g.setPosition(this.offsetX, this.offsetY);
@@ -95,7 +95,7 @@ export class BattleScene extends PhaserScene {
       const winner = state.fighters.find((f) => f.slot === state.winnerSlot);
       target = winner
         ? { zoom: 1.38, cx: winner.x, cy: winner.y - 150 }
-        : { zoom: 1, cx: 640, cy: 360 };
+        : { zoom: 1, cx: 960, cy: 360 };
     } else if (state.phase === 'team-swap') {
       // 车轮换人哀悼缓速: push in on the fallen fighter, then ease
       // out as the next fighter's close-up takes over (DOM overlay).
@@ -104,15 +104,15 @@ export class BattleScene extends PhaserScene {
       const k = Math.min(1, (state.phaseTick || 0) / 90);
       target = fallen
         ? { zoom: 1 + k * 0.34, cx: fallen.x, cy: fallen.y - 110 }
-        : { zoom: 1, cx: 640, cy: 360 };
+        : { zoom: 1, cx: 960, cy: 360 };
     } else if (state.phase === 'fated-title') {
-      target = { zoom: 0.86, cx: 640, cy: 360 };
+      target = { zoom: 0.86, cx: 960, cy: 360 };
     } else if (state.phase === 'fated-line') {
       const gojo = state.fighters.find((f) => f.characterId === 'gojo');
       target = gojo ? { zoom: 1.45, cx: gojo.x, cy: gojo.y - 140 }
-        : { zoom: 1, cx: 640, cy: 360 };
+        : { zoom: 1, cx: 960, cy: 360 };
     } else if (state.phase === 'entrance') {
-      target = { zoom: 0.94, cx: 640, cy: 350 };
+      target = { zoom: 0.94, cx: 960, cy: 350 };
     } else if (intro && this.introFx) {
       target = this.introFx.cameraTarget(intro, state.fighters);
     } else if (state.fighters.length >= 2) {
@@ -125,16 +125,16 @@ export class BattleScene extends PhaserScene {
       const minX = Math.min(...framed.map((f) => f.x));
       const maxX = Math.max(...framed.map((f) => f.x));
       const spread = maxX - minX;
-      const zoom = Math.max(0.68, Math.min(1.1, 1280 / (spread + 460)));
+      const zoom = Math.max(0.55, Math.min(1.1, 1280 / (spread + 460)));
       const halfView = 640 / zoom;
       const midX = (minX + maxX) / 2;
-      const cx = halfView >= 640 ? 640
-        : Math.max(halfView, Math.min(1280 - halfView, midX));
+      const cx = halfView >= ARENA.width / 2 ? ARENA.width / 2
+        : Math.max(halfView, Math.min(ARENA.width - halfView, midX));
       const highest = Math.min(...framed.map((f) => f.y));
       const cy = 360 - Math.max(0, (ARENA.groundY - highest)) * 0.14;
       target = { zoom, cx, cy };
     } else {
-      target = { zoom: 1, cx: 640, cy: 360 };
+      target = { zoom: 1, cx: 960, cy: 360 };
     }
     const { zoom, tx, ty } = this.camera.update(target, true);
     const scale = this.viewScale * zoom;
@@ -215,7 +215,7 @@ export class BattleScene extends PhaserScene {
     }
     const owner = state.fighters.find((f) => f.slot === dv.domain.ownerSlot);
     const origin = owner
-      ? { x: owner.x, y: owner.y - 110 } : { x: 640, y: 360 };
+      ? { x: owner.x, y: owner.y - 110 } : { x: 960, y: 360 };
     this.domainBg.drawTransition(this.domainG, dv.skillId, cover, dv.phase, time, origin);
   }
 
@@ -749,6 +749,72 @@ export class BattleScene extends PhaserScene {
         this.cameras.main.flash(120, 255, 40, 70, false);
         soundFX.blackFlash(event.chain);
         break;
+      case 'hitstop': // 顿帧分级: freeze pose + graded shake + directional sparks
+        this.freezeUntil = Math.max(this.freezeUntil,
+          performance.now() + event.frames * 16.7);
+        if (this.camera) this.camera.addShake(
+          event.grade === 'ultimate' ? 12 : event.grade === 'heavy' ? 7 : 2.6);
+        this.impactFx.burst(event.x + (event.dir || 1) * 26, event.y, {
+          count: event.frames * 4, color: [0xffffff, 0xffcc44],
+          speed: 7, size: 4, streak: true,
+        });
+        break;
+      case 'substitution': // 木桩残影 at origin, appear ring behind foe
+        soundFX.dash();
+        this.spawnDamageNumber(event.fromX, event.fromY - 150, '替身!', true);
+        this.impactFx.ring(event.fromX, event.fromY - 60, { color: 0xd8b36a, maxRadius: 58, width: 5, speed: 9 });
+        this.spawnDust(event.fromX, event.fromY, 12);
+        this.impactFx.ring(event.x, event.y - 70, { color: 0xbfe9ff, maxRadius: 52, width: 4, speed: 10 });
+        this.spawnSparks(event.x, event.y - 80, 0xbfe9ff, 10);
+        break;
+      case 'pursuit':
+        soundFX.dash();
+        this.spawnDamageNumber(event.x, event.y - 160, '追击!', true);
+        for (let i = 0; i <= 4; i += 1) {
+          const gx = event.fromX + (event.x - event.fromX) * (i / 4);
+          const gy = event.fromY + (event.y - event.fromY) * (i / 4);
+          this.impactFx.ring(gx, gy - 70, { color: 0xffcc44, maxRadius: 44 - i * 4, width: 3.4, speed: 10 });
+        }
+        break;
+      case 'parry':
+        soundFX.block();
+        this.spawnDamageNumber(event.x, event.y - 60, '弹反!', true);
+        this.impactFx.ring(event.x, event.y, { color: 0xffe45e, maxRadius: 110, width: 7, speed: 12 });
+        this.spawnSparks(event.x, event.y, 0xffe45e, 20);
+        if (this.camera) this.camera.addImpact(0.7);
+        break;
+      case 'parry-fail':
+        this.spawnDamageNumber(event.x, event.y - 40, '弹反失败…', false);
+        break;
+      case 'guard-push':
+        soundFX.block();
+        this.spawnDamageNumber(event.x, event.y - 50, '格挡推开!', false);
+        this.impactFx.ring(event.x + event.dir * 40, event.y, { color: 0xffd94d, maxRadius: 76, width: 5, speed: 11 });
+        break;
+      case 'air-tech':
+        soundFX.dash();
+        this.spawnDamageNumber(event.x, event.y - 140, '受身!', false);
+        this.impactFx.ring(event.x, event.y - 60, { color: 0xffffff, maxRadius: 54, width: 4, speed: 10 });
+        break;
+      case 'prop-explosion':
+        this.impactFx.ring(event.x, event.y, { color: 0xff8a3c, maxRadius: event.radius || 200, width: 10, speed: 13 });
+        this.impactFx.dust(event.x, event.y + 40, { count: 26, spread: 300 });
+        this.spawnDust(event.x, event.y + 60, 14);
+        if (this.camera) this.camera.addImpact(0.9);
+        this.cameras.main.flash(120, 255, 170, 80, false);
+        break;
+      case 'platform-break':
+        this.impactFx.dust(event.x, event.y, { count: 30, spread: (event.x2 - event.x1) || 300 });
+        this.spawnDust(event.x, event.y + 20, 16);
+        if (this.camera) this.camera.addShake(7);
+        break;
+      case 'sign-crash':
+        this.impactFx.dust(event.x, event.y, { count: 16, spread: 180 });
+        if (this.camera) this.camera.addShake(4);
+        break;
+      case 'prop-hit':
+        this.spawnDust(event.x, event.y, 4);
+        break;
       case 'destruction-stage':
         // Street visibly worsens: dust falls across the stage.
         for (const x of [220, 640, 1060]) {
@@ -1098,6 +1164,7 @@ export class BattleScene extends PhaserScene {
       this.stage.setDestruction(state.destruction.stage);
       this.stage.setInteractions(state.interactions);
       if (state.mapId) this.stage.setMap(state.mapId);
+      if (state.stageProps) this.stage.setStageProps(state.stageProps);
     }
 
     // Domain interior replaces the whole background behind fighters
@@ -1106,12 +1173,22 @@ export class BattleScene extends PhaserScene {
     // Shadows
     this.shadowG.clear();
     for (const fighter of state.fighters.filter((x) => x.active !== false)) {
-      const heightAbove = Math.max(0, ARENA.groundY - fighter.y);
+      const floorY = fighter.floorY ?? ARENA.groundY;
+      const heightAbove = Math.max(0, floorY - fighter.y);
       const scale = Math.max(0.35, 1 - heightAbove / 520);
       this.shadowG.fillStyle(0x000000, 0.42 * scale);
-      this.shadowG.fillEllipse(fighter.x, ARENA.groundY + 12, 92 * scale, 17 * scale);
+      this.shadowG.fillEllipse(fighter.x, floorY + 12, 92 * scale, 17 * scale);
     }
 
+    // 击飞轨迹残影: launched fighters leave fading rings along the arc.
+    if (time - (this._trailAt || 0) > 70) {
+      this._trailAt = time;
+      for (const f of state.fighters) {
+        if (f.state === 'launched' && f.active !== false) {
+          this.impactFx.ring(f.x, f.y - 70, { color: 0xffffff, maxRadius: 34, width: 2.6, speed: 6 });
+        }
+      }
+    }
     // Fighters (hitstop freezes the pose briefly on impact).
     // Draw into the cleared layer per-fighter with isolation: if one
     // fighter's draw throws, the other still renders this frame.

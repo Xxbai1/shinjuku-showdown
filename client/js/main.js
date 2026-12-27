@@ -177,6 +177,13 @@ function buildSkillBar(characterId) {
       <span class="skill-icon">${passive.icon}</span>
       <span class="skill-cost">被动</span>
     </div>` : '';
+  const subSlot = `<div class="skill-slot is-substitution" id="skill-substitution"
+    title="替身术：硬直/被击飞时瞬移到对手身后（30蓝，CD12秒）">
+    <span class="skill-key">${keyName('substitution')}</span>
+    <span class="skill-icon">🪵</span>
+    <span class="skill-cost">30</span>
+    <div class="skill-cd" id="skill-cd-substitution"></div>
+  </div>`;
   $('skill-bar').innerHTML = passiveSlot + SKILL_KINDS.map((kind) => {
     const skill = skillBarKit[kind];
     return `<div class="skill-slot is-${kind}" id="skill-${kind}" title="${skill.name}：${skill.description}">
@@ -185,13 +192,19 @@ function buildSkillBar(characterId) {
       <span class="skill-cost">${skill.cost > 0 ? skill.cost : '1次'}</span>
       <div class="skill-cd" id="skill-cd-${kind}"></div>
     </div>`;
-  }).join('');
+  }).join('') + subSlot;
 }
 
 function updateSkillBar(snapshot) {
   if (!skillBarKit) return;
   const meFighter = snapshot.fighters.find((f) => f.slot === getState().youSlot);
   if (!meFighter) return;
+  const subCd = $('skill-cd-substitution');
+  if (subCd) subCd.style.height = meFighter.substitutionCd > 0
+    ? `${Math.min(100, (meFighter.substitutionCd / 720) * 100)}%` : '0%';
+  const subEl = $('skill-substitution');
+  if (subEl) subEl.classList.toggle('is-unaffordable',
+    meFighter.energy < 30 || meFighter.substitutionCd > 0);
   for (const kind of SKILL_KINDS) {
     const skill = skillBarKit[kind];
     const slotEl = $(`skill-${kind}`);
@@ -440,7 +453,10 @@ function controlsHtml() {
   return `<span><b>${k('left')}/${k('right')}</b> 移动</span><span><b>${k('jump')}</b> 跳（空中再按二段跳）</span>`
     + `<span><b>${k('guard')}</b> 防御</span><span><b>${k('attack')}</b> 普攻连招</span>`
     + `<span><b>${k('blackflash')}</b> 黑闪时机</span><span><b>${k('dash')}</b>/双击方向 冲刺</span>`
-    + `<span><b>${k('shunpo')}</b> 瞬步（耗8蓝）</span><span>落地按住方向 受身</span>`
+    + `<span><b>${k('shunpo')}</b> 瞬步（耗8蓝）</span><span><b>${k('substitution')}</b> 替身术（硬直中脱身耗30蓝）</span>`
+    + `<span>击飞后朝敌方向+<b>${k('attack')}</b> 追击</span><span>防住瞬间<b>${k('attack')}</b> 弹反</span>`
+    + `<span>防御中<b>${k('dash')}</b> 格挡推开</span><span>平台上<b>${k('guard')}</b>+<b>${k('jump')}</b> 下落</span>`
+    + `<span>被击飞方向+<b>${k('jump')}</b> 空中受身</span>`
     + `<span><b>${k('skill1')}/${k('skill2')}</b> 技能</span><span><b>${k('special')}</b> 特殊</span>`
     + `<span><b>${k('ultimate')}</b> 奥义</span><span><b>${k('domain')}</b> 领域</span>`
     + `<span><b>T</b> 被动</span><span><b>${k('rct')}</b> 反转术式</span>`
@@ -465,7 +481,7 @@ function renderControls() {
       + `<b>${k('guard')}</b> 防御 · <b>${k('attack')}</b> 普攻 · <b>${k('dash')}</b> 冲刺 · `
       + `<b>${k('shunpo')}</b> 瞬步 · <b>${k('skill1')}/${k('skill2')}/${k('special')}</b> 技能 · `
       + `<b>${k('ultimate')}</b> 奥义 · <b>${k('domain')}</b> 领域 · <b>${k('blackflash')}</b> 黑闪 · `
-      + `<b>${k('rct')}</b> 反转术式（可在⚙设置里改键）`;
+      + `<b>${k('rct')}</b> 反转术式 · <b>${k('substitution')}</b> 替身术（可在⚙设置里改键）`;
   }
 }
 function openSettingsPanel() {
@@ -521,6 +537,10 @@ function evaluateHints(snapshot) {
     guardBroken: Boolean(meFighter.guardBroken),
     domainWarning,
     justBecameActive,
+    pursuitWindow: (meFighter.pursuitWindow || 0) > 0,
+    canSubstitute: ['hitstun', 'launched'].includes(meFighter.state)
+      && meFighter.energy >= 30 && !(meFighter.substitutionCd > 0),
+    parryWindow: (meFighter.parryWindow || 0) > 0,
   }, performance.now());
   if (hintId) {
     showHint(hintText(hintId, keyName, { ultimateName: kit?.ultimate?.name }));

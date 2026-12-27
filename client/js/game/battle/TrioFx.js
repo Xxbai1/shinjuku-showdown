@@ -5,6 +5,7 @@
  */
 export function drawLavaPools(g, pools, groundY, time) {
   for (const pl of pools || []) {
+    groundY = pl.y ?? groundY;
     const pulse = 0.75 + Math.sin(time * 0.006 + pl.x) * 0.25;
     g.fillStyle(0x3a0d02, 0.85);
     g.fillEllipse(pl.x, groundY + 8, pl.radius * 2, 40);

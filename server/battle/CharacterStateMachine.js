@@ -23,7 +23,7 @@ const TRANSITIONS = {
   skill: ['idle', 'jump', 'dash', 'attack', 'skill', 'hitstun', 'blockstun', 'launched', 'down', 'ko'],
   hitstun: ['idle', 'jump', 'hitstun', 'launched', 'ko'],
   blockstun: ['idle', 'guard', 'blockstun', 'hitstun', 'launched', 'ko'],
-  launched: ['launched', 'down', 'hitstun', 'dash', 'ko'],
+  launched: ['launched', 'down', 'hitstun', 'dash', 'jump', 'ko'], // jump = 空中受身
   down: ['idle', 'ko'],
   ko: [],
 };

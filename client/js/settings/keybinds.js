@@ -26,6 +26,7 @@ export const ACTIONS = [
   { id: 'domain', label: '领域 G', def: 'KeyG', press: 'domain' },
   { id: 'rct', label: '反转术式 R', def: 'KeyR', press: 'rct' },
   { id: 'blackflash', label: '黑闪时机', def: 'Space', press: 'blackflash' },
+  { id: 'substitution', label: '替身术（硬直中脱身）', def: 'KeyP', press: 'substitution' },
 ];
 
 export const ACTION_BY_ID = Object.fromEntries(ACTIONS.map((a) => [a.id, a]));

@@ -19,8 +19,8 @@ function check(name, fn) {
   console.log(`✓ ${name}`);
 }
 
-check('defaults cover all 14 actions with unique keys', () => {
-  assert.equal(ACTIONS.length, 14);
+check('defaults cover all 15 actions with unique keys', () => {
+  assert.equal(ACTIONS.length, 15);
   const codes = Object.values(DEFAULT_BINDINGS);
   assert.equal(new Set(codes).size, codes.length);
   assert.equal(DEFAULT_BINDINGS.shunpo, 'ShiftLeft');
@@ -41,7 +41,7 @@ check('conflict swaps the two actions, nothing unbound', () => {
   assert.equal(r.swappedWith, 'dash');
   assert.equal(r.bindings.attack, 'KeyK');
   assert.equal(r.bindings.dash, 'KeyJ');
-  assert.equal(new Set(Object.values(r.bindings)).size, 14);
+  assert.equal(new Set(Object.values(r.bindings)).size, 15);
 });
 
 check('Escape is reserved and cannot be bound', () => {
@@ -65,7 +65,7 @@ check('normalize drops junk and resolves duplicates', () => {
   assert.equal(n.attack, 'KeyF');
   assert.notEqual(n.dash, 'KeyF');
   assert.equal(n.jump, 'KeyW');
-  assert.equal(new Set(Object.values(n)).size, 14);
+  assert.equal(new Set(Object.values(n)).size, 15);
   assert.deepEqual(normalizeBindings(null), DEFAULT_BINDINGS);
   assert.deepEqual(normalizeBindings('garbage'), DEFAULT_BINDINGS);
 });

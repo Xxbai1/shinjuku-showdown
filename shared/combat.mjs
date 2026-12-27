@@ -10,11 +10,13 @@
 export const TICK_RATE = 60;
 
 export const ARENA = {
-  width: 1280,
+  width: 1920, // v2.20: +50% wider stage (was 1280); viewport stays 1280
   height: 720,
   groundY: 620, // y of the floor (character origin = feet)
   minX: 40,
-  maxX: 1240,
+  maxX: 1880,
+  viewWidth: 1280, // logical viewport; camera pans/zooms over the world
+  viewHeight: 720,
 };
 
 export const FIGHTER = {
@@ -152,18 +154,33 @@ export const COMBATANTS = {
 };
 
 /**
- * Per-character normal-attack modifiers (v2.19 balance):
- * Mahito / Jogo / Kenjaku normals are ~15% slower (startup+recovery
- * stretched x1.18) and ~20% weaker; Mahito compensates with a soul
- * erosion DoT on normal hits (server-side). Everyone else is 1.0.
- * Hitstun/blockstun are NOT stretched, but cancel windows scale with
- * the frames so chains still connect (stun >> cancel+next startup).
+ * Per-character normal-attack profiles (v2.20): every fighter has
+ * distinct normal speed / reach / damage identity.
+ *  frameScale  <1 faster, >1 slower (startup+recovery+cancel windows)
+ *  rangeScale  hitbox forward offset + width (reach)
+ *  damageScale per-hit damage (on top of COMBATANTS damageScale)
+ *  stepInScale forward step during the swing
+ * Identities: Kashimo fastest mid-short staff; Yuji fast + heaviest
+ * short fists; Yuta katana longest reach; Gojo mid palm strikes with
+ * extra step-in; Sukuna slow long slash arcs, high damage; Mahito
+ * slowest morphing arm mid-long + soul-erosion DoT; Jogo shortest
+ * heavy claws; Kenjaku mid spirit bites. Trio stays in the v2.19
+ * nerfed band. Hitstun/blockstun unscaled: stun >> cancel+next
+ * startup for everyone, so chains never drop.
  */
-export const NORMAL_MODIFIERS = {
-  mahito: { frameScale: 1.18, damageScale: 0.8 },
-  jogo: { frameScale: 1.18, damageScale: 0.8 },
-  kenjaku: { frameScale: 1.18, damageScale: 0.8 },
+export const NORMAL_PROFILES = {
+  kashimo: { frameScale: 0.80, rangeScale: 0.92, damageScale: 0.88, stepInScale: 1.1 },
+  yuji:    { frameScale: 0.87, rangeScale: 0.88, damageScale: 1.18, stepInScale: 1.15 },
+  yuta:    { frameScale: 1.00, rangeScale: 1.45, damageScale: 0.95, stepInScale: 0.9 },
+  gojo:    { frameScale: 1.00, rangeScale: 1.05, damageScale: 0.95, stepInScale: 1.5 },
+  sukuna:  { frameScale: 1.12, rangeScale: 1.30, damageScale: 1.08, stepInScale: 0.85 },
+  mahito:  { frameScale: 1.25, rangeScale: 1.18, damageScale: 0.78, stepInScale: 0.8 },
+  jogo:    { frameScale: 1.22, rangeScale: 0.80, damageScale: 0.88, stepInScale: 0.9 },
+  kenjaku: { frameScale: 1.18, rangeScale: 1.08, damageScale: 0.80, stepInScale: 0.7 },
 };
+
+// Back-compat alias (v2.19 name).
+export const NORMAL_MODIFIERS = NORMAL_PROFILES;
 
 const attackCache = new Map();
 
@@ -171,16 +188,22 @@ const attackCache = new Map();
 export function attackFor(characterId, attackId) {
   const base = ATTACKS[attackId];
   if (!base) return base;
-  const mod = NORMAL_MODIFIERS[characterId];
+  const mod = NORMAL_PROFILES[characterId];
   if (!mod) return base;
   const key = `${characterId}:${attackId}`;
   if (!attackCache.has(key)) {
     const f = mod.frameScale;
     attackCache.set(key, {
       ...base,
-      startup: Math.round(base.startup * f),
-      recovery: Math.round(base.recovery * f),
+      startup: Math.max(3, Math.round(base.startup * f)),
+      recovery: Math.max(6, Math.round(base.recovery * f)),
       damage: Math.round(base.damage * mod.damageScale),
+      stepIn: base.stepIn * (mod.stepInScale || 1),
+      hitbox: {
+        ...base.hitbox,
+        x: Math.round(base.hitbox.x * mod.rangeScale),
+        w: Math.round(base.hitbox.w * mod.rangeScale),
+      },
       cancelFrom: Number.isFinite(base.cancelFrom)
         ? Math.round(base.cancelFrom * f) : base.cancelFrom,
       whiffCancelFrom: Number.isFinite(base.whiffCancelFrom)
@@ -188,4 +211,9 @@ export function attackFor(characterId, attackId) {
     });
   }
   return attackCache.get(key);
+}
+
+/** Reach of a normal: hitbox front edge distance from body center. */
+export function attackReach(attack) {
+  return attack.hitbox.x + attack.hitbox.w / 2;
 }

@@ -81,7 +81,7 @@ export class IntroCinematic {
 
   /** Film shots per stage (targets for CinematicCameraController). */
   cameraTarget(intro, fighters) {
-    if (!intro || intro.stage === 'done') return { zoom: 1, cx: 640, cy: 360 };
+    if (!intro || intro.stage === 'done') return { zoom: 1, cx: 960, cy: 360 };
     const gojo = fighters.find((f) => f.slot === intro.gojoSlot);
     const sukuna = fighters.find((f) => f.slot === intro.sukunaSlot);
     const gx = gojo ? gojo.x : 360;
@@ -118,12 +118,12 @@ export class IntroCinematic {
         const eased = p * p * (3 - 2 * p);
         return {
           zoom: 1.58 - eased * 0.58,
-          cx: (sx - 72) + (640 - (sx - 72)) * eased,
+          cx: (sx - 72) + (960 - (sx - 72)) * eased,
           cy: 448 - eased * 88,
         };
       }
       default:
-        return { zoom: 1, cx: 640, cy: 360 };
+        return { zoom: 1, cx: 960, cy: 360 };
     }
   }
 

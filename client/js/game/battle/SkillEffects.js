@@ -2583,7 +2583,7 @@ export class SkillEffects {
     const voidDomain = domain.skillId === 'gojo-unlimited-void';
     g.fillStyle(voidDomain ? 0xffffff : 0xff3355, 0.10);
     for (let y = 30; y < 620; y += 34) {
-      for (let x = (y % 68 === 30 ? 24 : 58); x < 1280; x += 68) g.fillCircle(x, y, 2.6);
+      for (let x = (y % 68 === 30 ? 24 : 58); x < ARENA.width; x += 68) g.fillCircle(x, y, 2.6);
     }
     g.lineStyle(2, voidDomain ? 0xbfe9ff : 0xff3355, 0.22);
     for (let i = 0; i < 24; i += 1) {
@@ -2859,7 +2859,7 @@ export class SkillEffects {
     g.fillStyle(0x8a5cf0, 0.20 * a);
     g.fillEllipse(640, gy - 6, 1420, 74);
     g.fillStyle(0xd9c8ff, 0.22 * a);
-    g.fillEllipse(640, gy - 3, 1280, 30);
+    g.fillEllipse(ARENA.width / 2, gy - 3, ARENA.width, 30);
     // --- Mirror ground below the fighting plane.
     g.fillStyle(0x0a0618, a);
     g.fillRect(0, gy, W, H - gy);

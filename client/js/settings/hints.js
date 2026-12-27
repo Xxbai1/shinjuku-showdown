@@ -12,6 +12,9 @@
 
 export const HINT_DEFS = [
   // id, cooldown ms, priority (higher wins when several trigger at once)
+  { id: 'pursuit-window', cooldownMs: 20000, priority: 95 },
+  { id: 'substitution-escape', cooldownMs: 25000, priority: 85 },
+  { id: 'parry-window', cooldownMs: 25000, priority: 75 },
   { id: 'blackflash-window', cooldownMs: 9000, priority: 90 },
   { id: 'domain-warning', cooldownMs: 12000, priority: 80 },
   { id: 'posture-danger', cooldownMs: 15000, priority: 70 },
@@ -36,6 +39,9 @@ const DEF_BY_ID = Object.fromEntries(HINT_DEFS.map((d) => [d.id, d]));
 export function triggeredHints(ctx) {
   const out = [];
   if (!ctx || ctx.phase !== 'fight') return out;
+  if (ctx.active && ctx.pursuitWindow) out.push('pursuit-window');
+  if (ctx.active && ctx.canSubstitute) out.push('substitution-escape');
+  if (ctx.active && ctx.parryWindow) out.push('parry-window');
   if (ctx.active && ctx.blackFlashWindow) out.push('blackflash-window');
   if (ctx.active && ctx.domainWarning) out.push('domain-warning');
   if (ctx.active && ctx.posture >= 70 && !ctx.guardBroken) out.push('posture-danger');
@@ -89,6 +95,12 @@ export function hintText(id, key, extra = {}) {
       return `咒力够了：${key('skill1')}/${key('skill2')} 放技能，${key('special')} 特殊技`;
     case 'ultimate-ready':
       return `奥义就绪：按 ${key('ultimate')} 释放${extra.ultimateName ? `「${extra.ultimateName}」` : ''}，${key('domain')} 领域`;
+    case 'pursuit-window':
+      return `追击窗口！朝敌人方向+${key('attack')} 瞬步续连（10蓝）`;
+    case 'substitution-escape':
+      return `被连招了：按 ${key('substitution')} 替身术脱身到对手身后（30蓝）`;
+    case 'parry-window':
+      return `防住了！立刻按 ${key('attack')} 弹反，或防御中按 ${key('dash')} 格挡推开`;
     case 'blackflash-window':
       return `黑闪窗口！圆环重合瞬间按 ${key('blackflash')}`;
     case 'posture-danger':

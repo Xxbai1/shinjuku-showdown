@@ -14,7 +14,7 @@ const { INTRO } = require('../../shared/intro.mjs');
 const { IntroCinematicSystem, introDamage } = require('./IntroCinematicSystem');
 const StageDestructionSystem = require('./StageDestructionSystem');
 const StageInteractionSystem = require('./StageInteractionSystem');
-const { MAP_ORDER, DEFAULT_MAP_ID, TRANSITION } = require('../../shared/maps.mjs');
+const { MAP_ORDER, DEFAULT_MAP_ID, TRANSITION, stageLayout } = require('../../shared/maps.mjs');
 const { matchupFor } = require('../../shared/matchups.mjs');
 const BlackFlashSystem = require('./BlackFlashSystem');
 const StatusEffectSystem = require('./StatusEffectSystem');
@@ -39,7 +39,7 @@ class Fighter {
     this.active = true; // 真人车轮: false = 等待登场观战
     this.queueState = 'active'; // active | waiting | down
     this.stats = COMBATANTS[this.characterId] || COMBATANTS.sukuna;
-    this.spawnX = player.spawnX ?? (slot === 1 ? ARENA.width * 0.32 : ARENA.width * 0.68);
+    this.spawnX = player.spawnX ?? (slot === 1 ? ARENA.width * 0.38 : ARENA.width * 0.62);
     this.spawnFacing = player.spawnFacing ?? (slot === 1 ? 1 : -1);
     this.x = this.spawnX;
     this.y = ARENA.groundY;
@@ -98,6 +98,20 @@ class Fighter {
     this.gravityTicks = 0;
     this.spiritIndex = 0; // 羂索咒灵轮换
     this.focusTicks = 0; // 咒灵集火
+    this.floorY = ARENA.groundY; // current support surface (platform top or ground)
+    this.platformId = null; // platform being stood on, if any
+    this.dropTicks = 0; // drop-through platform ignore timer
+    this.propHitDone = false; // one prop hit per normal swing
+    this.substitutionCooldown = 0;
+    this.airTechCooldown = 0;
+    this.parryWindowTicks = 0;
+    this.parryAttackerSlot = null;
+    this.parryAttempted = false;
+    this.guardPushCooldown = 0;
+    this.pursuitWindowTicks = 0;
+    this.pursuitTargetSlot = null;
+    this.skillKind = null;
+    this.skillVariant = null;
   }
 
   get awakeningActive() {
@@ -113,7 +127,7 @@ class Fighter {
   }
 
   get grounded() {
-    return this.y >= ARENA.groundY - 0.001;
+    return this.y >= this.floorY - 0.001 && this.vy >= -0.001;
   }
 
   bufferPress(action, tick) {
@@ -189,8 +203,8 @@ class BattleSimulation {
       const order = sideCursor[side]++;
       const frac = this.teamMode
         ? SPAWN_X[side][this.teamSize][Math.min(order, this.teamSize - 1)]
-        : this.relayMode ? (side === 'school' ? 0.32 : 0.68)
-        : (i === 0 ? 0.32 : 0.68);
+        : this.relayMode ? (side === 'school' ? 0.38 : 0.62)
+        : (i === 0 ? 0.38 : 0.62);
       const fighter = new Fighter(i + 1, {
         ...player,
         characterId: player.characterId,
@@ -215,6 +229,12 @@ class BattleSimulation {
     this.mapId = MAP_ORDER.includes(options.mapId) ? options.mapId : DEFAULT_MAP_ID;
     this.usedMaps = new Set([this.mapId]);
     this.transition = null; // { fromMapId, toMapId, tick }
+    // v2.20 stage props: standable platforms + interactives (server truth).
+    const layout = stageLayout(this.mapId);
+    this.platforms = layout.platforms.map((pl) => ({ ...pl, maxHp: pl.hp, alive: true }));
+    this.interactives = layout.interactives.map((it) => ({
+      ...it, maxHp: it.hp, alive: true, respawnTicks: 0, falling: false, vy: 0, hitDone: false,
+    }));
     const gojo = this.fighters.find((f) => f.characterId === 'gojo');
     const sukuna = this.fighters.find((f) => f.characterId === 'sukuna');
     // MatchupIntroSystem: only a registered special matchup (Gojo vs
@@ -257,7 +277,7 @@ class BattleSimulation {
       // Cinematic staging: Gojo left, Sukuna right, facing each other.
       gojo.x = ARENA.width * 0.28; gojo.facing = 1;
       sukuna.x = ARENA.width * 0.74; sukuna.facing = -1;
-      for (const f of this.fighters) { f.y = ARENA.groundY; f.vx = 0; f.vy = 0; }
+      for (const f of this.fighters) { f.y = ARENA.groundY; f.floorY = ARENA.groundY; f.platformId = null; f.vx = 0; f.vy = 0; }
     }
   }
 
@@ -358,7 +378,7 @@ class BattleSimulation {
       if (this.phaseTick >= (this.matchup?.lineTicks || 170)) {
         for (const f of this.fighters) {
           f.x = f.spawnX;
-          f.y = ARENA.groundY; f.vx = 0; f.vy = 0;
+          f.y = ARENA.groundY; f.floorY = ARENA.groundY; f.platformId = null; f.vx = 0; f.vy = 0;
           f.facing = f.spawnFacing;
           f.buffer = []; f.input = emptyInput();
           f.fsm.transition('idle');
@@ -416,7 +436,7 @@ class BattleSimulation {
         }
         continue;
       }
-      if (['attack', 'dash', 'jump', 'shunpo', ...SKILL_KINDS].includes(action)) {
+      if (['attack', 'dash', 'jump', 'shunpo', 'substitution', ...SKILL_KINDS].includes(action)) {
         fighter.bufferPress(action, this.tickCount);
       }
     }
@@ -470,7 +490,7 @@ class BattleSimulation {
       if (this.phaseTick >= (this.matchup?.lineTicks || 170)) {
         for (const f of this.fighters) {
           f.x = f.spawnX;
-          f.y = ARENA.groundY; f.vx = 0; f.vy = 0;
+          f.y = ARENA.groundY; f.floorY = ARENA.groundY; f.platformId = null; f.vx = 0; f.vy = 0;
           f.facing = f.spawnFacing;
           f.buffer = []; f.input = emptyInput();
           f.fsm.transition('idle');
@@ -528,6 +548,13 @@ class BattleSimulation {
 
     // Brief slow-mo when a fighter falls in team modes: sim advances
     // every 3rd tick for ~0.75s of wall time (inputs still buffer).
+    if (this.hitstopTicks > 0) { // 顿帧: both sides freeze together
+      this.hitstopTicks -= 1;
+      for (const f of this.fighters) {
+        for (const e of f.buffer) e.expiresAt += 1; // buffer survives freeze
+      }
+      return this.events;
+    }
     if (this.slowmoTicks > 0) {
       this.slowmoTicks -= 1;
       if (this.tickCount % 3 !== 0) return this.events;
@@ -567,6 +594,7 @@ class BattleSimulation {
     this.#updateLavaPools();
     this.#updatePending();
     this.#updateDomain();
+    this.#updateStageProps();
     this.#resolveHits();
     this.#updateCombos();
 
@@ -609,6 +637,11 @@ class BattleSimulation {
     fighter.buffer = fighter.buffer.filter((e) => e.expiresAt >= this.tickCount);
     if (fighter.dashCooldown > 0) fighter.dashCooldown -= 1;
     if (fighter.shunpoCooldown > 0) fighter.shunpoCooldown -= 1;
+    if (fighter.substitutionCooldown > 0) fighter.substitutionCooldown -= 1;
+    if (fighter.airTechCooldown > 0) fighter.airTechCooldown -= 1;
+    if (fighter.parryWindowTicks > 0) fighter.parryWindowTicks -= 1;
+    if (fighter.guardPushCooldown > 0) fighter.guardPushCooldown -= 1;
+    if (fighter.pursuitWindowTicks > 0) fighter.pursuitWindowTicks -= 1;
     if (fighter.invulnTicks > 0) fighter.invulnTicks -= 1;
     if (fighter.guardBreakTicks > 0) fighter.guardBreakTicks -= 1;
     fighter.postureIdleTicks += 1;
@@ -733,6 +766,55 @@ class BattleSimulation {
   #handleActions(fighter, opponent) {
     const tick = this.tickCount;
     const { state } = fighter.fsm;
+    // 替身术 (P): escape hitstun/launched, 30 energy, 12s CD
+    if (fighter.hasPress('substitution', tick)
+      && ['hitstun', 'launched'].includes(state) && fighter.guardBreakTicks <= 0) {
+      fighter.consumePress('substitution', tick);
+      if (this.#startSubstitution(fighter, opponent)) return;
+    }
+    // 空中受身: launched + direction + jump after 8f, free, 5s CD
+    if (state === 'launched' && fighter.fsm.stateTick >= 8
+      && fighter.airTechCooldown <= 0
+      && (fighter.input.left || fighter.input.right)
+      && fighter.consumePress('jump', tick)) {
+      const dir = fighter.input.left ? -1 : 1;
+      fighter.airTechCooldown = 300;
+      fighter.vy = -9; fighter.vx = dir * 7; fighter.facing = dir;
+      fighter.invulnTicks = Math.max(fighter.invulnTicks, 12);
+      fighter.fsm.transition('jump');
+      if (opponent) opponent.combo.reset();
+      this.events.push({ type: 'air-tech', slot: fighter.slot, x: fighter.x, y: fighter.y, dir });
+      return;
+    }
+    // 弹反: attack within 8f of blocking; late = recovery penalty
+    if (state === 'blockstun' && fighter.hasPress('attack', tick)) {
+      fighter.consumePress('attack', tick);
+      if (fighter.parryWindowTicks > 0) {
+        if (this.#startParry(fighter)) return;
+      } else if (!fighter.parryAttempted) {
+        fighter.parryAttempted = true;
+        fighter.stunTicks += 14;
+        this.events.push({ type: 'parry-fail', slot: fighter.slot, x: fighter.x, y: fighter.y - 100 });
+      }
+      return;
+    }
+    // 格挡推开: guard/blockstun + dash
+    if (['guard', 'blockstun'].includes(state)
+      && fighter.hasPress('dash', tick) && fighter.guardPushCooldown <= 0) {
+      fighter.consumePress('dash', tick);
+      if (this.#startGuardPush(fighter, opponent)) return;
+    }
+    // 追击: direction toward launched foe + attack within 0.5s
+    if (fighter.pursuitWindowTicks > 0 && fighter.hasPress('attack', tick)
+      && ['attack', 'idle', 'run', 'jump', 'dash'].includes(state)) {
+      const target = this.fighters[fighter.pursuitTargetSlot - 1];
+      const toward = target && ((target.x > fighter.x && fighter.input.right)
+        || (target.x < fighter.x && fighter.input.left));
+      if (toward && target.hp > 0) {
+        fighter.consumePress('attack', tick);
+        if (this.#startPursuit(fighter, target)) return;
+      }
+    }
 
     // --- Skill state: execute at startup frame, allow big cancels on hit ---
     if (state === 'skill' && fighter.skillDef) {
@@ -743,7 +825,15 @@ class BattleSimulation {
       }
       if (!fighter.chargingArmor && fighter.hitConfirmed
         && fighter.fsm.stateTick >= def.startup) {
-        for (const kind of ['ultimate', 'domain', 'special']) {
+        if (fighter.consumePress('shunpo', tick)) { // 技能命中取消瞬步
+          fighter.skillId = null; fighter.skillDef = null;
+          fighter.fsm.transition(fighter.grounded ? 'idle' : 'jump');
+          if (this.#startShunpo(fighter)) return;
+        }
+        const kinds = ['ultimate', 'domain', 'special',
+          ...(fighter.skillKind === 'skill1' ? ['skill2']
+            : fighter.skillKind === 'skill2' ? ['skill1'] : [])]; // U/I互接
+        for (const kind of kinds) {
           if (fighter.hasPress(kind, tick)) {
             fighter.consumePress(kind, tick);
             if (this.#startSkill(fighter, kind)) return;
@@ -761,6 +851,19 @@ class BattleSimulation {
         ? t >= attack.cancelFrom
         : t >= attack.whiffCancelFrom;
       const enderCancelOpen = fighter.hitConfirmed && t >= attack.startup + attack.active + 4;
+      if (fighter.hitConfirmed) { // 普攻命中任意帧取消技能/瞬步
+        for (const kind of SKILL_KINDS) {
+          if (!fighter.hasPress(kind, tick)) continue;
+          fighter.consumePress(kind, tick);
+          if (this.#startSkill(fighter, kind)) return;
+          break;
+        }
+        if (fighter.consumePress('shunpo', tick)) {
+          fighter.attackId = null;
+          fighter.fsm.transition(fighter.grounded ? 'idle' : 'jump');
+          if (this.#startShunpo(fighter)) return;
+        }
+      }
       if (cancelOpen || enderCancelOpen) {
         // Chain to next normal.
         if (cancelOpen && attack.chainNext && fighter.consumePress('attack', tick)) {
@@ -818,6 +921,17 @@ class BattleSimulation {
       return;
     }
     if (fighter.consumePress('jump', tick)) {
+      // 下+跳 on a platform: drop through it instead of jumping.
+      if (fighter.grounded && fighter.platformId && fighter.input.down) {
+        fighter.dropTicks = 20;
+        fighter.platformId = null;
+        fighter.floorY = ARENA.groundY;
+        fighter.y += 4;
+        fighter.vy = 2;
+        fighter.fsm.transition('jump');
+        this.events.push({ type: 'platform-drop', slot: fighter.slot, x: fighter.x, y: fighter.y });
+        return;
+      }
       if (fighter.grounded && fighter.gravityState !== 'press') { this.#startJump(fighter); return; }
       if (!fighter.doubleJumpUsed) {
         fighter.doubleJumpUsed = true;
@@ -832,7 +946,7 @@ class BattleSimulation {
       if (fighter.grounded) {
         this.#startAttack(fighter, 'ground1');
       } else if (fighter.airAttacksUsed < 2) {
-        this.#startAttack(fighter, 'air1');
+        this.#startAttack(fighter, fighter.input.down ? 'air2' : 'air1');
       }
       return;
     }
@@ -878,6 +992,85 @@ class BattleSimulation {
     return true;
   }
 
+  #startSubstitution(fighter, opponent) {
+    if (fighter.substitutionCooldown > 0 || !opponent) return false;
+    if (!fighter.energy.canSpend(30)) {
+      this.events.push({ type: 'skill-denied', slot: fighter.slot, kind: 'substitution', reason: 'energy' });
+      return false;
+    }
+    fighter.energy.spend(30);
+    fighter.substitutionCooldown = 720;
+    const fromX = fighter.x; const fromY = fighter.y;
+    fighter.x = Math.max(ARENA.minX, Math.min(ARENA.maxX, opponent.x - opponent.facing * 95));
+    fighter.y = opponent.y;
+    fighter.floorY = opponent.floorY;
+    fighter.platformId = opponent.platformId;
+    fighter.vx = 0; fighter.vy = 0;
+    fighter.facing = opponent.x > fighter.x ? 1 : -1;
+    fighter.invulnTicks = Math.max(fighter.invulnTicks, 18);
+    fighter.attackId = null; fighter.skillId = null; fighter.skillDef = null;
+    fighter.fsm.transition(fighter.grounded ? 'idle' : 'jump');
+    opponent.combo.reset();
+    this.events.push({ type: 'substitution', slot: fighter.slot, fromX, fromY,
+      x: fighter.x, y: fighter.y, characterId: fighter.characterId });
+    return true;
+  }
+  #startParry(fighter) {
+    const attacker = this.fighters[fighter.parryAttackerSlot - 1];
+    fighter.parryWindowTicks = 0;
+    fighter.posture = Math.max(0, fighter.posture - 25);
+    fighter.invulnTicks = Math.max(fighter.invulnTicks, 6);
+    fighter.fsm.transition(fighter.grounded ? 'idle' : 'jump');
+    if (attacker && attacker.hp > 0) {
+      const dir = Math.sign(attacker.x - fighter.x) || fighter.facing;
+      attacker.vx = dir * 9;
+      attacker.attackId = null; attacker.skillId = null; attacker.skillDef = null;
+      attacker.stunTicks = 18;
+      attacker.fsm.transition(attacker.grounded ? 'hitstun' : 'launched');
+      if (!attacker.grounded) attacker.vy = -3;
+    }
+    this.events.push({ type: 'parry', slot: fighter.slot,
+      attackerSlot: fighter.parryAttackerSlot, x: fighter.x, y: fighter.y - 100 });
+    return true;
+  }
+  #startGuardPush(fighter, opponent) {
+    if (!opponent || !fighter.energy.canSpend(10)) return false;
+    if (Math.abs(opponent.x - fighter.x) > 240) return false;
+    fighter.energy.spend(10);
+    fighter.guardPushCooldown = 90;
+    fighter.posture = Math.min(100, fighter.posture + 15);
+    const dir = Math.sign(opponent.x - fighter.x) || fighter.facing;
+    opponent.x = Math.max(ARENA.minX, Math.min(ARENA.maxX, opponent.x + dir * 46));
+    opponent.vx = dir * 10;
+    if (['attack', 'skill'].includes(opponent.fsm.state)) {
+      opponent.attackId = null; opponent.skillId = null; opponent.skillDef = null;
+      opponent.stunTicks = 12;
+      opponent.fsm.transition(opponent.grounded ? 'hitstun' : 'launched');
+    }
+    fighter.vx = -dir * 3;
+    this.events.push({ type: 'guard-push', slot: fighter.slot, x: fighter.x, y: fighter.y - 90, dir });
+    return true;
+  }
+  #startPursuit(fighter, target) {
+    if (!fighter.energy.canSpend(10)) return false;
+    fighter.energy.spend(10);
+    fighter.pursuitWindowTicks = 0;
+    const fromX = fighter.x; const fromY = fighter.y;
+    const side = Math.sign(target.x - fighter.x) || fighter.facing;
+    fighter.x = Math.max(ARENA.minX, Math.min(ARENA.maxX, target.x - side * 85));
+    fighter.y = Math.min(target.y, ARENA.groundY);
+    fighter.floorY = target.floorY;
+    fighter.platformId = null;
+    fighter.facing = side;
+    fighter.vx = side * 3;
+    fighter.vy = fighter.grounded ? 0 : -2;
+    fighter.invulnTicks = Math.max(fighter.invulnTicks, 6);
+    fighter.airAttacksUsed = Math.min(fighter.airAttacksUsed, 1);
+    this.events.push({ type: 'pursuit', slot: fighter.slot, fromX, fromY,
+      x: fighter.x, y: fighter.y, targetSlot: target.slot });
+    this.#startAttack(fighter, fighter.grounded ? 'ground1' : 'air1');
+    return true;
+  }
   #startDash(fighter) {
     const dir = fighter.input.left ? -1 : fighter.input.right ? 1 : fighter.facing;
     fighter.dashDir = dir;
@@ -902,7 +1095,9 @@ class BattleSimulation {
     fighter.attackId = attackId;
     fighter.hasHit = false;
     fighter.hitConfirmed = false;
+    fighter.propHitDone = false;
     if (attack.air) fighter.airAttacksUsed += 1;
+    if (attackId === 'air2') { fighter.vy = Math.max(fighter.vy, 6); fighter.vx = fighter.facing * 4.5; }
     fighter.fsm.transition('attack');
     this.events.push({
       type: 'attack', slot: fighter.slot, attackId, x: fighter.x, y: fighter.y,
@@ -980,13 +1175,45 @@ class BattleSimulation {
     }
 
     if (state === 'ko' && fighter.grounded) fighter.vx *= 0.8; // body settles
+    if (fighter.dropTicks > 0) fighter.dropTicks -= 1;
+    const prevY = fighter.y;
+    const wasStanding = fighter.grounded && fighter.platformId;
     fighter.x += fighter.vx;
     fighter.y += fighter.vy;
     fighter.x = Math.max(ARENA.minX, Math.min(ARENA.maxX, fighter.x));
 
+    // Walked / pushed off a platform edge (or it broke): start falling.
+    if (wasStanding && fighter.vy >= 0) {
+      const pl = this.platforms.find((q) => q.id === fighter.platformId);
+      if (!pl || !pl.alive || fighter.x < pl.x1 - 8 || fighter.x > pl.x2 + 8) {
+        fighter.platformId = null;
+        fighter.floorY = ARENA.groundY;
+        if (['idle', 'run', 'guard'].includes(fighter.fsm.state)) {
+          fighter.fsm.transition('jump');
+        }
+      }
+    }
+    // Landing: one-way platforms first (falling onto the top surface),
+    // then the arena floor. Rising through a platform never collides.
+    if (fighter.vy > 0 && fighter.dropTicks <= 0) {
+      const surf = this.platforms
+        .filter((pl) => pl.alive && fighter.x >= pl.x1 - 8 && fighter.x <= pl.x2 + 8
+          && prevY <= pl.y + 1 && fighter.y >= pl.y)
+        .sort((a, b) => a.y - b.y)[0];
+      if (surf) {
+        fighter.y = surf.y;
+        fighter.floorY = surf.y;
+        fighter.platformId = surf.id;
+        this.#onLand(fighter);
+        fighter.vy = 0;
+        return;
+      }
+    }
     if (fighter.y >= ARENA.groundY) {
       const wasAirborne = fighter.vy > 0;
       fighter.y = ARENA.groundY;
+      fighter.floorY = ARENA.groundY;
+      fighter.platformId = null;
       if (wasAirborne) this.#onLand(fighter);
       fighter.vy = 0;
     }
@@ -1002,7 +1229,7 @@ class BattleSimulation {
       if (!fighter.bounced && fighter.vy > 13) {
         fighter.bounced = true;
         fighter.vy = -6.5;
-        fighter.y = ARENA.groundY - 1;
+        fighter.y = fighter.floorY - 1;
         this.events.push({ type: 'bounce', slot: fighter.slot, x: fighter.x, y: fighter.y });
         return;
       }
@@ -1039,7 +1266,7 @@ class BattleSimulation {
     // stack inside each other). Cross-ups: airborne or dashing fighters
     // pass through, so players can jump/dash behind and swap sides.
     const passThrough = (f) => f.fsm.state === 'dash'
-      || f.y < ARENA.groundY - 34;
+      || f.y < f.floorY - 34;
     for (let i = 0; i < this.fighters.length; i += 1) {
       for (let j = i + 1; j < this.fighters.length; j += 1) {
         const a = this.fighters[i]; const b = this.fighters[j];
@@ -1091,6 +1318,19 @@ class BattleSimulation {
       if (sm && attacker.summonHitTick !== this.tickCount) {
         attacker.summonHitTick = this.tickCount;
         this.#damageSummon(attacker, sm, atk.damage);
+      }
+    }
+    // Normals beat on interactives (barrels/signs/car), once per swing.
+    for (const attacker of this.fighters) {
+      if (attacker.fsm.state !== 'attack' || !attacker.attackId || attacker.propHitDone) continue;
+      const atk = attackFor(attacker.characterId, attacker.attackId);
+      const t = attacker.fsm.stateTick;
+      if (t < atk.startup || t > atk.startup + atk.active) continue;
+      const hx = attacker.x + attacker.facing * atk.hitbox.x;
+      const hy = attacker.y + atk.hitbox.y;
+      if (this.#hitPropsAt(attacker, hx, hy, atk.hitbox.w / 2, atk.damage, 'normal')) {
+        attacker.propHitDone = true;
+        attacker.hitConfirmed = true;
       }
     }
     this.#resolveSkillHits();
@@ -1148,6 +1388,9 @@ class BattleSimulation {
       defender.energy.gainOnBlock();
       attacker.energy.gainOnDeal(chip);
       defender.fsm.transition('blockstun');
+      defender.parryWindowTicks = 8;
+      defender.parryAttackerSlot = attacker.slot;
+      defender.parryAttempted = false;
       this.events.push({
         type: 'block', attackerSlot: attacker.slot, defenderSlot: defender.slot,
         x: impactX, y: impactY, damage: chip, skillId: attack.id,
@@ -1214,7 +1457,8 @@ class BattleSimulation {
       defender.y = Math.min(defender.y, ARENA.groundY - 2);
       defender.fsm.transition('launched');
     } else {
-      defender.stunTicks = Math.round(attack.hitstun
+      const decay = combo.count >= 5 ? Math.max(0.55, 1 - combo.count * 0.04) : 1;
+      defender.stunTicks = Math.round(attack.hitstun * decay
         * (defender.awakeningActive && defender.awakeningDef
           ? (defender.awakeningDef.hitstunScale || 1) : 1));
       defender.vx = dir * attack.knockback;
@@ -1320,6 +1564,18 @@ class BattleSimulation {
       const bfEvent = BlackFlashSystem.registerNormalHit(
         attacker, defender, this.tickCount, impactX, impactY);
       if (bfEvent) this.events.push(bfEvent);
+    }
+    if (defender.hp > 0 && attacker !== defender
+      && (defender.fsm.state === 'launched' || attack.knockback >= 7)) {
+      attacker.pursuitWindowTicks = 30; // 追击窗 0.5s
+      attacker.pursuitTargetSlot = defender.slot;
+    }
+    if (this.phase === 'fight' && defender.hp > 0 && (attack.damage || 0) >= 30) {
+      const frames = source === 'ultimate' ? 8
+        : (attack.damage >= 150 || attack.kind === 'special') ? 4 : 2;
+      this.hitstopTicks = Math.max(this.hitstopTicks || 0, frames);
+      this.events.push({ type: 'hitstop', frames, x: impactX, y: impactY, dir,
+        grade: frames >= 8 ? 'ultimate' : frames >= 4 ? 'heavy' : 'normal' });
     }
     this.events.push({
       type: 'hit', attackerSlot: attacker.slot, defenderSlot: defender.slot,
@@ -1440,6 +1696,10 @@ class BattleSimulation {
     fighter.skillDef = def;
     fighter.skillExecuted = false;
     fighter.skillHits = 0;
+    fighter.skillKind = kind;
+    fighter.skillVariant = (!fighter.grounded && fighter.input.down
+      && ['skill1', 'skill2'].includes(kind)) ? 'dive' : null;
+    if (fighter.skillVariant === 'dive') { fighter.vx = fighter.facing * 8; fighter.vy = 9; }
     fighter.hitConfirmed = false;
     if (fighter.grounded) fighter.vx = 0;
     else { fighter.vx *= 0.45; fighter.vy = Math.min(fighter.vy, 1.2); }
@@ -1703,6 +1963,12 @@ class BattleSimulation {
       const interval = def.multiHitInterval || def.active;
       if (t < def.startup + attacker.skillHits * interval) continue;
       const box = HitboxSystem.hitbox(attacker, def);
+      if (attacker.skillPropTick !== this.tickCount) {
+        attacker.skillPropTick = this.tickCount;
+        this.#hitPropsAt(attacker, box.x + box.w / 2, box.y + box.h / 2,
+          0, def.damage || 100,
+          attacker.skillKind === 'ultimate' ? 'ultimate' : 'melee-skill', box);
+      }
       const inBox = this.enemiesOf(attacker).filter((foe) => foe.hp > 0
         && !CombatSystem.isInvulnerable(foe) && !foe.dashInvuln
         && !foe.skillInvuln
@@ -1840,6 +2106,14 @@ class BattleSimulation {
           if (!proj.piercing) dead = true;
         }
       }
+      // Projectiles smash interactives (and ultimates crack platforms).
+      if (proj.state === 'projectile' && !dead && !isField) {
+        const src = proj.def.kind === 'ultimate' ? 'ultimate' : 'projectile';
+        if (this.#hitPropsAt(owner, proj.x, proj.y, proj.radius,
+          proj.def.damage || 100, src) && !proj.piercing) {
+          dead = true;
+        }
+      }
       // Direct hit: first (closest) enemy overlapped; piercing keeps
       // going and hits each enemy once. Allies are never hit.
       if (proj.state !== 'linger' && !dead) {
@@ -1869,8 +2143,8 @@ class BattleSimulation {
           if (proj.skillId === 'gojo-hollow-purple') {
             this.#purpleSecondStage(owner, target, proj);
           }
-          if (proj.skillId === 'jogo-ember-insects') this.#addLavaPool(owner, target.x, proj.def.empowered ? 150 : 110, 300);
-          if (proj.skillId === 'jogo-maximum-meteor') this.#addLavaPool(owner, target.x, proj.def.empowered ? 320 : 260, 480, true);
+          if (proj.skillId === 'jogo-ember-insects') this.#addLavaPool(owner, target.x, proj.def.empowered ? 150 : 110, 300, false, target.y);
+          if (proj.skillId === 'jogo-maximum-meteor') this.#addLavaPool(owner, target.x, proj.def.empowered ? 320 : 260, 480, true, target.y);
           if (isField) {
             proj.state = 'linger';
             proj.vx = 0;
@@ -1959,6 +2233,159 @@ class BattleSimulation {
     }
   }
 
+
+  // ---- v2.20 stage props: platforms + interactives -------------------
+  // Domain rule: platforms stay solid inside a domain (drawn in
+  // domain style client-side); interactives hide and pause (cannot
+  // be hit or explode) until the domain ends.
+  #propRect(prop, isPlatform) {
+    if (isPlatform) return { x: prop.x1, y: prop.y - 30, w: prop.x2 - prop.x1, h: 126 }; // deck + supports
+    if (prop.kind === 'sign') return { x: prop.x - 58, y: prop.y - 34, w: 116, h: 68 };
+    if (prop.kind === 'car') return { x: prop.x - 130, y: prop.y - 108, w: 260, h: 108 };
+    return { x: prop.x - 28, y: prop.y - 68, w: 56, h: 68 }; // barrel / tank
+  }
+
+  #damageProp(attacker, prop, isPlatform, damage, source) {
+    if (!prop.alive || damage <= 0) return;
+    if (!isPlatform && this.domain) return; // hidden inside a domain
+    // Platforms only break to ultimates / domain attacks / explosions.
+    if (isPlatform && !['ultimate', 'domain', 'explosion'].includes(source)) return;
+    prop.hp -= damage;
+    const cx = isPlatform ? (prop.x1 + prop.x2) / 2 : prop.x;
+    const cy = isPlatform ? prop.y : prop.y - 40;
+    this.events.push({ type: 'prop-hit', propId: prop.id, platform: isPlatform,
+      x: cx, y: cy, hp: Math.max(0, Math.round(prop.hp)), maxHp: prop.maxHp });
+    if (prop.hp > 0) return;
+    prop.alive = false;
+    if (isPlatform) {
+      this.events.push({ type: 'platform-break', propId: prop.id, kind: prop.kind,
+        x: cx, y: prop.y, x1: prop.x1, x2: prop.x2 });
+      for (const f of this.fighters) {
+        if (f.platformId === prop.id) {
+          f.platformId = null;
+          f.floorY = ARENA.groundY;
+          if (['idle', 'run', 'guard'].includes(f.fsm.state)) f.fsm.transition('jump');
+        }
+      }
+      // A broken car platform also cooks off its car body.
+      const car = this.interactives.find((it) => it.platformId === prop.id && it.alive);
+      if (car) this.#explodeProp(attacker, car);
+    } else if (prop.kind === 'sign') {
+      prop.falling = true; prop.vy = 0; prop.hitDone = false;
+      this.events.push({ type: 'sign-fall', propId: prop.id, x: prop.x, y: prop.y });
+    } else {
+      this.#explodeProp(attacker, prop);
+    }
+  }
+
+  /** Barrel/car/tank explosion: EVERYONE in radius eats it. */
+  #explodeProp(attacker, prop) {
+    prop.alive = false;
+    prop.respawnTicks = 720; // 12s refresh
+    this.events.push({ type: 'prop-explosion', propId: prop.id, kind: prop.kind,
+      x: prop.x, y: prop.y - 40, radius: prop.radius });
+    // The car body going up takes its roof platform with it.
+    if (prop.platformId) {
+      const pl = this.platforms.find((q) => q.id === prop.platformId);
+      if (pl && pl.alive) this.#damageProp(attacker, pl, true, 9999, 'explosion');
+    }
+    for (const defender of this.fighters) {
+      if (defender.active === false || defender.hp <= 0) continue;
+      if (CombatSystem.isInvulnerable(defender) || defender.dashInvuln
+          || defender.skillInvuln) continue;
+      const dist = Math.hypot(defender.x - prop.x, (defender.y - 70) - (prop.y - 40));
+      if (dist > prop.radius + 30) continue;
+      const blocked = CombatSystem.isBlocking(defender, attacker);
+      this.#applyDamage(attacker, defender, {
+        id: `prop-${prop.kind}`, damage: prop.damage, hitstun: 30,
+        blockstun: 16, knockback: 9, launch: -11,
+      }, blocked, { source: 'explosion', dir: Math.sign(defender.x - prop.x) || 1,
+        x: prop.x, y: prop.y - 60 });
+    }
+    // Chain: neighbouring barrels cook off too.
+    for (const other of this.interactives) {
+      if (other === prop || !other.alive || other.kind === 'sign') continue;
+      if (Math.abs(other.x - prop.x) < prop.radius) {
+        this.#damageProp(attacker, other, false, 9999, 'explosion');
+      }
+    }
+  }
+
+  #updateStageProps() {
+    if (this.phase !== 'fight') return;
+    for (const prop of this.interactives) {
+      if (prop.falling) {
+        if (this.domain) continue; // paused/hidden inside a domain
+        prop.vy = Math.min(prop.vy + 1.1, 20);
+        prop.y += prop.vy;
+        if (!prop.hitDone) {
+          for (const defender of this.fighters) {
+            if (defender.active === false || defender.hp <= 0) continue;
+            if (Math.abs(defender.x - prop.x) < prop.radius
+                && Math.abs((defender.y - 90) - prop.y) < 70) {
+              prop.hitDone = true;
+              const blocked = CombatSystem.isBlocking(defender, defender);
+              this.#applyDamage(defender, defender, {
+                id: 'prop-sign', damage: prop.damage, hitstun: 26,
+                blockstun: 14, knockback: 4, launch: -4,
+              }, blocked, { source: 'explosion', dir: 1, x: prop.x, y: prop.y });
+              break;
+            }
+          }
+        }
+        if (prop.y >= ARENA.groundY - 10) {
+          prop.y = ARENA.groundY - 10;
+          prop.falling = false;
+          prop.respawnTicks = 720;
+          this.events.push({ type: 'sign-crash', propId: prop.id, x: prop.x, y: prop.y });
+        }
+        continue;
+      }
+      if (!prop.alive && prop.respawnTicks > 0 && !this.domain) {
+        prop.respawnTicks -= 1;
+        if (prop.respawnTicks <= 0) {
+          const layout = stageLayout(this.mapId).interactives
+            .find((it) => it.id === prop.id);
+          prop.alive = true;
+          prop.hp = prop.maxHp;
+          if (layout) prop.y = layout.y;
+          this.events.push({ type: 'prop-respawn', propId: prop.id, x: prop.x, y: prop.y });
+        }
+      }
+    }
+  }
+
+  /** Normals / projectiles / AoE hitting props (rect vs point+radius). */
+  #hitPropsAt(attacker, x, y, radius, damage, source, box = null) {
+    let hitAny = false;
+    const overlaps = (rect) => {
+      if (box) {
+        return box.x < rect.x + rect.w && box.x + box.w > rect.x
+          && box.y < rect.y + rect.h && box.y + box.h > rect.y;
+      }
+      const cx = Math.max(rect.x, Math.min(x, rect.x + rect.w));
+      const cy = Math.max(rect.y, Math.min(y, rect.y + rect.h));
+      return Math.hypot(x - cx, y - cy) <= radius;
+    };
+    for (const prop of this.interactives) {
+      if (!prop.alive || prop.falling) continue;
+      if (overlaps(this.#propRect(prop, false))) {
+        this.#damageProp(attacker, prop, false, damage, source);
+        hitAny = true;
+      }
+    }
+    if (box || ['domain', 'explosion'].includes(source)) { // projectiles fly over one-way platforms
+      for (const pl of this.platforms) {
+        if (!pl.alive) continue;
+        if (overlaps(this.#propRect(pl, true))) {
+          this.#damageProp(attacker, pl, true, damage, source);
+          hitAny = true;
+        }
+      }
+    }
+    return hitAny;
+  }
+
   #updateVoidZones() {
     if (!this.voidZones.length || this.phase !== 'fight') return;
     const survivors = [];
@@ -1989,6 +2416,8 @@ class BattleSimulation {
 
   /** Explosion splash: every enemy in radius except the direct-hit one. */
   #explode(proj, owner, alreadyHitSlot) {
+    this.#hitPropsAt(owner, proj.x, proj.y, proj.explosionRadius,
+      proj.def.damage || 100, proj.def.kind === 'ultimate' ? 'ultimate' : 'explosion');
     this.events.push({
       type: 'explosion', skillId: proj.skillId, x: proj.x, y: proj.y,
       radius: proj.explosionRadius,
@@ -2034,7 +2463,7 @@ class BattleSimulation {
     return dmg;
   }
   #inEnemyLava(fighter) {
-    return fighter.grounded && this.lavaPools.some((pl) => pl.ownerSlot !== fighter.slot
+    return fighter.grounded && this.lavaPools.some((pl) => Math.abs(fighter.y - (pl.y ?? ARENA.groundY)) < 12 && pl.ownerSlot !== fighter.slot
       && this.fighters[pl.ownerSlot - 1]?.teamKey !== fighter.teamKey
       && Math.abs(fighter.x - pl.x) < pl.radius);
   }
@@ -2047,7 +2476,7 @@ class BattleSimulation {
     return this.#consumeHeat(fighter)
       ? { ...def, damage: Math.round(def.damage * 1.3), empowered: true } : def;
   }
-  #addLavaPool(owner, x, radius, lifeTicks, lake = false) {
+  #addLavaPool(owner, x, radius, lifeTicks, lake = false, y = null) {
     const cx = Math.max(ARENA.minX, Math.min(ARENA.maxX, x));
     const existing = this.lavaPools.find((pl) => pl.ownerSlot === owner.slot && Math.abs(pl.x - cx) < 90);
     if (existing) { // 叠加扩大
@@ -2056,6 +2485,7 @@ class BattleSimulation {
       existing.lake = existing.lake || lake;
     } else {
       this.lavaPools.push({ ownerSlot: owner.slot, x: cx, radius,
+        y: y ?? (owner.grounded ? owner.y : ARENA.groundY),
         remainingTicks: lifeTicks, nextTickIn: 20, lake, eruptIn: 130 });
     }
     this.events.push({ type: 'lava-pool', slot: owner.slot, x: cx, radius });
@@ -2076,14 +2506,14 @@ class BattleSimulation {
       if (pl.nextTickIn > 0) continue;
       pl.nextTickIn = 30;
       for (const foe of this.enemiesOf(owner)) {
-        if (foe.hp > 0 && foe.grounded && Math.abs(foe.x - pl.x) < pl.radius
+        if (foe.hp > 0 && foe.grounded && Math.abs(foe.y - (pl.y ?? ARENA.groundY)) < 12 && Math.abs(foe.x - pl.x) < pl.radius
           && foe.invulnTicks <= 0) {
           foe.hp = Math.max(1, foe.hp - 14); // 灼伤不致死
           foe.postureIdleTicks = 0;
           this.events.push({ type: 'lava-burn', slot: owner.slot, x: foe.x, y: foe.y - 20, damage: 14 });
         }
       }
-      if (owner.hp > 0 && owner.grounded && Math.abs(owner.x - pl.x) < pl.radius) {
+      if (owner.hp > 0 && owner.grounded && Math.abs(owner.y - (pl.y ?? ARENA.groundY)) < 12 && Math.abs(owner.x - pl.x) < pl.radius) {
         owner.status.add('heat', { durationTicks: 600 }); // 站池回热量
       }
     }
@@ -2282,6 +2712,9 @@ class BattleSimulation {
             hitstun: 26, blockstun: 14, knockback: 5, launch: a.kind === 'gravity-pillar' ? 4 : -6 },
             blocked, { source: isDomain ? 'domain' : 'melee-skill', x: foe.x, y: foe.y - 90 });
           if (a.kind === 'giant-hand') foe.soulMarks = Math.min(5, foe.soulMarks + 1);
+        }
+        if (isDomain) {
+          this.#hitPropsAt(owner, a.x, ARENA.groundY - 120, a.radius + 60, a.damage, 'domain');
         }
         if (a.leavePool) this.#addLavaPool(owner, a.x, a.leavePool, 330);
         if (a.kind === 'magma-pillar' && isDomain) this.#addLavaPool(owner, a.x, 120, 300);
@@ -2549,7 +2982,7 @@ class BattleSimulation {
       f.buffer = []; f.input = emptyInput(); f.combo.reset();
       if (f.active === false) continue;
       f.x = f.spawnX;
-      f.y = ARENA.groundY; f.vx = 0; f.vy = 0;
+      f.y = ARENA.groundY; f.floorY = ARENA.groundY; f.platformId = null; f.vx = 0; f.vy = 0;
       f.facing = f.spawnFacing;
       f.rikaTicks = 0; f.infinityTicks = 0; f.awakeningTicks = 0;
       f.skillId = null; f.skillDef = null; f.attackId = null;
@@ -2718,6 +3151,11 @@ class BattleSimulation {
         stateTick: f.fsm.stateTick,
         attackId: f.attackId,
         grounded: f.grounded,
+        floorY: Math.round(f.floorY),
+        platformId: f.platformId,
+        substitutionCd: f.substitutionCooldown,
+        pursuitWindow: f.pursuitWindowTicks,
+        parryWindow: f.parryWindowTicks,
         invulnerable: f.invulnTicks > 0 || Boolean(f.dashInvuln),
         comboCount: f.combo.count,
         posture: Math.round(f.posture),
@@ -2766,7 +3204,7 @@ class BattleSimulation {
         x: Math.round(m.x), y: Math.round(m.y), hp: Math.round(m.hp), maxHp: m.maxHp,
       })),
       lavaPools: this.lavaPools.map((pl) => ({
-        ownerSlot: pl.ownerSlot, x: Math.round(pl.x), radius: pl.radius,
+        ownerSlot: pl.ownerSlot, x: Math.round(pl.x), y: Math.round(pl.y ?? ARENA.groundY), radius: pl.radius,
         remainingTicks: pl.remainingTicks,
       })),
       pendingAttacks: [...this.pendingEruptions, ...this.pendingDomainAttacks].map((a) => ({
@@ -2785,6 +3223,17 @@ class BattleSimulation {
         tick: this.transition.tick,
         totalTicks: TRANSITION.ticks,
       } : null,
+      stageProps: {
+        platforms: this.platforms.map((pl) => ({
+          id: pl.id, kind: pl.kind, label: pl.label, x1: pl.x1, x2: pl.x2, y: pl.y,
+          hp: Math.max(0, Math.round(pl.hp)), maxHp: pl.maxHp, alive: pl.alive,
+        })),
+        interactives: this.interactives.map((it) => ({
+          id: it.id, kind: it.kind, label: it.label, x: it.x, y: Math.round(it.y),
+          hp: Math.max(0, Math.round(it.hp)), maxHp: it.maxHp, alive: it.alive,
+          falling: it.falling, respawnTicks: it.respawnTicks,
+        })),
+      },
       destruction: this.destruction.snapshot(),
       interactions: this.interactions.snapshot(),
       domain: this.domain ? {
