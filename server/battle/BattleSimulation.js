@@ -207,6 +207,12 @@ class BattleSimulation {
     this.projectiles = [];
     this.projectileSeq = 0;
     this.domain = null; // { ownerSlot, def, remainingTicks, nextTickIn }
+    // 诛伏赐死共存槽: Higuruma's court NEVER clashes — cast into an
+    // enemy domain (or an enemy domain cast into the court) both
+    // stay up: court background/confiscation/trial priority, enemy
+    // guaranteed-hit ticks and domain attacks still apply.
+    this.courtDomain = null;
+    this.deathRoll = () => Math.random(); // injectable for tests
     this.voidZones = []; // 茈残留虚无区域 {ownerSlot,x,radius,remainingTicks,nextTickIn}
     this.pendingSlashes = [];
     this.pendingResonance = []; // 钉崎奥义连续灵魂伤害
@@ -920,9 +926,28 @@ class BattleSimulation {
   }
 
   #faceOpponent(fighter, opponent) {
-    // Auto-facing in neutral states only — never mid-attack or mid-stun,
-    // so cross-ups and whiff punishes keep their meaning.
-    if (!opponent || !fighter.fsm.isNeutral) return;
+    if (!opponent) return;
+    // v2.30 turning: neutral facing is instant (1 tick, no turn
+    // frames); during a normal's STARTUP only, holding toward a
+    // crossed-up opponent micro-adjusts facing once — before the
+    // hitbox is active, so whiff punishes/cross-ups after active
+    // frames keep their meaning and判定 stays fair.
+    if (fighter.fsm.state === 'attack' && fighter.attackId
+      && !fighter.turnAdjusted) {
+      const atk = attackFor(fighter.characterId, fighter.attackId,
+        fighter.attackSpeedActive);
+      const side = opponent.x > fighter.x ? 1 : opponent.x < fighter.x ? -1 : 0;
+      const holding = fighter.input.left ? -1 : fighter.input.right ? 1 : 0;
+      if (side && side !== fighter.facing && holding === side
+        && fighter.fsm.stateTick < atk.startup) {
+        fighter.facing = side;
+        fighter.turnAdjusted = true;
+        this.events.push({ type: 'turn-adjust', slot: fighter.slot,
+          x: fighter.x, y: fighter.y, facing: side });
+      }
+      return;
+    }
+    if (!fighter.fsm.isNeutral) return;
     if (opponent.x !== fighter.x) {
       fighter.facing = opponent.x > fighter.x ? 1 : -1;
     }
@@ -1352,6 +1377,7 @@ class BattleSimulation {
     this.#endSubstitutionInvuln(fighter);
     const attack = attackFor(fighter.characterId, attackId, fighter.attackSpeedActive);
     fighter.attackId = attackId;
+    fighter.turnAdjusted = false;
     fighter.hasHit = false;
     fighter.hitConfirmed = false;
     fighter.propHitDone = false;
@@ -1379,7 +1405,11 @@ class BattleSimulation {
 
     if (!passive) {
       if (state === 'run') {
-        fighter.vx = (fighter.input.left ? -1 : 1) * walk;
+        const target = (fighter.input.left ? -1 : 1) * walk;
+        // Turn blend: reversing direction eases over ~2 ticks
+        // instead of snapping vx (no顿挫, still full speed fast).
+        fighter.vx += Math.sign(target - fighter.vx)
+          * Math.min(Math.abs(target - fighter.vx), walk * 0.62);
       } else if (state === 'idle' || state === 'guard') {
         fighter.vx = 0;
       } else if (state === 'jump') {
@@ -1387,7 +1417,7 @@ class BattleSimulation {
         const target = dir * FIGHTER.airSpeed
           * (['toji', 'maki'].includes(fighter.characterId) ? 1.1 : 1);
         fighter.vx += Math.sign(target - fighter.vx)
-          * Math.min(Math.abs(target - fighter.vx), 0.55);
+          * Math.min(Math.abs(target - fighter.vx), 1.25); // v2.30 air turn
       } else if (state === 'dash') {
         fighter.vx = fighter.dashDir * FIGHTER.dashSpeed;
         if (!fighter.grounded) fighter.vy = Math.min(fighter.vy, 0.6);
@@ -2219,8 +2249,10 @@ class BattleSimulation {
     const wanted = fighter.skills.definition(kind);
     // 诛伏赐死没收: skills sealed inside Higuruma's domain (R heal
     // still allowed as counterplay; normals/guard/movement free).
+    // Domain (G) is exempt: an enemy domain may open inside the
+    // court, but it COEXISTS — it can never clash the court away.
     if (fighter.status.has('confiscation')
-      && ['skill1', 'skill2', 'special', 'ultimate', 'domain'].includes(kind)) {
+      && ['skill1', 'skill2', 'special', 'ultimate'].includes(kind)) {
       this.events.push({
         type: 'skill-denied', slot: fighter.slot, kind, reason: 'confiscated',
       });
@@ -2330,11 +2362,11 @@ class BattleSimulation {
     victim.crimeOwner = ownerSlot;
     victim.crimeIdleTicks = 0;
     victim.status.setStacks('crime-charge', after, 999999);
-    if (this.domain && this.domain.ownerSlot === ownerSlot
-      && this.domain.def.id === 'higuruma-deadly-sentencing') {
-      this.domain.gainedCharges = this.domain.gainedCharges || [];
-      if (!this.domain.gainedCharges.includes(victim.slot)) {
-        this.domain.gainedCharges.push(victim.slot);
+    const court = this.#courtDomain();
+    if (court && court.ownerSlot === ownerSlot) {
+      court.gainedCharges = court.gainedCharges || [];
+      if (!court.gainedCharges.includes(victim.slot)) {
+        court.gainedCharges.push(victim.slot);
       }
     }
     if (after > before) {
@@ -2633,7 +2665,20 @@ class BattleSimulation {
         }
         const existing = this.domain;
         const existingOwner = existing ? this.fighters[existing.ownerSlot - 1] : null;
-        if (existing && existingOwner && existingOwner.teamKey !== fighter.teamKey) {
+        const courtUp = this.#courtDomain();
+        if (def.id !== 'higuruma-deadly-sentencing' && courtUp
+          && this.fighters[courtUp.ownerSlot - 1]?.teamKey !== fighter.teamKey
+          && (!existing || existing.def.id === 'higuruma-deadly-sentencing')) {
+          // Enemy domain opens INSIDE the court: coexist, never clash.
+          // Court keeps background/confiscation/trial priority; the
+          // enemy domain's guaranteed-hit ticks + attacks still apply.
+          if (existing) { this.courtDomain = existing; this.domain = null; }
+          this.#activateDomain(fighter, def);
+          this.#applyCourtConfiscation();
+          this.events.push({ type: 'domain-coexist', slot: fighter.slot,
+            courtSlot: courtUp.ownerSlot, x: fighter.x, y: fighter.y - 140 });
+        } else if (existing && existingOwner && existingOwner.teamKey !== fighter.teamKey
+          && def.id !== 'higuruma-deadly-sentencing') {
           // Enemy domains clash: both cancel, both casters burn out.
           this.domain = null;
           this.#clearDomainStatuses();
@@ -2650,10 +2695,14 @@ class BattleSimulation {
         } else if (def.id === 'higuruma-deadly-sentencing'
           && this.phase === 'fight') {
           // 诛伏赐死长动画: ~4.5s movie opening before the courtroom
-          // domain activates (clash above skips it — domains cancel).
+          // domain activates. It NEVER clashes: an enemy domain
+          // already up stays up and coexists with the court.
           // Everyone freezes server-side; any press skips for all.
-          if (existing) this.#clearDomainStatuses();
-          this.domain = null;
+          if (existing && existingOwner
+            && existingOwner.teamKey === fighter.teamKey) {
+            this.#clearDomainStatuses();
+            this.domain = null;
+          }
           this.domainCinematic = {
             ownerSlot: fighter.slot, def, totalTicks: 270,
           };
@@ -3162,7 +3211,7 @@ class BattleSimulation {
 
   #damageProp(attacker, prop, isPlatform, damage, source) {
     if (!prop.alive || damage <= 0) return;
-    if (!isPlatform && this.domain) return; // hidden inside a domain
+    if (!isPlatform && (this.domain || this.courtDomain)) return; // hidden inside a domain
     // Platforms only break to ultimates / domain attacks / explosions.
     if (isPlatform && !['ultimate', 'domain', 'explosion'].includes(source)) return;
     prop.hp -= damage;
@@ -3230,7 +3279,7 @@ class BattleSimulation {
     if (this.phase !== 'fight') return;
     for (const prop of this.interactives) {
       if (prop.falling) {
-        if (this.domain) continue; // paused/hidden inside a domain
+        if (this.domain || this.courtDomain) continue; // paused/hidden inside a domain
         prop.vy = Math.min(prop.vy + 1.1, 20);
         prop.y += prop.vy;
         if (!prop.hitDone) {
@@ -3256,7 +3305,7 @@ class BattleSimulation {
         }
         continue;
       }
-      if (!prop.alive && prop.respawnTicks > 0 && !this.domain) {
+      if (!prop.alive && prop.respawnTicks > 0 && !this.domain && !this.courtDomain) {
         prop.respawnTicks -= 1;
         if (prop.respawnTicks <= 0) {
           const layout = stageLayout(this.mapId).interactives
@@ -3353,6 +3402,51 @@ class BattleSimulation {
     }
   }
 
+  /** The active 诛伏赐死 court, wherever it lives (main slot when
+   *  alone, coexist slot when an enemy domain shares the field). */
+  #courtDomain() {
+    if (this.domain?.def.id === 'higuruma-deadly-sentencing') return this.domain;
+    return this.courtDomain;
+  }
+
+  #applyCourtConfiscation() {
+    const court = this.#courtDomain();
+    if (!court) return;
+    const owner = this.fighters[court.ownerSlot - 1];
+    if (!owner) return;
+    for (const foe of this.enemiesOf(owner)) {
+      if (foe.hp > 0 && !foe.domainImmune) {
+        foe.status.add('confiscation', {
+          sourceId: court.def.id,
+          durationTicks: Math.max(60, court.remainingTicks),
+        });
+        foe.status.add('guaranteed-hit', {
+          sourceId: court.def.id,
+          durationTicks: Math.max(60, court.remainingTicks),
+        });
+      }
+    }
+  }
+
+  /** End one domain without killing a coexisting court/enemy domain. */
+  #endDomain(domain, { burnout = false, reason = null } = {}) {
+    const isCourt = domain.def.id === 'higuruma-deadly-sentencing';
+    if (this.domain === domain) this.domain = null;
+    if (this.courtDomain === domain) this.courtDomain = null;
+    this.events.push({ type: 'domain-end', slot: domain.ownerSlot,
+      ...(reason ? { reason } : {}) });
+    if (isCourt) {
+      for (const f of this.fighters) f.status.remove('confiscation');
+      // Enemy domain still up: its guaranteed-hit mark remains.
+      if (!this.domain) this.#clearDomainStatuses();
+    } else if (this.#courtDomain()) {
+      this.#applyCourtConfiscation(); // court marks restored
+    } else {
+      this.#clearDomainStatuses();
+    }
+    if (burnout) this.#applyBurnout(this.fighters[domain.ownerSlot - 1]);
+  }
+
   #clearDomainStatuses() {
     for (const f of this.fighters) {
       f.status.remove('domain');
@@ -3364,8 +3458,11 @@ class BattleSimulation {
   /** Domain actually takes the field (shared by instant domains and
    *  Higuruma's post-cinematic activation). */
   #activateDomain(fighter, def) {
-    if (this.domain) this.#clearDomainStatuses();
-    this.domain = {
+    const coexist = def.id === 'higuruma-deadly-sentencing'
+      && this.domain
+      && this.fighters[this.domain.ownerSlot - 1]?.teamKey !== fighter.teamKey;
+    if (this.domain && !coexist) this.#clearDomainStatuses();
+    const domain = {
       ownerSlot: fighter.slot,
       def,
       remainingTicks: def.durationTicks,
@@ -3373,6 +3470,8 @@ class BattleSimulation {
       trialIn: def.id === 'higuruma-deadly-sentencing' ? 180 : null,
       gainedCharges: [],
     };
+    if (coexist) this.courtDomain = domain;
+    else this.domain = domain;
     fighter.status.add('domain', {
       sourceId: def.id, durationTicks: def.durationTicks,
     });
@@ -3398,6 +3497,10 @@ class BattleSimulation {
         type: 'confiscation', slot: fighter.slot,
         x: fighter.x, y: fighter.y - 120,
       });
+      if (coexist) {
+        this.events.push({ type: 'domain-coexist', slot: fighter.slot,
+          courtSlot: fighter.slot, x: fighter.x, y: fighter.y - 170 });
+      }
     }
     if (def.id === 'megumi-shadow-garden') {
       fighter.megumiShadowTicks = def.durationTicks;
@@ -3435,31 +3538,63 @@ class BattleSimulation {
    *  so the defendant can work toward acquittal. Domain-immune
    *  fighters (Toji/Maki) cannot be tried at all. */
   #runTrial(domain, owner) {
-    const defendants = this.enemiesOf(owner)
+    let defendants = this.enemiesOf(owner)
       .filter((f) => f.hp > 0 && !f.domainImmune);
-    if (!defendants.length) return;
+    // 天与咒缚 (Toji/Maki) are immune to confiscation AND the death
+    // sentence — but a guilty record still earns Higuruma the sword
+    // (ordinary guilty verdict, no seal, no execution).
+    const immuneOnly = !defendants.length;
+    if (immuneOnly) {
+      defendants = this.enemiesOf(owner).filter((f) => f.hp > 0);
+      if (!defendants.length) return;
+    }
     const defendant = defendants.sort((a, b) =>
       (b.crimeOwner === owner.slot ? b.crimeCharges : 0)
       - (a.crimeOwner === owner.slot ? a.crimeCharges : 0))[0];
     const charges = defendant.crimeOwner === owner.slot
       ? defendant.crimeCharges : 0;
     const guilty = charges >= 3;
+    if (immuneOnly && !guilty) return; // cannot try the immune
     this.events.push({
       type: 'trial-verdict', slot: owner.slot,
       defenderSlot: defendant.slot, charges, guilty,
       x: defendant.x, y: defendant.y - 130,
     });
     if (!guilty) {
-      this.events.push({ type: 'domain-end', slot: owner.slot,
-        reason: 'innocent' });
-      this.#clearDomainStatuses();
-      this.domain = null;
-      this.#applyBurnout(owner);
+      this.#endDomain(domain, { burnout: true, reason: 'innocent' });
+      return;
+    }
+    // 死刑: small chance on a guilty verdict — 罪状满5时15%, 有罪时
+    // 10%. Direct execution (guard/infinity do not apply; Nobara's
+    // undying will still saves her at 1HP, invulnerability downgrades
+    // to an ordinary guilty verdict). Immune fighters never roll.
+    const deathChance = charges >= 5 ? 0.15 : 0.10;
+    if (!immuneOnly && !defendant.domainImmune
+      && defendant.invulnTicks <= 0 && !defendant.skillInvuln
+      && this.deathRoll() < deathChance) {
+      owner.executionerSword = true;
+      owner.status.add('executioner-sword', { durationTicks: 999999 });
+      this.slowmoTicks = Math.max(this.slowmoTicks, 55);
+      this.events.push({
+        type: 'death-sentence', slot: owner.slot,
+        defenderSlot: defendant.slot, charges, chance: deathChance,
+        x: defendant.x, y: defendant.y - 150,
+        ownerX: owner.x, ownerY: owner.y,
+      });
+      this.#applyDamage(owner, defendant, {
+        id: 'death-sentence', damage: 99999,
+        hitstun: 60, blockstun: 60, knockback: 0, launch: 0,
+      }, false, {
+        source: 'domain', dir: defendant.x > owner.x ? 1 : -1,
+        x: defendant.x, y: defendant.y - 110,
+      });
+      domain.gainedCharges = [];
       return;
     }
     owner.executionerSword = true;
     owner.status.add('executioner-sword', { durationTicks: 999999 });
     for (const foe of defendants) {
+      if (foe.domainImmune) continue;
       foe.status.add('confiscation', {
         sourceId: domain.def.id,
         durationTicks: Math.max(60, domain.remainingTicks),
@@ -4511,8 +4646,15 @@ class BattleSimulation {
   }
 
   #updateDomain() {
-    if (!this.domain || this.phase !== 'fight') return;
-    const domain = this.domain;
+    if (this.phase !== 'fight') return;
+    // Court + enemy domain coexist: both tick (double guaranteed-hit).
+    for (const domain of [this.domain, this.courtDomain].filter(Boolean)) {
+      this.#updateOneDomain(domain);
+      if (this.phase !== 'fight') return;
+    }
+  }
+
+  #updateOneDomain(domain) {
     domain.remainingTicks -= 1;
     domain.nextTickIn -= 1;
     domain.attackIn = (domain.attackIn ?? 70) - 1;
@@ -4537,10 +4679,7 @@ class BattleSimulation {
       }
     }
     if (domain.remainingTicks <= 0) {
-      this.events.push({ type: 'domain-end', slot: domain.ownerSlot });
-      this.#clearDomainStatuses();
-      this.#applyBurnout(this.fighters[domain.ownerSlot - 1]);
-      this.domain = null;
+      this.#endDomain(domain, { burnout: true });
       return;
     }
     // 诛伏赐死: trial every 3s, independent of guaranteed-hit ticks.
@@ -4550,7 +4689,7 @@ class BattleSimulation {
       if (domain.trialIn <= 0 && ownerT && ownerT.hp > 0) {
         domain.trialIn = 180;
         this.#runTrial(domain, ownerT);
-        if (!this.domain) return; // innocent: domain already ended
+        if (this.#courtDomain() !== domain) return; // innocent: court ended
       }
     }
     if (domain.nextTickIn > 0) return;
@@ -4558,8 +4697,7 @@ class BattleSimulation {
 
     const owner = this.fighters[domain.ownerSlot - 1];
     if (!owner || owner.hp <= 0) { // owner fell: domain collapses
-      this.#clearDomainStatuses();
-      this.domain = null;
+      this.#endDomain(domain);
       return;
     }
     const style = domain.def.domainStyle
@@ -4627,10 +4765,8 @@ class BattleSimulation {
     defender.input = emptyInput();
     defender.rikaTicks = 0;
     defender.fsm.transition('ko');
-    if (this.domain && this.domain.ownerSlot === defender.slot) {
-      this.#clearDomainStatuses();
-      this.domain = null;
-      this.events.push({ type: 'domain-end', slot: defender.slot });
+    for (const d of [this.domain, this.courtDomain].filter(Boolean)) {
+      if (d.ownerSlot === defender.slot) this.#endDomain(d);
     }
     if (!this.teamMode) {
       this.#endRound(attacker ? attacker.slot : null, 'ko');
@@ -4699,7 +4835,7 @@ class BattleSimulation {
         this.voidZones = [];
         this.pendingSlashes = []; this.webZones = []; this.pendingResonance = []; this.blackHole = null;
         this.summons = []; this.lavaPools = []; this.pendingEruptions = []; this.pendingDomainAttacks = [];
-        this.domain = null;
+        this.domain = null; this.courtDomain = null;
         this.presentationQueue = [];
         for (const f of this.fighters) {
           f.buffer = []; f.input = emptyInput(); f.combo.reset();
@@ -4776,7 +4912,7 @@ class BattleSimulation {
     // effects and reset the two active fighters to opening positions.
     // Map destruction stage is preserved.
     this.projectiles = [];
-    this.domain = null;
+    this.domain = null; this.courtDomain = null;
     this.domainCinematic = null;
     for (const f of this.fighters) {
       f.buffer = []; f.input = emptyInput(); f.combo.reset();
@@ -5007,9 +5143,10 @@ class BattleSimulation {
           passiveRegen: f.passiveRegenActive,
           hunt: f.huntActive,
           // Enemy domain up but cannot detect Toji (nameplate label).
-          domainImmune: Boolean(f.domainImmune && this.domain
-            && this.domain.ownerSlot !== f.slot
-            && this.fighters[this.domain.ownerSlot - 1]?.teamKey !== f.teamKey),
+          domainImmune: Boolean(f.domainImmune
+            && [this.domain, this.courtDomain].filter(Boolean).some((d) =>
+              d.ownerSlot !== f.slot
+              && this.fighters[d.ownerSlot - 1]?.teamKey !== f.teamKey)),
           freeDomain: Boolean(f.freeDomainAvailable),
           blackFlashChain: f.blackFlash.chain,
           statuses: f.status.snapshot(),
@@ -5086,14 +5223,25 @@ class BattleSimulation {
       },
       destruction: this.destruction.snapshot(),
       interactions: this.interactions.snapshot(),
-      domain: this.domain ? {
-        ownerSlot: this.domain.ownerSlot,
-        characterId: this.fighters[this.domain.ownerSlot - 1].characterId,
-        skillId: this.domain.def.id,
-        remainingTicks: this.domain.remainingTicks,
-        durationTicks: this.domain.def.durationTicks,
-        trialIn: this.domain.trialIn ?? null,
-      } : null,
+      // Court background has priority when domains coexist.
+      domain: (() => {
+        const d = this.#courtDomain() || this.domain;
+        return d ? {
+          ownerSlot: d.ownerSlot,
+          characterId: this.fighters[d.ownerSlot - 1].characterId,
+          skillId: d.def.id,
+          remainingTicks: d.remainingTicks,
+          durationTicks: d.def.durationTicks,
+          trialIn: d.trialIn ?? null,
+          coexisting: Boolean(this.courtDomain && this.domain),
+          enemyDomain: this.courtDomain && this.domain ? {
+            ownerSlot: this.domain.ownerSlot,
+            characterId: this.fighters[this.domain.ownerSlot - 1].characterId,
+            skillId: this.domain.def.id,
+            remainingTicks: this.domain.remainingTicks,
+          } : null,
+        } : null;
+      })(),
       domainCinematic: this.domainCinematic ? {
         ownerSlot: this.domainCinematic.ownerSlot,
         characterId: 'higuruma',

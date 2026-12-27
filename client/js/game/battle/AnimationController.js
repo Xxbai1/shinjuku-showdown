@@ -1,6 +1,7 @@
 import { ATTACKS, attackFor } from '/shared/combat.mjs';
 import { poseForSkill, drawExtraArms } from './SkillAnimation.js';
 import { amberForm, amberParts } from './AmberForm.js';
+import { normalPose, normalLean, drawNormalFx } from './NormalMoves.js';
 
 /**
  * Character art + animation (art upgrade, combat untouched).
@@ -164,6 +165,23 @@ export class AnimationController {
       g.lineStyle(2.5, 0xffffff, 0.7 * fade);
       g.strokeEllipse(fighter.x, fighter.y - 4, 92, 20);
     }
+    // Turn ghost: facing flips blend through a 130ms afterimage of
+    // the previous facing instead of snapping (丝滑转向过渡).
+    if (!this._turnGhost) this._turnGhost = {};
+    const tgKey = `${fighter.slot}:${fighter.characterId}`;
+    const tg = this._turnGhost[tgKey];
+    if (tg && tg.facing !== fighter.facing
+      && !['down', 'ko', 'launched', 'hitstun'].includes(state)) {
+      tg.until = timeMs + 130; tg.from = tg.facing;
+    }
+    this._turnGhost[tgKey] = { facing: fighter.facing,
+      from: tg?.from, until: tg?.until || 0 };
+    const ghost = this._turnGhost[tgKey];
+    if (ghost.from && ghost.from !== fighter.facing && timeMs < ghost.until) {
+      const k = (ghost.until - timeMs) / 130;
+      this.#body(g, { ...fighter, facing: ghost.from }, palette,
+        fighter.x - fighter.facing * 10 * (1 - k), 0.3 * k, t);
+    }
     this.#body(g, fighter, palette, fighter.x, fighter.invulnerable ? 0.55 : 1, t);
 
     if (state === 'guard' || state === 'blockstun') {
@@ -317,7 +335,9 @@ export class AnimationController {
     if (state === 'attack' && fighter.attackId) {
       const atk = attackFor(fighter.characterId, fighter.attackId,
         (fighter.buffs?.statuses || []).some((s) => ['toji-hunt', 'nanami-overtime', 'maki-asura', 'nobara-array'].includes(s.statusId)));
-      if (atk) {
+      const nl = atk ? normalLean(fighter, atk) : null;
+      if (nl) { lean = nl.lean; crouch = nl.crouch; bob = 0; }
+      else if (atk) {
         if (stateTick < atk.startup) { // anticipation: coil back
           lean = -12 * (stateTick / Math.max(1, atk.startup));
           crouch = 6;
@@ -422,14 +442,16 @@ export class AnimationController {
     this.#head(g, fighter, p, headX, headY, alpha, t, flash);
     this.#signatureHead(g, fighter, p, headX, headY, alpha, t);
 
-    if (state === 'attack' && fighter.attackId && fighter.characterId !== 'yuta') {
+    if (state === 'attack' && fighter.attackId) {
       const attack = attackFor(fighter.characterId, fighter.attackId,
         (fighter.buffs?.statuses || []).some((s) => ['toji-hunt', 'nanami-overtime', 'maki-asura', 'nobara-array'].includes(s.statusId)));
       if (stateTick >= attack.startup && stateTick < attack.startup + attack.active + 3) {
         const progress = (stateTick - attack.startup) / (attack.active + 3);
         const stageNo = { ground1: 1, ground2: 2, ground3: 3, ground4: 4,
           air1: 2, air2: 4, dashAttack: 3 }[fighter.attackId] || 1;
-        if (fighter.characterId === 'yuji') {
+        if (drawNormalFx(g, fighter, x, groundY, alpha, t, progress, attack)) {
+          // v2.30 per-character normal FX (NormalMoves.js)
+        } else if (fighter.characterId === 'yuji') {
           // Per-stage impact language: straight fist-wind (J1/J2),
           // horizontal elbow sweep (J3), overhead smash + ground
           // shockwave (J4). Blue-flame palette while enchanted.
@@ -1033,7 +1055,7 @@ export class AnimationController {
       // Slash crescent during the active frames, swept along the blade's
       // own travel direction (different shape per move, never Yuji's).
       const atk = fighter.state === 'attack' ? attackFor(fighter.characterId, fighter.attackId) : null;
-      if (atk && fighter.stateTick >= atk.startup
+      if (false && atk && fighter.stateTick >= atk.startup // v2.30: crescent in NormalMoves
         && fighter.stateTick < atk.startup + atk.active + 3) {
         const prog = (fighter.stateTick - atk.startup) / (atk.active + 3);
         const sweep = {
@@ -4547,7 +4569,7 @@ export class AnimationController {
           [handX + dx * 84, handY + dy * 84]], 0xeaf6ff, alpha);
         line(g, [[handX, handY], [handX + dx * 78, handY + dy * 78]],
           1.8, 0x9fd4ff, alpha * 0.9);
-        const a2 = ang + 2.5;
+        const a2 = pose.blade2 !== undefined ? (pose.blade2 * Math.PI) / 180 : ang + 2.5;
         const dx2 = f * Math.cos(a2); const dy2 = Math.sin(a2);
         line(g, [[backX - dx2 * 12, backY - dy2 * 12], [backX, backY]], 5.2, 0x3a2c28, alpha);
         poly(g, [[backX - dy2 * 3, backY + dx2 * 3], [backX + dy2 * 3, backY - dx2 * 3],
@@ -4804,6 +4826,14 @@ export class AnimationController {
   #pose(fighter, t) {
     const skillPose = poseForSkill(fighter);
     if (skillPose) return skillPose;
+    if (fighter.state === 'attack' && fighter.attackId) {
+      const form = (fighter.buffs?.statuses || []).some((s) =>
+        ['toji-hunt', 'nanami-overtime', 'maki-asura', 'nobara-array']
+          .includes(s.statusId));
+      const np = normalPose(fighter,
+        attackFor(fighter.characterId, fighter.attackId, form));
+      if (np) return np;
+    }
     if (fighter.characterId === 'yuta') return this.#yutaPose(fighter, t);
     if (fighter.characterId === 'jogo') return this.#jogoPose(fighter, t);
     if (fighter.characterId === 'kashimo') return this.#kashimoPose(fighter, t);

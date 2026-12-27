@@ -1329,6 +1329,30 @@ export class BattleScene extends PhaserScene {
         this.spawnDamageNumber(event.x, event.y - 210,
           '开庭！术式没收 · 每3秒审判', true);
         break;
+      case 'domain-coexist':
+        soundFX.skill('domain');
+        this.spawnDamageNumber(event.x, event.y - 60,
+          '领域共存！诛伏赐死不被对撞抵消', true);
+        this.impactFx.ring(event.x, ARENA.groundY + 5,
+          { color: 0xe8c85e, maxRadius: 300, width: 7, speed: 12 });
+        break;
+      case 'death-sentence': {
+        // 死刑判决: full-screen red stamp overlay + gavel slam.
+        soundFX.ko();
+        this.deathSentence = { startedAt: performance.now(),
+          x: event.x, y: event.y, charges: event.charges };
+        this.cameras.main.flash(420, 255, 30, 30, false);
+        this.cameras.main.shake(520, 0.016);
+        if (this.manga) {
+          this.manga.impactFrame(event.x, event.y - 40, { intensity: 2 });
+          this.manga.speedLines(event.x, event.y - 40,
+            { intensity: 2, color: 0xff2233 });
+        }
+        this.impactFx.ring(event.x, ARENA.groundY + 5,
+          { color: 0xff2233, maxRadius: 420, width: 10, speed: 15 });
+        this.spawnSparks(event.x, event.y - 40, 0xff2233, 42);
+        break;
+      }
       case 'domain-clash':
         soundFX.ko();
         this.cameras.main.flash(320, 255, 255, 255, false);
@@ -1708,6 +1732,60 @@ export class BattleScene extends PhaserScene {
     hint.setVisible(true);
   }
 
+  /** 死刑 overlay: giant red 死刑 stamp slams in, Judgeman-eye
+   *  subtitle, gavel line — ~1.6s, both clients + spectators. */
+  #drawDeathSentence() {
+    if (!this.deathTexts) this.deathTexts = {};
+    const mk = (key, style) => {
+      if (!this.deathTexts[key]) {
+        this.deathTexts[key] = this.add.text(0, 0, '', style)
+          .setOrigin(0.5, 0.5).setDepth(9);
+      }
+      return this.deathTexts[key];
+    };
+    const ds = this.deathSentence;
+    const age = ds ? performance.now() - ds.startedAt : 99999;
+    if (!ds || age > 1700) {
+      for (const txt of Object.values(this.deathTexts)) txt.setVisible(false);
+      return;
+    }
+    const scale = this.camScale ?? this.viewScale;
+    const cx = (this.camOx ?? this.offsetX) + 640 * scale;
+    const top = (this.camOy ?? this.offsetY);
+    const slam = Math.min(1, age / 190); // stamp slams down fast
+    const fade = age > 1250 ? 1 - (age - 1250) / 450 : 1;
+    const stamp = mk('stamp', { fontFamily: 'Arial, sans-serif',
+      fontSize: '190px', fontStyle: 'bold', color: '#ff1a2e',
+      stroke: '#2a0006', strokeThickness: 16, align: 'center',
+      backgroundColor: 'rgba(60,0,8,0.55)', padding: { x: 46, y: 18 } });
+    if (stamp.text !== '死 刑') stamp.setText('死 刑');
+    stamp.setPosition(cx, top + 300 * scale);
+    stamp.setScale(scale * (2.1 - slam * 1.1));
+    stamp.setRotation(-0.045);
+    stamp.setAlpha(fade * Math.min(1, age / 60));
+    stamp.setVisible(true);
+    const sub = mk('sub', { fontFamily: 'Arial, sans-serif',
+      fontSize: '34px', fontStyle: 'bold', color: '#ffe8ea',
+      stroke: '#2a0006', strokeThickness: 7, align: 'center',
+      backgroundColor: 'rgba(40,0,6,0.78)', padding: { x: 24, y: 10 } });
+    const subText = `「判决——死刑。罪状 ${ds.charges} 条，即刻执行。」`;
+    if (sub.text !== subText) sub.setText(subText);
+    sub.setPosition(cx, top + 520 * scale);
+    sub.setScale(scale);
+    sub.setAlpha(fade * Math.min(1, Math.max(0, (age - 220) / 200)));
+    sub.setVisible(true);
+    const eye = mk('eye', { fontFamily: 'Arial, sans-serif',
+      fontSize: '26px', fontStyle: 'bold', color: '#ffb3ba',
+      stroke: '#2a0006', strokeThickness: 5, align: 'center' });
+    if (eye.text !== '判官之眼 · 全开 —— 法槌落下') {
+      eye.setText('判官之眼 · 全开 —— 法槌落下');
+    }
+    eye.setPosition(cx, top + 150 * scale);
+    eye.setScale(scale);
+    eye.setAlpha(fade * Math.min(1, Math.max(0, (age - 140) / 200)));
+    eye.setVisible(true);
+  }
+
   update(time) {
     // Frame monitor + per-segment error isolation: one bad draw call
     // must never freeze the game or erase the fighters.
@@ -1857,6 +1935,7 @@ export class BattleScene extends PhaserScene {
     guard('nameplates', () => this.#drawNameplates(state));
     guard('entrance-text', () => this.#drawEntranceText(state));
     guard('domain-cinematic', () => this.#drawDomainCinematic(state));
+    guard('death-sentence', () => this.#drawDeathSentence());
     this.effects = this.effects.filter((fx) => fx.life > 0);
     for (const fx of this.effects) {
       fx.life -= fx.decay;

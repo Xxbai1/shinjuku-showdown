@@ -22,6 +22,7 @@ function makeSim(a = 'sukuna', b = 'gojo') {
     { name: 'A', characterId: a },
     { name: 'B', characterId: b },
   ], { intro: false }); // combat tests skip the opening cinematic
+  sim.deathRoll = () => 0.99; // 死刑 deterministic off unless injected
   for (let i = 0; i < 150; i += 1) sim.tick();
   assert.equal(sim.phase, 'fight');
   return sim;
@@ -1886,15 +1887,23 @@ async function higurumaTests() {
   assert.ok(!sim.fighters[1].status.has('confiscation'),
     'confiscation lifted on innocent');
 
-  // Clash: G into enemy domain cancels, NO cinematic
+  // v2.30: 诛伏赐死 NEVER clashes — cast into an enemy domain the
+  // court coexists (cinematic still plays, enemy domain stays up).
   sim = makeSim('gojo', 'higuruma');
   sim.fighters[0].energy.value = 100; sim.fighters[1].energy.value = 100;
   cast(sim, 1, 'domain', 60);
   assert.ok(sim.domain, 'gojo domain up');
   ev = cast(sim, 2, 'domain', 60);
-  assert.ok(ev.some((e) => e.type === 'domain-clash'), 'domains clash');
-  assert.equal(sim.phase, 'fight', 'no cinematic on clash');
-  assert.equal(sim.domain, null, 'both domains cancelled');
+  assert.ok(!ev.some((e) => e.type === 'domain-clash'), 'court never clashes');
+  assert.equal(sim.phase, 'domain-cinematic', 'cinematic into enemy domain');
+  sim.setInput(1, {}, ['attack']); step(sim, 5);
+  assert.equal(sim.phase, 'fight', 'skip resumes fight');
+  assert.ok(sim.domain && sim.courtDomain, 'both domains coexist');
+  assert.ok(sim.fighters[0].status.has('confiscation'),
+    'gojo confiscated inside coexisting court');
+  assert.equal(sim.snapshot().domain.skillId, 'higuruma-deadly-sentencing',
+    'court background priority in snapshot');
+  assert.ok(sim.snapshot().domain.coexisting, 'coexist flag in snapshot');
 
   // Domain-immune defendant cannot be confiscated/tried
   sim = makeSim('higuruma', 'toji');

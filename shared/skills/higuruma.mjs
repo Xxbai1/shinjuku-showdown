@@ -54,7 +54,7 @@ export const HIGURUMA_SKILLS = {
   domain: {
     id: 'higuruma-deadly-sentencing', kind: 'domain', key: 'G',
     name: '诛伏赐死', nameEn: 'Deadly Sentencing', icon: '判',
-    description: '领域展开・诛伏赐死（耗80咒力）：播放长动画后法庭降临15秒，敌人技能被没收封印；每3秒开庭审判——罪状≥3有罪（没收延续，日车获得处刑人之剑，H强化），罪不足无罪，领域提前结束并术式熔断。',
+    description: '领域展开・诛伏赐死（耗80咒力）：长动画后法庭降临15秒，永不被领域对撞抵消——与敌领域共存（法庭背景/没收/审判优先，敌必中照常），敌人技能被没收封印（领域可开但只能共存）；每3秒审判——罪状≥3有罪（没收延续+处刑人之剑），有罪时小概率判死刑直接处决（满5罪15%/有罪10%，甚尔真希免疫），罪不足无罪领域提前结束并熔断。',
     type: 'domain', cost: 80, cooldownTicks: 1500,
     startup: 24, active: 2, recovery: 18, airAllowed: true,
     invulnDuringStartup: true, domainStyle: 'court',

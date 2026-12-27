@@ -4,7 +4,7 @@ import { render, toast } from './ui/render.js';
 import { startBackdrop } from './game/BackdropScene.js';
 import { NetworkSync } from './game/battle/NetworkSync.js';
 import { soundFX } from './game/battle/SoundFX.js';
-import { characterById } from './data/characters.js';
+import { CHARACTERS, characterById } from './data/characters.js';
 import { portraitSvg } from './ui/portraits.js';
 import { settlementText, victoryName } from './ui/victory.js';
 import { skillsFor, SKILL_KINDS } from '/shared/CharacterSkills.mjs';
@@ -20,6 +20,17 @@ window.addEventListener('error', (e) => console.error('[shinjuku] client error',
 window.addEventListener('unhandledrejection', (e) => console.error('[shinjuku] unhandled', e.reason));
 
 const game = startBackdrop();
+
+// Home manga roster strip: all 15 fighters as skewed portrait panels.
+{
+  const strip = $('home-roster');
+  if (strip) {
+    strip.innerHTML = CHARACTERS.map((c, i) =>
+      `<figure class="roster-chip" style="--accent:${c.accent};--tilt:${i % 2 ? 1.6 : -1.6}deg" title="${escHtml(c.nameZh)} · ${escHtml(c.title)}">`
+      + `<span class="roster-art">${portraitSvg(c.id)}</span>`
+      + `<figcaption>${escHtml(c.nameZh.replace('・完全觉醒', ''))}</figcaption></figure>`).join('');
+  }
+}
 
 const socket = new SocketClient({
   onConnectionChange: (connected) => setState({ connected }),

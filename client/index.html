@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Jujutsu Kaisen: Shinjuku Showdown</title>
-  <meta name="description" content="浏览器在线格斗：1v1 单挑 / 车轮 2v2·3v3，8 名咒术师与咒灵，新宿决战。" />
+  <meta name="description" content="浏览器在线格斗：1v1 单挑 / 车轮 2v2·3v3，15 名角色，新宿决战。" />
   <link rel="stylesheet" href="/css/style.css" />
 </head>
 <body>
@@ -24,9 +24,16 @@
   <main>
     <!-- ============ Screen 1: Home / create & join room ============ -->
     <section id="screen-home" class="screen is-active">
-      <p class="eyebrow">JUJUTSU KAISEN · ONLINE 1V1 / 2V2 / 3V3</p>
-      <h1 class="title">新宿决战</h1>
-      <p class="subtitle">8 名角色 · 领域展开 · 黑闪时机<br />创建房间，把邀请链接发给朋友：1v1 单挑，或真人车轮战排队轮换。</p>
+      <div class="manga-deco" aria-hidden="true">
+        <i class="manga-slash is-red"></i><i class="manga-slash is-blue"></i>
+        <span class="manga-vertical is-left">領域展開</span>
+        <span class="manga-vertical is-right">黒閃</span>
+        <span class="manga-sfx">ドンッ!</span>
+      </div>
+      <p class="eyebrow"><span>JUJUTSU KAISEN · ONLINE 1V1 / 2V2 / 3V3</span></p>
+      <h1 class="title" data-text="新宿决战">新宿决战</h1>
+      <p class="subtitle"><em>15 名角色</em> · 领域展开 · 黑闪时机 · 人机陪练<br />创建房间，把邀请链接发给朋友：1v1 单挑，或真人车轮战排队轮换。</p>
+      <div class="home-roster" id="home-roster" aria-label="15 名可选角色"></div>
 
       <div class="panel home-panel">
         <label class="field">
