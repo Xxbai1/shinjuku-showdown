@@ -31,33 +31,50 @@ export class SkillEffects {
           break;
         }
         case 'homing-slash': {
-          // Rotating cross slash aligned to flight direction + trail.
+          // 捌 REDESIGN: a bundle of interlocking red-black slash arcs
+          // spiralling around a core, lock-on mark, space-tear trail.
           const angle = Math.atan2(proj.vy || 0, proj.vx || dir);
-          for (let i = 1; i <= 4; i += 1) {
-            g.lineStyle(4, 0xff3355, 0.34 - i * 0.07);
-            g.beginPath();
-            g.moveTo(proj.x - Math.cos(angle) * i * 22,
-              proj.y - Math.sin(angle) * i * 22);
-            g.lineTo(proj.x - Math.cos(angle) * (i * 22 + 16),
-              proj.y - Math.sin(angle) * (i * 22 + 16));
-            g.strokePath();
+          const ux = Math.cos(angle); const uy = Math.sin(angle);
+          const px = -uy; const py = ux;
+          // Space-tear trail: jagged dark rift with red edges.
+          for (let i = 1; i <= 6; i += 1) {
+            const tx = proj.x - ux * i * 26 + px * Math.sin(t * 22 + i * 2.1) * 9;
+            const ty = proj.y - uy * i * 26 + py * Math.sin(t * 22 + i * 2.1) * 9;
+            const w = 30 - i * 3.4;
+            g.lineStyle(7 - i * 0.7, 0x12020a, 0.75 - i * 0.1);
+            g.lineBetween(tx - px * w, ty - py * w, tx + px * w, ty + py * w);
+            g.lineStyle(2.4, 0xff3355, 0.8 - i * 0.11);
+            g.lineBetween(tx - px * w, ty - py * w, tx + px * w * 0.4, ty + py * w * 0.4);
           }
-          const spin = t * 14;
-          for (const off of [0, Math.PI / 2]) {
-            const a = angle + spin + off;
-            g.lineStyle(9, 0x1a050c, 0.9);
-            g.beginPath();
-            g.moveTo(proj.x - Math.cos(a) * 34, proj.y - Math.sin(a) * 34);
-            g.lineTo(proj.x + Math.cos(a) * 34, proj.y + Math.sin(a) * 34);
-            g.strokePath();
-            g.lineStyle(4.5, 0xffffff, 0.95);
-            g.beginPath();
-            g.moveTo(proj.x - Math.cos(a) * 30, proj.y - Math.sin(a) * 30);
-            g.lineTo(proj.x + Math.cos(a) * 30, proj.y + Math.sin(a) * 30);
-            g.strokePath();
+          // Five slash arcs at helical phases around the flight axis.
+          for (let k = 0; k < 5; k += 1) {
+            const phase = t * 16 + (k * Math.PI * 2) / 5;
+            const off = Math.sin(phase) * 30;
+            const along = Math.cos(phase) * 20;
+            const cx = proj.x + ux * along + px * off;
+            const cy = proj.y + uy * along + py * off;
+            const arcR = 40 - k * 3;
+            const a0 = angle + phase * 0.7;
+            g.lineStyle(10, 0x1a050c, 0.92);
+            g.beginPath(); g.arc(cx, cy, arcR, a0 - 1.15, a0 + 1.15, false); g.strokePath();
+            g.lineStyle(5.5, 0xff2244, 0.95);
+            g.beginPath(); g.arc(cx, cy, arcR - 3, a0 - 1.1, a0 + 1.1, false); g.strokePath();
+            g.lineStyle(2.2, 0xffffff, 0.95);
+            g.beginPath(); g.arc(cx, cy, arcR - 6, a0 - 1.0, a0 + 1.0, false); g.strokePath();
           }
-          g.fillStyle(0xff3355, 0.9);
-          g.fillCircle(proj.x, proj.y, 6);
+          // Core + lock-on mark (rotating diamond brackets + 斬 eye).
+          g.fillStyle(0x1a050c, 0.95); g.fillCircle(proj.x, proj.y, 13);
+          g.fillStyle(0xff2244, 0.98); g.fillCircle(proj.x, proj.y, 8);
+          g.fillStyle(0xffffff, 1); g.fillCircle(proj.x, proj.y, 3.4);
+          const lr = 58 + Math.sin(t * 10) * 5;
+          g.lineStyle(3.4, 0xff3355, 0.9);
+          for (let k = 0; k < 4; k += 1) {
+            const a = t * 3.2 + (k * Math.PI) / 2;
+            const bx = proj.x + Math.cos(a) * lr;
+            const by = proj.y + Math.sin(a) * lr * 0.82;
+            g.lineBetween(bx - Math.cos(a + 0.6) * 16, by - Math.sin(a + 0.6) * 16, bx, by);
+            g.lineBetween(bx, by, bx - Math.cos(a - 0.6) * 16, by - Math.sin(a - 0.6) * 16);
+          }
           break;
         }
         case 'fire-arrow': {
@@ -129,7 +146,7 @@ export class SkillEffects {
           // Field entity (Blue/Red staying on the battlefield):
           // control-range ring + remaining-duration arc.
           if (proj.state === 'linger' || proj.state === 'travel') {
-            const range = proj.effect === 'blue-orb' ? 230 : 200;
+            const range = proj.effect === 'blue-orb' ? 322 : 280;
             g.lineStyle(2, color, 0.22 + Math.sin(t * 6) * 0.08);
             g.strokeCircle(proj.x, proj.y, range);
             if (proj.state === 'linger') {

@@ -4,7 +4,9 @@
  * Controls (Bleach-vs-Naruto inspired layout):
  *   A / D or ← / →   move        W or ↑        jump
  *   S or ↓           guard       J             normal attack (mash to chain)
- *   K or Shift       dash        double-tap A/D also dashes
+ *   K / double-tap   dash        Shift  瞬步 teleport (260px, 8 energy)
+ *   W again in air   double jump S in air  air guard
+ *   hold A/D landing tech roll (受身)
  *   U / I            skill 1/2         L   special skill
  *   H                ultimate          G   domain expansion
  *   Space            Black Flash timing (after 3rd normal hit)
@@ -21,7 +23,7 @@ const KEYMAP = {
 };
 const PRESSMAP = {
   KeyJ: 'attack', Comma: 'attack',
-  KeyK: 'dash', ShiftLeft: 'dash', ShiftRight: 'dash', Period: 'dash',
+  KeyK: 'dash', Period: 'dash', ShiftLeft: 'shunpo', ShiftRight: 'shunpo',
   KeyW: 'jump', ArrowUp: 'jump', Space: 'blackflash', // timing key
   KeyU: 'skill1', KeyI: 'skill2',
   KeyL: 'special', KeyH: 'ultimate', KeyG: 'domain', // T unbound (passives)

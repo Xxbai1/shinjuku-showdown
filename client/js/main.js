@@ -237,6 +237,12 @@ function updateHud(snapshot) {
     hpFill.classList.toggle('is-low', hpPct <= 30);
     hpFill.classList.toggle('is-regenerating', Boolean(fighter.buffs?.passiveRegen));
     $(`hp-ghost-${hudSlot}`).style.width = `${hpPct}%`;
+    const postureFill = $(`posture-${hudSlot}`);
+    if (postureFill) {
+      postureFill.style.width = `${fighter.posture || 0}%`;
+      postureFill.classList.toggle('is-danger', (fighter.posture || 0) >= 70 && !fighter.guardBroken);
+      postureFill.classList.toggle('is-broken', Boolean(fighter.guardBroken));
+    }
     const energyFill = $(`energy-${hudSlot}`);
     energyFill.style.width = `${fighter.energy}%`;
     energyFill.classList.toggle('is-full', fighter.energy >= 100);
@@ -456,9 +462,7 @@ const network = new NetworkSync(socket, {
         toast('你倒下了，观战队友打完这一局。');
       }
     }
-    if (event.type === 'stage-transition') {
-      showBanner('战场转移！', 1800);
-    }
+
     if (event.type === 'fight-start') {
       showBanner('FIGHT!', 650);
       soundFX.count(true);

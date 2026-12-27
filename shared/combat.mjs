@@ -47,26 +47,26 @@ export const ATTACKS = {
   ground1: {
     id: 'ground1', chainNext: 'ground2', air: false,
     startup: 6, active: 4, recovery: 14,
-    damage: 55, hitstun: 23, blockstun: 12,
+    damage: 55, hitstun: 25, blockstun: 12,
     knockback: 4.6, launch: 0, stepIn: 2.6,
     hitbox: { x: 62, y: -96, w: 92, h: 76 },
-    cancelFrom: 11, whiffCancelFrom: 19,
+    cancelFrom: 9, whiffCancelFrom: 19,
   },
   ground2: {
     id: 'ground2', chainNext: 'ground3', air: false,
     startup: 7, active: 4, recovery: 16,
-    damage: 68, hitstun: 25, blockstun: 13,
+    damage: 68, hitstun: 27, blockstun: 13,
     knockback: 5.6, launch: 0, stepIn: 3.0,
     hitbox: { x: 66, y: -100, w: 98, h: 82 },
-    cancelFrom: 12, whiffCancelFrom: 21,
+    cancelFrom: 10, whiffCancelFrom: 21,
   },
   ground3: {
     id: 'ground3', chainNext: 'ground4', air: false,
     startup: 9, active: 5, recovery: 18,
-    damage: 82, hitstun: 30, blockstun: 15,
+    damage: 82, hitstun: 32, blockstun: 15,
     knockback: 6.2, launch: 0, stepIn: 3.4,
     hitbox: { x: 72, y: -104, w: 112, h: 96 },
-    cancelFrom: 13, whiffCancelFrom: 22,
+    cancelFrom: 11, whiffCancelFrom: 22,
   },
   ground4: {
     id: 'ground4', chainNext: null, air: false,
@@ -111,7 +111,7 @@ export const ENERGY = {
   // Cursed energy (咒力) tuning — server-authoritative, see EnergySystem.
   initialEnergy: 100, // both fighters start every round at 100%
   maxEnergy: 100,
-  regenPerSecond: 8, // passive regen during the fight, no attacking needed
+  regenPerSecond: 13, // passive regen during the fight, no attacking needed
   gainOnDealPerDamage: 0.12,
   gainOnTakePerDamage: 0.08,
   gainOnBlock: 2.2,
@@ -133,20 +133,20 @@ export const COMBATANTS = {
     // Passive: Reverse Cursed Technique regeneration (very slow, always on).
     // Tune here: HP restored per second while alive and below max HP.
     passiveRegenHpPerSecond: 10, // cursed-spirit regen, Sukuna fastest
-    energyRegenPerSecond: 8,
+    energyRegenPerSecond: 13,
   },
   gojo: {
     id: 'gojo', accent: '#33aaff', walkScale: 1.08, damageScale: 0.97,
     maxHp: 2500, faction: '咒术师',
     passiveRegenHpPerSecond: 0,
     // Six Eyes passive: 1.5x cursed-energy regen (7.5/s vs 5/s).
-    energyRegenPerSecond: 13,
+    energyRegenPerSecond: 20,
   },
-  yuji: { id: 'yuji', accent: '#ff7a59', walkScale: 1.05, damageScale: 1.02, maxHp: 2800, faction: '咒术师', passiveRegenHpPerSecond: 0, energyRegenPerSecond: 8 },
-  yuta: { id: 'yuta', accent: '#7fd4ff', walkScale: 1.03, damageScale: 1.0, maxHp: 2600, faction: '咒术师', passiveRegenHpPerSecond: 0, energyRegenPerSecond: 10 },
-  kashimo: { id: 'kashimo', accent: '#ffe14d', walkScale: 1.1, damageScale: 1.03, maxHp: 2400, faction: '独立术师', passiveRegenHpPerSecond: 0, energyRegenPerSecond: 8 },
-  mahito: { id: 'mahito', accent: '#b8c7ff', walkScale: 1.04, damageScale: 0.99, maxHp: 2500, faction: '咒灵阵营', passiveRegenHpPerSecond: 5, energyRegenPerSecond: 8 },
-  jogo: { id: 'jogo', accent: '#ff8a3c', walkScale: 0.98, damageScale: 1.06, maxHp: 2300, faction: '咒灵阵营', passiveRegenHpPerSecond: 5, energyRegenPerSecond: 8 },
-  kenjaku: { id: 'kenjaku', accent: '#c792ff', walkScale: 1.0, damageScale: 1.01, maxHp: 2600, faction: '反派阵营', passiveRegenHpPerSecond: 0, energyRegenPerSecond: 9 },
+  yuji: { id: 'yuji', accent: '#ff7a59', walkScale: 1.05, damageScale: 1.02, maxHp: 2800, faction: '咒术师', passiveRegenHpPerSecond: 0, energyRegenPerSecond: 13 },
+  yuta: { id: 'yuta', accent: '#7fd4ff', walkScale: 1.03, damageScale: 1.0, maxHp: 2600, faction: '咒术师', passiveRegenHpPerSecond: 0, energyRegenPerSecond: 16 },
+  kashimo: { id: 'kashimo', accent: '#ffe14d', walkScale: 1.1, damageScale: 1.03, maxHp: 2400, faction: '独立术师', passiveRegenHpPerSecond: 0, energyRegenPerSecond: 13 },
+  mahito: { id: 'mahito', accent: '#b8c7ff', walkScale: 1.04, damageScale: 0.99, maxHp: 2500, faction: '咒灵阵营', passiveRegenHpPerSecond: 5, energyRegenPerSecond: 13 },
+  jogo: { id: 'jogo', accent: '#ff8a3c', walkScale: 0.98, damageScale: 1.06, maxHp: 2300, faction: '咒灵阵营', passiveRegenHpPerSecond: 5, energyRegenPerSecond: 13 },
+  kenjaku: { id: 'kenjaku', accent: '#c792ff', walkScale: 1.0, damageScale: 1.01, maxHp: 2600, faction: '反派阵营', passiveRegenHpPerSecond: 0, energyRegenPerSecond: 14 },
 
 };

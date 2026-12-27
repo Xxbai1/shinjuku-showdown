@@ -36,6 +36,7 @@ export const STATUS_EFFECTS = {
   'rika-summoned': { type: 'special', icon: '里', name: '里香降临', maxStacks: 1, canStack: false, modifier: {}, description: '里香实体化协助战斗' },
   'rika-bond': { type: 'special', icon: '里', name: '里香连接', maxStacks: 5, canStack: true, modifier: { defense: -0.04 }, description: '乙骨与里香连接' },
   'soul-form': { type: 'special', icon: '魂', name: '灵魂形态', maxStacks: 5, canStack: true, modifier: { attack: 0.05 }, description: '真人形态能量' },
+  'slow': { type: 'debuff', icon: '缠', name: '缠绕减速', maxStacks: 1, canStack: false, modifier: { speed: 0.55 }, description: '鳗鱼咒灵缠绕，移速降低' },
   'heat': { type: 'special', icon: '热', name: '火山热量', maxStacks: 5, canStack: true, modifier: {}, description: '漏瑚热量，满层强化下次技能' },
   'spirit-stock': { type: 'special', icon: '储备', name: '咒灵储备', maxStacks: 5, canStack: true, modifier: {}, description: '羂索咒灵储备' },
   'cursed-fist': { type: 'buff', icon: '拳', name: '咒力附魔拳头', maxStacks: 1, canStack: false, modifier: { attack: 0.18 }, description: '虎杖附魔：普攻强化+黑红电弧' },

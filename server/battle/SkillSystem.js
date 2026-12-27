@@ -31,7 +31,8 @@ class SkillSystem {
     if (!fighter.grounded && !def.airAllowed) return { ok: false, reason: 'ground-only' };
     const freeDomain = kind === 'domain' && fighter.freeDomainAvailable;
     const cost = freeDomain ? 0 : Math.round(def.cost * (fighter.awakeningActive
-      && fighter.awakeningDef ? (fighter.awakeningDef.costScale || 1) : 1));
+      && fighter.awakeningDef ? (fighter.awakeningDef.costScale || 1) : 1)
+      * (1 + (fighter.soulMarks || 0) * 0.08)); // 灵魂刻印耗蓝增加
     if (!fighter.energy.canSpend(cost)) return { ok: false, reason: 'energy' };
     return { ok: true, skill: def };
   }
@@ -46,7 +47,8 @@ class SkillSystem {
       fighter.freeDomainUsed = true;
     } else {
       fighter.energy.spend(Math.round(def.cost * (fighter.awakeningActive
-        && fighter.awakeningDef ? (fighter.awakeningDef.costScale || 1) : 1)));
+        && fighter.awakeningDef ? (fighter.awakeningDef.costScale || 1) : 1)
+        * (1 + (fighter.soulMarks || 0) * 0.08)));
     }
     const cooldownScale = fighter.awakeningActive && fighter.awakeningDef
       ? (fighter.awakeningDef.cooldownScale || 1)

@@ -24,9 +24,8 @@ function isInvulnerable(fighter) {
 }
 
 function isBlocking(defender, attacker) {
-  if (!defender.grounded) return false;
-  if (!defender.input.down) return false; // holding guard
-  if (!['guard', 'blockstun', 'idle', 'run'].includes(defender.fsm.state)) return false;
+  if (!defender.input.down) return false; // holding guard (air guard too)
+  if (!['guard', 'blockstun', 'idle', 'run', 'jump'].includes(defender.fsm.state)) return false;
   // Must be facing the attacker (auto-facing normally guarantees this).
   return Math.sign(attacker.x - defender.x) === defender.facing
     || attacker.x === defender.x;

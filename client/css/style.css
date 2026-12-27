@@ -865,3 +865,15 @@ button.player-slot { text-align:left; font:inherit; color:inherit; width:100%; }
   text-shadow:0 3px 0 #000, 0 0 30px var(--swap-accent,#57c8ff); }
 .swap-side { font-weight:800; letter-spacing:.3em; color:#ffe9a8; text-shadow:0 2px 6px #000; }
 .result-team .rt-waiting { opacity:.65; }
+
+/* 架势条 (posture): yellow, flashes red near guard break */
+.posture-track { margin-top:5px; height:7px; width:88%; background:rgba(5,6,15,.72);
+  border:1.5px solid rgba(255,217,77,.55); transform:skewX(-14deg); overflow:hidden; position:relative; }
+.hud-right .posture-track { margin-left:auto; transform:skewX(14deg); }
+.posture-fill { position:absolute; top:0; bottom:0; left:0; width:0%;
+  background:linear-gradient(90deg,#e8a812,#ffd94d); transition:width .12s ease; }
+.hud-right .posture-fill { left:auto; right:0; }
+.posture-fill.is-danger { background:linear-gradient(90deg,#ff2244,#ff7a3c);
+  animation:posture-flash .28s steps(2) infinite; }
+.posture-fill.is-broken { background:#fff; }
+@keyframes posture-flash { 50% { filter:brightness(1.9); } }

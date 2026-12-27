@@ -175,7 +175,7 @@ export function render({ onSelectCharacter, onSelectMap, onSelectMode, onSelectS
   }
 
   const mine0 = me();
-  $('map-host-hint').textContent = mine0?.isHost ? '（房主可选，破坏达临界自动转移下一战场）' : '（由房主选择）';
+  $('map-host-hint').textContent = mine0?.isHost ? '（房主可选，破坏 Stage 0-4 原图打到底）' : '（由房主选择）';
   $('map-grid').innerHTML = MAPS.map((map, i) => `
     <button type="button" class="map-card map-${map.id} ${room.mapId === map.id ? 'is-selected' : ''}"
             data-map="${map.id}" ${mine0?.isHost ? '' : 'disabled'}

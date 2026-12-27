@@ -96,6 +96,7 @@
         <div class="hud-side hud-left">
           <div class="hud-name" id="hud-name-1">PLAYER 1</div>
           <div class="hp-track"><div class="hp-fill" id="hp-1"></div><div class="hp-ghost" id="hp-ghost-1"></div></div>
+          <div class="posture-track" title="架势"><div class="posture-fill" id="posture-1"></div></div>
           <div class="energy-track"><div class="energy-fill" id="energy-1"></div></div>
           <div class="team-row" id="team-1"></div>
           <div class="status-row" id="status-1"></div>
@@ -105,6 +106,7 @@
         <div class="hud-side hud-right">
           <div class="hud-name" id="hud-name-2">PLAYER 2</div>
           <div class="hp-track"><div class="hp-fill" id="hp-2"></div><div class="hp-ghost" id="hp-ghost-2"></div></div>
+          <div class="posture-track" title="架势"><div class="posture-fill" id="posture-2"></div></div>
           <div class="energy-track"><div class="energy-fill" id="energy-2"></div></div>
           <div class="team-row is-right" id="team-2"></div>
           <div class="status-row" id="status-2"></div>
@@ -161,7 +163,8 @@
       <div class="battle-controls">
         <span><b>A/D</b> 或 <b>←/→</b> 移动</span><span><b>W</b> 或 <b>↑</b> 跳</span><span><b>S</b> 或 <b>↓</b> 防御</span>
         <span><b>J</b> 普攻连招</span><span><b>空格</b> 黑闪时机（第三击命中后）</span>
-        <span><b>K</b> / <b>Shift</b> / 双击 A/D 冲刺</span>
+        <span><b>K</b> / 双击 A/D 冲刺</span><span><b>Shift</b> 瞬步（耗8蓝）</span>
+        <span><b>W</b> 空中再按二段跳</span><span>空中 <b>S</b> 防御</span><span>落地按住 A/D 受身翻滚</span>
         <span><b>U/I</b> 技能</span><span><b>L</b> 特殊</span><span><b>H</b> 奥义</span>
         <span><b>G</b> 领域</span><span><b>T</b> 被动（自动生效）</span><span><b>R</b> 反转术式</span>
         <button id="btn-mute" class="btn btn-ghost btn-small" type="button">音效：开</button>

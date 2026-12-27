@@ -13,6 +13,8 @@ import { CinematicEffects } from './CinematicEffects.js';
 import { MangaFX } from './MangaFX.js';
 import { PixelFx } from './PixelFx.js';
 import { VICTORY } from '../../ui/victory.js';
+import { ENTRANCE_LINES, entranceOffset, drawEntrance } from './EntranceFx.js';
+import { drawLavaPools, drawPending, drawSummons, drawFighterMarks } from './TrioFx.js';
 
 /**
  * Phaser 3 battle scene: Shinjuku stage, interpolated fighters,
@@ -109,10 +111,8 @@ export class BattleScene extends PhaserScene {
       const gojo = state.fighters.find((f) => f.characterId === 'gojo');
       target = gojo ? { zoom: 1.45, cx: gojo.x, cy: gojo.y - 140 }
         : { zoom: 1, cx: 640, cy: 360 };
-    } else if (state.phase === 'transition') {
-      const tr = state.transition;
-      const k = tr ? tr.tick / tr.totalTicks : 0;
-      target = { zoom: 0.82 + Math.sin(k * Math.PI) * -0.06 + k * 0.18, cx: 640, cy: 350 };
+    } else if (state.phase === 'entrance') {
+      target = { zoom: 0.94, cx: 640, cy: 350 };
     } else if (intro && this.introFx) {
       target = this.introFx.cameraTarget(intro, state.fighters);
     } else if (state.fighters.length >= 2) {
@@ -243,6 +243,28 @@ export class BattleScene extends PhaserScene {
         }
         break;
       }
+      case 'shunpo': {
+        soundFX.dash();
+        // Afterimages along the teleport path + vanish/appear rings.
+        for (let i = 0; i <= 4; i += 1) {
+          const gx = event.fromX + (event.x - event.fromX) * (i / 4);
+          this.impactFx.ring(gx, event.y - 70, {
+            color: 0xbfe9ff, maxRadius: 46 - i * 5, width: 3.4, speed: 9,
+          });
+          this.spawnSparks(gx, event.y - 70, 0xbfe9ff, 4);
+        }
+        if (this.manga) this.manga.speedLines(event.x, event.y - 80, { intensity: 0.9 });
+        break;
+      }
+      case 'double-jump':
+        soundFX.jump();
+        this.impactFx.ring(event.x, event.y + 4, { color: 0xffffff, maxRadius: 66, width: 4, speed: 10 });
+        break;
+      case 'tech-roll':
+        soundFX.dash();
+        this.spawnDust(event.x, ARENA.groundY, 10);
+        this.spawnDamageNumber(event.x, event.y - 150, '受身!', false);
+        break;
       case 'dash':
         soundFX.dash();
         if (this.manga) this.manga.speedLines(event.x, event.y - 80, { intensity: 0.55 });
@@ -271,6 +293,35 @@ export class BattleScene extends PhaserScene {
           });
           this.impactFx.ring(event.x, event.y - 80, { color: 0x9b4dff, maxRadius: 240, width: 7, speed: 10 });
           if (this.camera) this.camera.addImpact(1.1);
+        }
+        if (event.skillId === 'yuji-black-flash-rush') {
+          // 黑闪连击: lightning domain + ground crack shockwave + 连闪字幕
+          this.impactFx.burst(event.x, event.y, {
+            count: 90, color: [0xff2244, 0x1a050c, 0xffffff], speed: 12, size: 6, streak: true,
+          });
+          this.impactFx.ring(event.x, event.y, { color: 0xff2244, maxRadius: 300, width: 9, speed: 13 });
+          this.impactFx.ring(event.x, ARENA.groundY + 5, { color: 0xff2244, maxRadius: 360, width: 8, speed: 12 });
+          this.impactFx.dust(event.x, ARENA.groundY, { count: 30, spread: 420 });
+          this.spawnDamageNumber(event.x, event.y - 150, '黑闪!黑闪!黑闪!', true);
+          if (this.manga) {
+            this.manga.panelSplit(0xff2244);
+            this.manga.impactFrame(event.x, event.y, { intensity: 2 });
+            this.manga.speedLines(event.x, event.y, { intensity: 2.4, color: 0xff2244 });
+          }
+          if (this.camera) this.camera.addImpact(1.2);
+        }
+        if (event.skillId === 'sukuna-cleave') {
+          // 捌命中: multi-slash cutting + lingering slash scars
+          this.clawMarks = this.clawMarks || [];
+          for (let i = 0; i < 3; i += 1) {
+            this.clawMarks.push({ x: event.x + (i - 1) * 26, y: event.y + (i - 1) * 18, life: 1 });
+          }
+          if (this.clawMarks.length > 9) this.clawMarks.splice(0, this.clawMarks.length - 9);
+          this.impactFx.burst(event.x, event.y, {
+            count: 46, color: [0xff3355, 0x1a050c, 0xffffff], speed: 10, size: 5, streak: true,
+          });
+          this.spawnDamageNumber(event.x, event.y - 110, '捌', true);
+          if (this.manga) this.manga.speedLines(event.x, event.y, { intensity: 1.6, color: 0xff3355 });
         }
         if (event.skillId === 'yuji-blood-edge') {
           // Blood blade bursts on impact: blood spray + slash ring.
@@ -411,7 +462,102 @@ export class BattleScene extends PhaserScene {
       }
       case 'block':
         soundFX.block();
-        this.spawnSparks(event.x, event.y, 0x66ccff, 7);
+        this.spawnSparks(event.x, event.y, 0xffd94d, 12);
+        this.spawnDamageNumber(event.x, event.y - 30, `-${event.damage}`, false);
+        this.impactFx.ring(event.x, event.y, {
+          color: 0xffd94d, maxRadius: 62, width: 4, speed: 10,
+        });
+        break;
+      case 'guard-break': {
+        soundFX.blackFlash(3);
+        const label = event.cause === 'blackflash' ? '黑闪破防!'
+          : event.cause === 'unblockable' ? '不可防御・破防!' : '破防!';
+        this.spawnDamageNumber(event.x, event.y - 90, label, true);
+        this.impactFx.burst(event.x, event.y, {
+          count: 44, color: [0xffd94d, 0xffffff, 0xff2244], speed: 10, size: 5, streak: true,
+        });
+        this.impactFx.ring(event.x, event.y, {
+          color: 0xffd94d, maxRadius: 170, width: 8, speed: 12,
+        });
+        if (this.manga) {
+          this.manga.impactFrame(event.x, event.y, { intensity: 1.5 });
+          this.manga.speedLines(event.x, event.y, { intensity: 1.8, color: 0xffd94d });
+        }
+        if (this.camera) this.camera.addImpact(0.8);
+        this.cameras.main.flash(140, 255, 217, 77, false);
+        break;
+      }
+      case 'purple-burst':
+        this.impactFx.burst(event.x, event.y, {
+          count: 80, color: [0x9b30ff, 0xc77dff, 0x2a0a4a, 0xffffff], speed: 11, size: 6, streak: true,
+        });
+        this.impactFx.ring(event.x, event.y, {
+          color: 0x9b30ff, maxRadius: 260, width: 9, speed: 12,
+        });
+        this.spawnDamageNumber(event.x, event.y - 110, '虚式・茈 二段爆裂', true);
+        if (this.camera) this.camera.addImpact(1);
+        break;
+      case 'domain-attack': {
+        const colors = { 'info-pillar': [0x9fe0ff, 0xffffff, 0x57c8ff],
+          'slash-sweep': [0xff2244, 0xffffff, 0x2a0a12],
+          'soul-fist': [0x57c8ff, 0xffffff, 0xffd94d],
+          'sword-rain': [0xdfe9ff, 0x9fe0ff, 0xffffff],
+          'giant-hand': [0xb8c4d8, 0xffffff, 0x6a7a94],
+          'magma-pillar': [0xff7a1f, 0xffc21f, 0xff3a00],
+          'gravity-pillar': [0x9b30ff, 0x2a0a4a, 0xc77dff] };
+        const cols = colors[event.kind] || [0xffd94d, 0xffffff];
+        this.impactFx.burst(event.x, ARENA.groundY - 90, {
+          count: 60, color: cols, speed: 10, size: 6, streak: true });
+        this.impactFx.ring(event.x, ARENA.groundY - 30, {
+          color: cols[0], maxRadius: event.radius || 150, width: 8, speed: 12 });
+        if (event.kind === 'slash-sweep' && this.manga) {
+          this.manga.speedLines(event.x, ARENA.groundY - 120, { intensity: 2, color: 0xff2244 });
+        }
+        if (this.camera) this.camera.addImpact(0.7);
+        soundFX.skill('skill');
+        break;
+      }
+      case 'eruption':
+        this.impactFx.burst(event.x, ARENA.groundY - 70, {
+          count: 55, color: [0xff7a1f, 0xffc21f, 0x3a0d02], speed: 10, size: 6, streak: true });
+        this.spawnDust(event.x, ARENA.groundY, 14);
+        if (this.camera) this.camera.addImpact(0.6);
+        break;
+      case 'soul-detonate':
+        this.spawnDamageNumber(event.x, event.y - 60, `灵魂刻印引爆 x${event.marks}!`, true);
+        this.impactFx.burst(event.x, event.y, {
+          count: 70, color: [0xb8c4d8, 0xffffff, 0x57c8ff], speed: 11, size: 6, streak: true });
+        break;
+      case 'clone-swap':
+        this.spawnDamageNumber(event.x, event.y - 170, '换位!', true);
+        this.impactFx.ring(event.fromX, event.fromY - 80, { color: 0xb8c4d8, maxRadius: 110, width: 5, speed: 10 });
+        this.impactFx.ring(event.x, event.y - 80, { color: 0xffffff, maxRadius: 130, width: 6, speed: 11 });
+        break;
+      case 'gravity-switch':
+        this.spawnDamageNumber(event.x, event.y - 60,
+          event.state === 'float' ? '重力・浮空!' : '重力・压地!', true);
+        break;
+      case 'summon-down':
+        this.impactFx.burst(event.x, event.y, {
+          count: 46, color: [0x9b30ff, 0xc88a7a, 0xffffff], speed: 9, size: 5.5, streak: true });
+        break;
+      case 'summon-attack':
+        this.spawnSparks(event.targetX, event.targetY, 0xc77dff, 8);
+        break;
+      case 'lava-burn':
+        this.spawnSparks(event.x, event.y, 0xff7a1f, 6);
+        this.spawnDamageNumber(event.x, event.y - 24, `-${event.damage}`, false);
+        break;
+      case 'uzumaki-absorb':
+        this.spawnDamageNumber(event.x, event.y - 70, `漩涡吸收 +${event.bonus}!`, true);
+        this.impactFx.ring(event.x, event.y, { color: 0x9b30ff, maxRadius: 220, width: 8, speed: 10 });
+        break;
+      case 'mahito-form':
+        this.spawnDamageNumber(event.x, event.y - 220, '遍杀即灵体!', true);
+        break;
+      case 'void-zone-damage':
+        this.spawnSparks(event.x, event.y, 0xc77dff, 8);
+        this.spawnDamageNumber(event.x, event.y - 24, `-${event.damage}`, false);
         break;
       case 'bounce':
       case 'knockdown':
@@ -489,6 +635,35 @@ export class BattleScene extends PhaserScene {
         break;
       }
       case 'projectile-spawn':
+        if (event.skillId === 'yuji-black-flash-rush') {
+          // 黑闪连击: lightning domain + ground crack shockwave + 连闪字幕
+          this.impactFx.burst(event.x, event.y, {
+            count: 90, color: [0xff2244, 0x1a050c, 0xffffff], speed: 12, size: 6, streak: true,
+          });
+          this.impactFx.ring(event.x, event.y, { color: 0xff2244, maxRadius: 300, width: 9, speed: 13 });
+          this.impactFx.ring(event.x, ARENA.groundY + 5, { color: 0xff2244, maxRadius: 360, width: 8, speed: 12 });
+          this.impactFx.dust(event.x, ARENA.groundY, { count: 30, spread: 420 });
+          this.spawnDamageNumber(event.x, event.y - 150, '黑闪!黑闪!黑闪!', true);
+          if (this.manga) {
+            this.manga.panelSplit(0xff2244);
+            this.manga.impactFrame(event.x, event.y, { intensity: 2 });
+            this.manga.speedLines(event.x, event.y, { intensity: 2.4, color: 0xff2244 });
+          }
+          if (this.camera) this.camera.addImpact(1.2);
+        }
+        if (event.skillId === 'sukuna-cleave') {
+          // 捌命中: multi-slash cutting + lingering slash scars
+          this.clawMarks = this.clawMarks || [];
+          for (let i = 0; i < 3; i += 1) {
+            this.clawMarks.push({ x: event.x + (i - 1) * 26, y: event.y + (i - 1) * 18, life: 1 });
+          }
+          if (this.clawMarks.length > 9) this.clawMarks.splice(0, this.clawMarks.length - 9);
+          this.impactFx.burst(event.x, event.y, {
+            count: 46, color: [0xff3355, 0x1a050c, 0xffffff], speed: 10, size: 5, streak: true,
+          });
+          this.spawnDamageNumber(event.x, event.y - 110, '捌', true);
+          if (this.manga) this.manga.speedLines(event.x, event.y, { intensity: 1.6, color: 0xff3355 });
+        }
         if (event.skillId === 'yuji-blood-edge') {
           // Blood blade leaves the hand: blood spray + slash ring.
           this.impactFx.burst(event.x, event.y, {
@@ -573,23 +748,6 @@ export class BattleScene extends PhaserScene {
         }
         this.cameras.main.flash(120, 255, 40, 70, false);
         soundFX.blackFlash(event.chain);
-        break;
-      case 'stage-transition':
-        if (this.manga) {
-          this.manga.panelSplit(0xffffff);
-          this.manga.impactFrame(640, 360, { intensity: 1.5 });
-          this.manga.speedLines(640, 360, { intensity: 1.8 });
-          this.manga.inkBurst(640, 620, { intensity: 1.6 });
-        }
-        if (this.camera) this.camera.addShake(9);
-        soundFX.hit(true);
-        break;
-      case 'stage-transition-switch':
-        if (this.manga) {
-          this.manga.panelSplit(0x57c8ff);
-          this.manga.speedLines(640, 360, { intensity: 1.4, inward: true });
-        }
-        this.cameras.main.flash(260, 255, 255, 255, false);
         break;
       case 'destruction-stage':
         // Street visibly worsens: dust falls across the stage.
@@ -859,6 +1017,61 @@ export class BattleScene extends PhaserScene {
     }
   }
 
+  #drawEntranceText(state) {
+    if (!this.entranceTexts) this.entranceTexts = {};
+    const active = state.phase === 'entrance' && state.entrance;
+    const seen = new Set();
+    if (active) {
+      const k = Math.min(1, state.phaseTick / state.entrance.totalTicks);
+      const scale = this.camScale ?? this.viewScale;
+      for (const slot of state.entrance.slots) {
+        const f = state.fighters.find((x) => x.slot === slot);
+        if (!f) continue;
+        seen.add(slot);
+        let txt = this.entranceTexts[slot];
+        if (!txt) {
+          txt = this.add.text(0, 0, '', {
+            fontFamily: 'Arial, sans-serif', fontSize: '44px', fontStyle: 'bold',
+            color: '#ffffff', stroke: '#0a0c1c', strokeThickness: 7, align: 'center',
+          }).setOrigin(0.5, 1).setDepth(6);
+          this.entranceTexts[slot] = txt;
+        }
+        const info = ENTRANCE_LINES[f.characterId] || { name: f.characterId, line: '', color: '#fff' };
+        const label = `${info.name}（${f.name}）\n${info.line}`;
+        if (txt.text !== label) txt.setText(label);
+        txt.setColor(info.color);
+        const slide = Math.min(1, k * 2.4);
+        txt.setPosition(
+          (this.camOx ?? this.offsetX) + f.x * scale,
+          (this.camOy ?? this.offsetY) + (f.y - 236 - (1 - slide) * 34) * scale,
+        );
+        txt.setScale(scale * (0.72 + slide * 0.28));
+        txt.setAlpha(Math.min(1, k * 3) * (k > 0.9 ? (1 - k) / 0.1 : 1));
+        txt.setVisible(true);
+      }
+      // skip hint
+      let hint = this.entranceTexts.hint;
+      if (!hint) {
+        hint = this.add.text(0, 0, '按任意键跳过入场', {
+          fontFamily: 'Arial, sans-serif', fontSize: '19px',
+          color: '#cfd6ff', stroke: '#0a0c1c', strokeThickness: 4,
+        }).setOrigin(0.5, 0).setDepth(6);
+        this.entranceTexts.hint = hint;
+      }
+      seen.add('hint');
+      const scale2 = this.camScale ?? this.viewScale;
+      hint.setPosition((this.camOx ?? this.offsetX) + 640 * scale2,
+        (this.camOy ?? this.offsetY) + 664 * scale2);
+      hint.setScale(scale2);
+      hint.setVisible(true);
+    }
+    for (const key of Object.keys(this.entranceTexts)) {
+      if (!seen.has(Number(key)) && !seen.has(key)) {
+        this.entranceTexts[key].setVisible(false);
+      }
+    }
+  }
+
   update(time) {
     // Frame monitor + per-segment error isolation: one bad draw call
     // must never freeze the game or erase the fighters.
@@ -914,9 +1127,14 @@ export class BattleScene extends PhaserScene {
           && (state.team
             ? fighter.side === state.winnerSide
             : fighter.slot === state.winnerSlot);
-        const drawFighter = isWinner
+        let drawFighter = isWinner
           ? { ...fighter, state: 'victory', stateTick: state.phaseTick }
           : recoil ? { ...fighter, x: fighter.x + recoil } : fighter;
+        if (state.phase === 'entrance' && state.entrance?.slots.includes(fighter.slot)) {
+          const k = Math.min(1, state.phaseTick / state.entrance.totalTicks);
+          const off = entranceOffset(fighter.characterId, k, fighter.facing);
+          drawFighter = { ...drawFighter, x: fighter.x + off.dx, y: fighter.y + off.dy };
+        }
         guard(`fighter-${drawFighter.characterId}`, () => this.animator.draw(this.fighterG, drawFighter, time));
       }
     }
@@ -934,7 +1152,33 @@ export class BattleScene extends PhaserScene {
       this.skillFx.drawKashimoCast(this.fxG, activeFighters, time);
       this.skillFx.drawMahitoCast(this.fxG, activeFighters, time);
       this.skillFx.drawKenjakuCast(this.fxG, activeFighters, time);
+      drawLavaPools(this.fxG, state.lavaPools, ARENA.groundY, time);
+      drawPending(this.fxG, state.pendingAttacks, ARENA.groundY, time);
+      drawSummons(this.fxG, state.summons, time);
+      drawFighterMarks(this.fxG, activeFighters, time);
       this.skillFx.drawProjectiles(this.fxG, state.projectiles, time);
+      for (const zone of state.voidZones || []) {
+        const frac = Math.max(0, Math.min(1, zone.remainingTicks / 120));
+        this.fxG.fillStyle(0x2a0a4a, 0.5 * frac + 0.15);
+        this.fxG.fillEllipse(zone.x, ARENA.groundY + 6, zone.radius * 2, 44);
+        this.fxG.lineStyle(3, 0x9b30ff, 0.75 * frac + 0.2);
+        this.fxG.strokeEllipse(zone.x, ARENA.groundY + 6, zone.radius * 2, 44);
+        for (let i = 0; i < 7; i += 1) {
+          const px = zone.x - zone.radius + ((i * 53 + time * 0.06) % (zone.radius * 2));
+          const py = ARENA.groundY - ((time * 0.05 + i * 29) % 90);
+          this.fxG.fillStyle(0xc77dff, 0.7 * frac);
+          this.fxG.fillCircle(px, py, 3.4);
+        }
+      }
+      if (state.phase === 'entrance' && state.entrance) {
+        const k = Math.min(1, state.phaseTick / state.entrance.totalTicks);
+        for (const slot of state.entrance.slots) {
+          const f = state.fighters.find((x) => x.slot === slot);
+          if (!f) continue;
+          const off = entranceOffset(f.characterId, k, f.facing);
+          drawEntrance(this.fxG, { ...f, x: f.x + off.dx, y: f.y + off.dy }, k, time);
+        }
+      }
       if (this.domainVisual && this.domainVisual.skillId === 'yuta-true-love') {
         this.skillFx.drawYutaDomainForeground(this.fxG,
           { ...this.domainVisual.domain, ageTicks: this.domainVisual.ageTicks },
@@ -942,6 +1186,7 @@ export class BattleScene extends PhaserScene {
       }
     });
     guard('nameplates', () => this.#drawNameplates(state));
+    guard('entrance-text', () => this.#drawEntranceText(state));
     this.effects = this.effects.filter((fx) => fx.life > 0);
     for (const fx of this.effects) {
       fx.life -= fx.decay;
