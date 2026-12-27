@@ -735,7 +735,19 @@ const network = new NetworkSync(socket, {
           : `开战：${keyName('attack')} 普攻（第三击后 ${keyName('blackflash')} 黑闪），${keyName('skill1')}/${keyName('skill2')} 技能，${keyName('special')} 特殊，${keyName('ultimate')} 奥义，${keyName('domain')} 领域，${keyName('rct')} 反转术式，T 被动自动生效。`);
     }
   },
-  onState: (snapshot) => { updateHud(snapshot); evaluateHints(snapshot); },
+  // v2.32.4 antifreeze: HUD DOM writes at 30Hz (phase changes and
+  // settlement always immediate) — 60Hz full HUD rewrites were a
+  // jank/freeze source on weaker machines.
+  onState: (snapshot) => {
+    if (snapshot.phase !== 'fight' || (snapshot.tick || 0) % 2 === 0) {
+      updateHud(snapshot);
+    }
+    evaluateHints(snapshot);
+  },
+  onStale: (stale) => {
+    if (stale) showBanner('⚠ 连接中断，正在等待服务器…', 0);
+    else showBanner('已恢复连接', 900);
+  },
   onEvent: (event) => {
     if (battleScene) battleScene.handleEvent(event);
     if (event.type === 'team-swap') {

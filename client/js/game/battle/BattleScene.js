@@ -801,8 +801,9 @@ export class BattleScene extends PhaserScene {
         soundFX.hit(event.final);
         ultimateStageFx(this, event, event.stage);
         if (event.hitstop) {
-          this.freezeUntil = Math.max(this.freezeUntil,
-            performance.now() + event.hitstop * 16.7);
+          this.freezeUntil = Math.min(performance.now() + 260, Math.max(
+            this.freezeUntil,
+            performance.now() + Math.min(16, event.hitstop) * 16.7));
         }
         if (event.final) this.cameras.main.flash(200, 255, 244, 230, false);
         break;
@@ -1089,8 +1090,9 @@ export class BattleScene extends PhaserScene {
         soundFX.blackFlash(event.chain);
         break;
       case 'hitstop': // 顿帧分级: freeze pose + graded shake + directional sparks
-        this.freezeUntil = Math.max(this.freezeUntil,
-          performance.now() + event.frames * 16.7);
+        this.freezeUntil = Math.min(performance.now() + 260, Math.max(
+          this.freezeUntil,
+          performance.now() + Math.min(16, event.frames || 0) * 16.7));
         if (this.camera) this.camera.addShake(
           event.grade === 'ultimate' ? 12 : event.grade === 'heavy' ? 7 : 2.6);
         this.impactFx.burst(event.x + (event.dir || 1) * 26, event.y, {
@@ -2139,6 +2141,24 @@ export class BattleScene extends PhaserScene {
   }
 
   update(time) {
+    // v2.32.4 antifreeze: Phaser's RAF loop dies permanently if a
+    // scene update throws — the classic "screen suddenly frozen
+    // forever". The whole frame is wrapped; segment guards inside
+    // keep one bad draw from erasing the rest.
+    try {
+      this.#updateFrame(time);
+    } catch (err) {
+      if (!this.perf) this.perf = { frames: 0, slow: 0, errors: 0, lastLog: 0 };
+      this.perf.errors += 1;
+      if (performance.now() - this.perf.lastLog > 2000) {
+        this.perf.lastLog = performance.now();
+        console.error('[shinjuku] frame error (recovered):', err);
+      }
+      this.freezeUntil = 0;
+    }
+  }
+
+  #updateFrame(time) {
     // Frame monitor + per-segment error isolation: one bad draw call
     // must never freeze the game or erase the fighters.
     const frameStart = performance.now();
@@ -2158,19 +2178,26 @@ export class BattleScene extends PhaserScene {
     if (!this.network) return;
     const state = this.network.getRenderState();
     if (!state) return;
-    this.#applyCamera(state);
-    guard('pixelFx', () => this.pixelFx.update());
-    if (this.stage && state.destruction) {
-      this.stage.setDestruction(state.destruction.stage);
-      this.stage.setInteractions(state.interactions);
-      if (state.mapId) this.stage.setMap(state.mapId);
-      if (state.stageProps) this.stage.setStageProps(state.stageProps);
+    guard('camera', () => this.#applyCamera(state));
+    // Adaptive FX: sustained slow frames shed pixel/manga layers
+    // instead of spiralling into a slideshow.
+    if (!this._lowFx || this.perf.frames % 2 === 0) {
+      guard('pixelFx', () => this.pixelFx.update());
     }
+    guard('stageState', () => {
+      if (this.stage && state.destruction) {
+        this.stage.setDestruction(state.destruction.stage);
+        this.stage.setInteractions(state.interactions);
+        if (state.mapId) this.stage.setMap(state.mapId);
+        if (state.stageProps) this.stage.setStageProps(state.stageProps);
+      }
+    });
 
     // Domain interior replaces the whole background behind fighters
     guard('domain', () => this.#updateDomainVisual(state, time));
 
     // Shadows
+    guard('shadows', () => {
     this.shadowG.clear();
     for (const fighter of state.fighters.filter((x) => x.active !== false)) {
       const floorY = fighter.floorY ?? ARENA.groundY;
@@ -2179,6 +2206,7 @@ export class BattleScene extends PhaserScene {
       this.shadowG.fillStyle(0x000000, 0.42 * scale);
       this.shadowG.fillEllipse(fighter.x, floorY + 12, 92 * scale, 17 * scale);
     }
+    });
 
     // 击飞轨迹残影: launched fighters leave fading rings along the arc.
     if (time - (this._trailAt || 0) > 70) {
@@ -2447,9 +2475,9 @@ export class BattleScene extends PhaserScene {
         }
       }
     });
-    if (this.manga && this.mangaG) {
+    if (this.manga && this.mangaG && (!this._lowFx || this.perf.frames % 2 === 0)) {
       this.mangaG.clear();
-      this.manga.update();
+      guard('manga', () => this.manga.update());
       this.manga.draw(this.mangaG, time);
       // 奥义技能名特写字: slanted thick-stroke + red/blue offset.
       const cl = this.manga.cutInLabel;
@@ -2495,6 +2523,14 @@ export class BattleScene extends PhaserScene {
     });
     const frameMs = performance.now() - frameStart;
     if (frameMs > 34) this.perf.slow += 1;
+    this._frameEma = this._frameEma === undefined
+      ? frameMs : this._frameEma * 0.95 + frameMs * 0.05;
+    if (!this._lowFx && this._frameEma > 26 && this.perf.frames > 120) {
+      this._lowFx = true;
+      console.warn('[shinjuku] adaptive FX: low mode on');
+    } else if (this._lowFx && this._frameEma < 15) {
+      this._lowFx = false;
+    }
     if (this.perf.frames % 300 === 0) {
       window.__shinjukuPerf = { ...this.perf, lastFrameMs: Math.round(frameMs) };
       if (this.perf.slow > 30 || this.perf.errors > 0) {

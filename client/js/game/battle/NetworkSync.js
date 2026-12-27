@@ -8,7 +8,7 @@ import { PlayerController } from './PlayerController.js';
  * - Discrete events (hit/block/KO) are forwarded immediately for FX.
  */
 export class NetworkSync {
-  constructor(socketClient, { onStart, onState, onEvent, onClosed, onRematchVotes }) {
+  constructor(socketClient, { onStart, onState, onEvent, onClosed, onRematchVotes, onStale }) {
     this.socket = socketClient.socket;
     this.controller = new PlayerController();
     this.active = false;
@@ -17,7 +17,17 @@ export class NetworkSync {
     this.snapshots = []; // [{ receivedAt, snapshot }]
     this.latest = null;
     this.inputTimer = null;
-    this.callbacks = { onStart, onState, onEvent, onClosed, onRematchVotes };
+    this.callbacks = { onStart, onState, onEvent, onClosed, onRematchVotes, onStale };
+    this.lastStateAt = 0;
+    this.stale = false;
+
+    // v2.32.4 antifreeze: a throwing UI/FX callback must not break
+    // snapshot processing (frozen HUD/screen while sim runs on).
+    this.safe = (label, fn, arg) => {
+      try { if (fn) fn(arg); } catch (err) {
+        console.error(`[shinjuku] ${label} callback error (recovered):`, err);
+      }
+    };
 
     this.socket.on('battle:start', (payload) => {
       this.youSlot = payload.youSlot;
@@ -27,31 +37,39 @@ export class NetworkSync {
       this.controller.enabled = true;
       this.controller.attach();
       this.#startInputLoop();
-      this.callbacks.onStart(payload);
+      this.lastStateAt = performance.now();
+      this.safe('onStart', this.callbacks.onStart, payload);
     });
 
     this.socket.on('battle:state', (snapshot) => {
       if (!this.active) return;
+      this.lastStateAt = performance.now();
+      if (this.stale) {
+        this.stale = false;
+        this.safe('onStale', this.callbacks.onStale, false);
+      }
       this.latest = snapshot;
       this.snapshots.push({ receivedAt: performance.now(), snapshot });
       const cutoff = performance.now() - 600;
       while (this.snapshots.length > 2 && this.snapshots[0].receivedAt < cutoff) {
         this.snapshots.shift();
       }
-      this.callbacks.onState(snapshot);
+      this.safe('onState', this.callbacks.onState, snapshot);
     });
 
     this.socket.on('battle:event', (event) => {
-      if (this.active) this.callbacks.onEvent(event);
+      if (this.active) this.safe('onEvent', this.callbacks.onEvent, event);
     });
 
     this.socket.on('battle:rematch-votes', ({ votes }) => {
-      this.callbacks.onRematchVotes(votes, this.latest);
+      try { this.callbacks.onRematchVotes(votes, this.latest); } catch (err) {
+        console.error('[shinjuku] onRematchVotes error (recovered):', err);
+      }
     });
 
     this.socket.on('battle:closed', (payload) => {
       this.stop();
-      this.callbacks.onClosed(payload);
+      this.safe('onClosed', this.callbacks.onClosed, payload);
     });
   }
 
@@ -59,6 +77,13 @@ export class NetworkSync {
     this.#stopInputLoop();
     this.inputTimer = setInterval(() => {
       if (!this.active) return;
+      // Snapshot stale watchdog: server stall / dropped connection
+      // used to look like a frozen screen with no explanation.
+      if (!this.stale && this.lastStateAt
+        && performance.now() - this.lastStateAt > 2500) {
+        this.stale = true;
+        this.safe('onStale', this.callbacks.onStale, true);
+      }
       this.seq += 1;
       this.socket.emit('battle:input', {
         seq: this.seq,
@@ -75,6 +100,8 @@ export class NetworkSync {
 
   stop() {
     this.active = false;
+    this.stale = false;
+    this.lastStateAt = 0;
     this.controller.enabled = false;
     this.controller.detach();
     this.#stopInputLoop();

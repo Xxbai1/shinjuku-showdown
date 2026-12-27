@@ -521,19 +521,76 @@ class BattleSimulation {
   }
 
   tick() {
-    // Watchdog: cinematic phases must never soft-lock the match.
-    const caps = { 'fated-title': 400, intro: 2400, 'fated-line': 400, countdown: 400, 'team-swap': 600, 'domain-cinematic': 420, entrance: 400 };
-    if (caps[this.phase] && this.phaseTick > caps[this.phase]) {
+    // v2.32.4 antifreeze watchdog: cinematic phases must never
+    // soft-lock the match. Caps sit just above each phase's legit
+    // length (intro QTE max ~1358 ticks, court cinematic 270,
+    // team-swap 300, entrance 150) so a stuck phase recovers in
+    // seconds, not the old 40s intro cap.
+    const caps = { 'fated-title': 300, intro: 1500, 'fated-line': 300, countdown: 300, 'team-swap': 420, 'domain-cinematic': 360, entrance: 300 };
+    const knownPhases = [...Object.keys(caps), 'fight', 'end'];
+    if (!knownPhases.includes(this.phase)
+      || (this.phase === 'intro' && !this.intro)
+      || (caps[this.phase] && this.phaseTick > caps[this.phase])) {
       console.error(`[shinjuku] watchdog force-advance from ${this.phase} tick ${this.phaseTick}`);
       this.transition = null;
       this.intro = null;
+      this.entrance = null;
       if (this.phase === 'team-swap') this.#finishTeamSwap();
       if (this.phase === 'domain-cinematic') this.#finishDomainCinematic(true);
       for (const f of this.fighters) { f.buffer = []; f.input = emptyInput(); }
-      this.phase = 'fight';
-      this.phaseTick = 0;
-      this.events.push({ type: 'fight-start' });
+      if (this.phase !== 'end') {
+        this.phase = 'fight';
+        this.phaseTick = 0;
+        this.events.push({ type: 'fight-start' });
+      }
     }
+    // Freeze-effect clamps: a runaway hitstop/slow-mo value must
+    // never hold the whole screen still.
+    this.hitstopTicks = Math.max(0, Math.min(24, this.hitstopTicks || 0));
+    this.slowmoTicks = Math.max(0, Math.min(90, this.slowmoTicks || 0));
+    if (this.presentationQueue.length > 64) {
+      this.presentationQueue = this.presentationQueue.slice(-64);
+    }
+    this.presentationQueue = this.presentationQueue
+      .filter((q) => q.atTick <= this.tickCount + 600);
+    // Dead-active recovery: a fighter at 0 HP still on the field in
+    // fight phase means some death path was missed (e.g. self-kill
+    // crediting the dead attacker as winner, v2.32.4 root cause).
+    // Legit deaths leave fight phase the same tick, so 30 ticks of
+    // grace is plenty; then force the down/swap/end settlement.
+    if (this.phase === 'fight') {
+      const deadActive = this.fighters.filter(
+        (f) => f.active !== false && f.hp <= 0);
+      if (deadActive.length) {
+        this._deadActiveTicks = (this._deadActiveTicks || 0) + 1;
+        if (this._deadActiveTicks > 30) {
+          this._deadActiveTicks = 0;
+          console.error('[shinjuku] watchdog dead-active recovery',
+            deadActive.map((f) => f.slot));
+          for (const f of deadActive) {
+            f.downAnnounced = false;
+            if (f.fsm.state === 'ko') f.fsm.state = 'idle';
+            this.#onFighterDown(this.nearestEnemy(f), f);
+            if (this.phase !== 'fight') break;
+          }
+        }
+      } else this._deadActiveTicks = 0;
+    } else this._deadActiveTicks = 0;
+    // NaN/Infinity sanitize: one bad division must not poison the
+    // snapshot (JSON turns NaN into null, client math then freezes
+    // the fighter/camera). Reset to spawn/zero instead.
+    for (const f of this.fighters) {
+      if (!Number.isFinite(f.x)) f.x = f.spawnX;
+      if (!Number.isFinite(f.y)) { f.y = ARENA.groundY; f.floorY = ARENA.groundY; }
+      if (!Number.isFinite(f.vx)) f.vx = 0;
+      if (!Number.isFinite(f.vy)) f.vy = 0;
+      if (!Number.isFinite(f.hp)) f.hp = 1;
+      if (!Number.isFinite(f.posture)) f.posture = 0;
+    }
+    this.projectiles = this.projectiles.filter(
+      (p) => Number.isFinite(p.x) && Number.isFinite(p.y));
+    this.summons = this.summons.filter(
+      (s) => Number.isFinite(s.x) && Number.isFinite(s.y));
     const events = this.#step();
     this._inStep = false;
     for (const event of [...events]) {
@@ -5169,7 +5226,18 @@ class BattleSimulation {
       if (d.ownerSlot === defender.slot) this.#endDomain(d);
     }
     if (!this.teamMode) {
-      this.#endRound(attacker ? attacker.slot : null, 'ko');
+      // v2.32.4 root-cause fix: self-kill (prop explosion, own
+      // projectile/DoT) used to credit the DEAD attacker as winner;
+      // relay then swapped the living opponent out and left the
+      // corpse on the field forever (screen soft-lock). A dead or
+      // self attacker can never win: the living opponent does.
+      let winner = attacker;
+      if (!winner || winner === defender || winner.hp <= 0
+        || winner.active === false) {
+        winner = this.nearestEnemy(defender);
+        if (winner && winner.hp <= 0) winner = null;
+      }
+      this.#endRound(winner ? winner.slot : null, 'ko');
       return;
     }
     this.slowmoTicks = Math.max(this.slowmoTicks, 45);
@@ -5199,6 +5267,19 @@ class BattleSimulation {
 
   #endRound(winnerSlot, reason, winnerSide = null) {
     if (this.phase === 'end' || this.phase === 'team-swap') return;
+    // v2.32.4 guard: a dead fighter can never be declared winner.
+    // Living opponent wins instead; both dead = draw (double swap).
+    if (winnerSlot) {
+      const w = this.fighters[winnerSlot - 1];
+      if (!w || w.hp <= 0) {
+        const alive = this.fighters.filter(
+          (f) => f.active !== false && f.hp > 0 && f !== w);
+        const opp = w
+          ? alive.find((f) => f.side !== w.side) || alive[0]
+          : alive[0];
+        winnerSlot = opp ? opp.slot : null;
+      }
+    }
     if (this.relayMode) {
       const winner = winnerSlot ? this.fighters[winnerSlot - 1] : null;
       const loserSides = winner
@@ -5289,6 +5370,22 @@ class BattleSimulation {
   #finishTeamSwap() {
     if (!this.teamSwap) return;
     const { fallen } = this.teamSwap;
+    // v2.32.4 guard: any active fighter at 0 HP who is not in the
+    // fallen list (missed death registration) joins it now if a
+    // teammate can replace them, instead of re-entering as a corpse.
+    for (const f of this.fighters) {
+      if (f.active === false || f.hp > 0) continue;
+      if (fallen.some((x) => x.slot === f.slot)) continue;
+      const next = this.relayNext(f.side);
+      if (next) {
+        fallen.push({
+          slot: f.slot, name: f.name, characterId: f.characterId,
+          nextSlot: next.fighter.slot, nextName: next.fighter.name,
+          nextId: next.fighter.characterId, nextIndex: next.index,
+          side: f.side,
+        });
+      }
+    }
     for (const entry of fallen) {
       const team = this.teams.find((t) => t.side === entry.side);
       const old = this.fighters[entry.slot - 1];
@@ -5303,6 +5400,7 @@ class BattleSimulation {
       const fresh = this.fighters[entry.nextSlot - 1];
       fresh.active = true;
       fresh.queueState = 'active';
+      fresh.downAnnounced = false;
       fresh.hp = fresh.maxHp; // next human enters at full HP
       fresh.energy.value = 100;
       this.#initMeta(fresh);
@@ -5339,6 +5437,7 @@ class BattleSimulation {
       f.status.remove('guaranteed-hit');
       f.status.remove('domain');
       f.fsm.state = 'idle'; f.fsm.stateTick = 0;
+      if (f.hp > 0) f.downAnnounced = false;
       this.#initMeta(f);
     }
     this.teamSwap = null;

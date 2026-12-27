@@ -40,6 +40,9 @@ function registerSocketHandlers(io, roomManager) {
   const battleManager = new BattleManager({
     onSnapshot: (room, snapshot) => emitToRoom(room, 'battle:state', snapshot),
     onEvent: (room, event) => emitToRoom(room, 'battle:event', event),
+    // v2.32.4: unrecoverable sim error closes that one battle back
+    // to the lobby instead of freezing every screen / crashing.
+    onFatal: (room) => endBattleToLobby(room, 'server-error'),
   });
 
   function startBattle(room) {

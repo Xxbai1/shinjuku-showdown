@@ -15,9 +15,10 @@ const { BotBrain } = require('./BotBrain');
  *   client -> server  battle:leave {}                (back to lobby)
  */
 class BattleManager {
-  constructor({ onSnapshot, onEvent }) {
+  constructor({ onSnapshot, onEvent, onFatal }) {
     this.onSnapshot = onSnapshot;
     this.onEvent = onEvent;
+    this.onFatal = onFatal; // (room) => close battle back to lobby
     this.battles = new Map(); // roomId -> { sim, timer, rematchVotes:Set<slot> }
   }
 
@@ -31,15 +32,52 @@ class BattleManager {
         ? { slot: i + 1, brain: new BotBrain(player.botDifficulty || 'normal') }
         : null))
       .filter(Boolean);
-    const battle = { sim, rematchVotes: new Set(), timer: null, brains };
+    const battle = { sim, rematchVotes: new Set(), timer: null, brains, errors: 0 };
     battle.timer = setInterval(() => {
-      for (const { slot, brain } of brains) {
-        const input = brain.decide(sim, slot);
-        sim.setInput(slot, input.keys, input.pressed);
+      // v2.32.4 antifreeze: one room throwing must never crash the
+      // whole server process (every screen froze + Render restart).
+      // Isolate bot brains, tick, events and snapshot separately;
+      // recover in place, and only close the battle to the lobby
+      // after repeated consecutive failures.
+      try {
+        for (const { slot, brain } of brains) {
+          try {
+            const input = brain.decide(sim, slot);
+            sim.setInput(slot, input.keys, input.pressed);
+          } catch (err) {
+            console.error(`[shinjuku] bot brain error room ${room.id}:`, err);
+          }
+        }
+        const events = sim.tick();
+        for (const event of events) {
+          try { this.onEvent(room, event); } catch (err) {
+            console.error(`[shinjuku] event emit error room ${room.id}:`, err);
+          }
+        }
+        this.onSnapshot(room, sim.snapshot());
+        battle.errors = 0;
+      } catch (err) {
+        battle.errors += 1;
+        console.error(`[shinjuku] battle tick error room ${room.id} `
+          + `(${battle.errors} consecutive):`, err);
+        // In-place recovery: drop freeze effects / stuck cinematics
+        // so the next tick can advance the match again.
+        try {
+          sim.hitstopTicks = 0;
+          sim.slowmoTicks = 0;
+          sim.presentationQueue = [];
+          if (!['fight', 'end'].includes(sim.phase)) sim.phaseTick = 99999;
+        } catch { /* sim itself broken; fatal path below */ }
+        if (battle.errors >= 30) {
+          console.error(`[shinjuku] battle room ${room.id} unrecoverable, closing to lobby`);
+          this.stop(room.id);
+          if (this.onFatal) {
+            try { this.onFatal(room); } catch (e) {
+              console.error('[shinjuku] onFatal error:', e);
+            }
+          }
+        }
       }
-      const events = sim.tick();
-      for (const event of events) this.onEvent(room, event);
-      this.onSnapshot(room, sim.snapshot());
     }, 1000 / 60);
     if (battle.timer.unref) battle.timer.unref();
     this.battles.set(room.id, battle);
@@ -49,7 +87,11 @@ class BattleManager {
   input(roomId, slot, payload = {}) {
     const battle = this.battles.get(roomId);
     if (!battle) return;
-    battle.sim.setInput(slot, payload.keys || {}, payload.pressed || []);
+    try {
+      battle.sim.setInput(slot, payload.keys || {}, payload.pressed || []);
+    } catch (err) {
+      console.error(`[shinjuku] battle input error room ${roomId}:`, err);
+    }
   }
 
   /** Returns true when every connected player voted and a fresh
