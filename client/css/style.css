@@ -841,31 +841,6 @@ button.player-slot { text-align:left; font:inherit; color:inherit; width:100%; }
 .player-slot.is-joinable:disabled { cursor:default; opacity:.75; }
 @media (max-width: 720px) { .team-columns { flex-direction:column; } .team-vs { align-self:center; } }
 
-/* In-battle team HUD: all members, both sides */
-.team-hud { position:absolute; top:118px; left:0; right:0; z-index:12;
-  display:flex; justify-content:space-between; padding:0 clamp(10px,3vw,36px);
-  pointer-events:none; }
-.team-hud[hidden] { display:none; }
-.team-hud-side { width:min(300px,38vw); background:rgba(8,10,24,.55);
-  border:1px solid rgba(255,255,255,.14); border-radius:12px; padding:8px 10px; }
-.team-hud-side.is-curse { text-align:right; }
-.team-hud-title { font-weight:900; font-size:13px; letter-spacing:.1em; margin-bottom:5px; }
-.is-school .team-hud-title { color:#9fdcff; }
-.is-curse .team-hud-title { color:#ffb3c2; }
-.team-member { display:flex; align-items:center; gap:7px; font-size:13px; margin:3px 0; }
-.team-hud-side.is-curse .team-member { flex-direction:row-reverse; }
-.team-member .tm-name { min-width:64px; font-weight:700; }
-.team-member.is-you .tm-name { color:#ffd94d; }
-.team-member .tm-track { flex:1; height:9px; border-radius:99px; overflow:hidden;
-  background:rgba(255,255,255,.16); }
-.team-member .tm-track i { display:block; height:100%; border-radius:99px;
-  background:linear-gradient(90deg,#2ee6a8,#57c8ff); transition:width .18s; }
-.is-curse .team-member .tm-track i { background:linear-gradient(90deg,#ff3355,#ff8a3c); }
-.team-member .tm-hp { min-width:38px; font-variant-numeric:tabular-nums; opacity:.9; }
-.team-member.is-down { opacity:.45; }
-.team-member.is-down .tm-name { text-decoration:line-through; }
-.result-team .rt-alive { color:#ffe9a8; font-weight:800; }
-
 /* ---- 车轮战 relay: order strip, swap演出 ---- */
 .mode-card.is-swap { border-style:dashed; }
 .team-order { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:-4px 0 14px;
@@ -1014,3 +989,108 @@ button.player-slot { text-align:left; font:inherit; color:inherit; width:100%; }
   border: 1px solid rgba(255,51,85,.4); border-radius: 999px; padding: 5px 12px;
 }
 .bot-remove:hover { background: rgba(255,51,85,.28); }
+
+/* ===== v2.24.1 多人 UI 紧凑版：贴边、半透明、不挡中央 ===== */
+/* 队列头像条（替代旧顶部大面板+头像两份重复信息） */
+.team-row { align-items:center; flex-wrap:wrap; }
+.queue-label { font-size:11px; font-weight:900; letter-spacing:.08em; color:rgba(220,230,255,.75);
+  background:rgba(5,6,15,.45); padding:2px 7px; border-radius:99px; white-space:nowrap; }
+.queue-chip { display:inline-flex; align-items:center; gap:5px; padding:2px 7px 2px 2px;
+  border-radius:99px; background:rgba(5,6,15,.48); border:1px solid rgba(255,255,255,.14);
+  backdrop-filter:blur(4px); max-width:118px; }
+.queue-chip.is-active { border-color:var(--accent,#ffd94d);
+  box-shadow:0 0 0 1px var(--accent,#ffd94d), 0 0 10px rgba(255,217,77,.35); }
+.queue-chip.is-waiting { opacity:.55; }
+.queue-chip.is-down { opacity:.42; filter:grayscale(1); }
+.queue-chip.is-you .qc-name { color:#ffd94d; }
+.qc-avatar { position:relative; width:24px; height:24px; flex:0 0 24px; border-radius:50%;
+  overflow:hidden; border:1.5px solid var(--accent,#888); background:rgba(0,0,0,.5); }
+.qc-avatar svg { width:100%; height:100%; display:block; }
+.qc-avatar i { position:absolute; right:-1px; bottom:-2px; font-style:normal; font-size:9px;
+  font-weight:900; color:#fff; text-shadow:0 1px 3px #000; line-height:1; }
+.is-down .qc-avatar i { color:#ff4455; font-size:12px; right:5px; bottom:4px; }
+.qc-meta { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.qc-name { font-size:11px; font-weight:800; line-height:1; color:#eef2ff;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:64px;
+  text-shadow:0 1px 4px rgba(0,0,0,.8); }
+.is-down .qc-name { text-decoration:line-through; }
+.qc-track { width:52px; height:4px; border-radius:99px; overflow:hidden;
+  background:rgba(255,255,255,.18); }
+.qc-track i { display:block; height:100%; border-radius:99px;
+  background:linear-gradient(90deg,#2ee6a8,#57c8ff); transition:width .18s; }
+.hud-right .qc-track i { background:linear-gradient(90deg,#ff8a3c,#ff3355); }
+.hud-right .queue-chip { flex-direction:row-reverse; padding:2px 2px 2px 7px; }
+.hud-right .qc-meta { align-items:flex-end; }
+
+/* 多人战斗 HUD 整体压缩（1v1 不受影响） */
+#screen-battle.is-multiplayer .hud { padding:10px clamp(10px,2.5vw,28px); gap:12px; }
+#screen-battle.is-multiplayer .hud-name { font-size:13px; margin-bottom:3px; }
+#screen-battle.is-multiplayer .hp-track { height:17px; }
+#screen-battle.is-multiplayer .posture-track { height:5px; margin-top:3px; }
+#screen-battle.is-multiplayer .energy-track { height:7px; margin-top:3px; }
+#screen-battle.is-multiplayer .team-row { min-height:30px; margin:3px 0 0; gap:5px; }
+#screen-battle.is-multiplayer .status-row { min-height:0; margin-top:3px; gap:4px; }
+#screen-battle.is-multiplayer .status-chip { font-size:10.5px; padding:1px 6px 3px; }
+#screen-battle.is-multiplayer .combo { min-height:0; margin-top:4px;
+  font-size:clamp(18px,2.6vw,26px); }
+#screen-battle.is-multiplayer .combo small { display:inline; margin-left:6px; font-size:11px; }
+#screen-battle.is-multiplayer .hud-timer { font-size:clamp(22px,3.2vw,36px);
+  padding:4px 12px; min-width:64px; border-radius:9px; }
+#screen-battle.is-multiplayer .blackflash-ui { top:104px; padding:3px 8px; }
+/* 技能栏贴左下角缩小，不再居中占底 */
+#screen-battle.is-multiplayer .skill-bar { left:12px; bottom:12px; transform:none; gap:5px; }
+#screen-battle.is-multiplayer.controls-expanded .skill-bar { bottom:52px; }
+#screen-battle.is-multiplayer .skill-slot { width:44px; height:44px; border-radius:9px;
+  background:rgba(5,6,15,.55); }
+#screen-battle.is-multiplayer .skill-slot .skill-icon { font-size:17px; }
+#screen-battle.is-multiplayer .skill-slot .skill-key { font-size:10px; top:2px; left:4px; }
+#screen-battle.is-multiplayer .skill-slot .skill-cost { font-size:10px; bottom:2px; right:4px; }
+/* 提示浮层避开战斗中心：左下技能栏上方 */
+#screen-battle.is-multiplayer .battle-hint { left:12px; bottom:64px; transform:none;
+  max-width:min(46vw,520px); font-size:13px; padding:6px 14px;
+  background:rgba(5,6,15,.62); }
+#screen-battle.is-multiplayer.controls-expanded .battle-hint { bottom:104px; }
+@media (max-width:720px) {
+  #screen-battle.is-multiplayer .skill-slot { width:36px; height:36px; }
+  .queue-chip { max-width:92px; } .qc-track { width:38px; } .qc-name { max-width:44px; }
+}
+
+/* 播报/登场特写：底部带状呈现，不长期压暗中央 */
+.fallen-overlay, .team-swap-overlay {
+  background:linear-gradient(to top, rgba(0,0,0,.55), rgba(0,0,0,0) 46%);
+  padding-bottom:7vh; }
+.fallen-overlay::before, .team-swap-overlay::before { opacity:.14; }
+.fallen-subtitle, .swap-subtitle { font-size:clamp(17px,2.8vw,30px);
+  background:rgba(5,6,15,.5); padding:6px 18px; border-radius:14px;
+  backdrop-filter:blur(3px); }
+.swap-closeup { margin-top:10px; display:grid; align-items:center; column-gap:14px;
+  grid-template-areas:'portrait name' 'portrait side'; grid-template-columns:auto auto;
+  background:rgba(5,6,15,.5); border:1px solid rgba(255,255,255,.16);
+  border-radius:16px; padding:8px 20px 8px 10px; backdrop-filter:blur(4px); }
+.swap-portrait { width:min(92px,18vw); margin:0; grid-area:portrait; }
+.swap-name { font-size:clamp(24px,4vw,40px); text-align:left; grid-area:name; align-self:end; }
+.swap-side { text-align:left; font-size:13px; letter-spacing:.18em; grid-area:side; align-self:start; }
+
+/* 大厅多人槽位紧凑版（人机控件一行不挤） */
+.player-slots.is-multiplayer-lobby { margin:14px 0 4px; }
+.is-multiplayer-lobby .team-columns { gap:10px; }
+.is-multiplayer-lobby .team-column { gap:7px; }
+.is-multiplayer-lobby .team-column-title { font-size:15px; }
+.is-multiplayer-lobby .team-vs { font-size:19px; }
+.is-multiplayer-lobby .player-slot { padding:10px 13px; min-height:0; border-radius:13px; }
+.is-multiplayer-lobby .slot-label { font-size:11px; }
+.is-multiplayer-lobby .slot-name { font-size:19px; margin:5px 0 1px; }
+.is-multiplayer-lobby .slot-character { font-size:13px; margin:0 0 7px; }
+.is-multiplayer-lobby .slot-empty-text { font-size:13px; line-height:1.45; margin:6px 0 0; }
+.is-multiplayer-lobby .ready-badge { padding:2px 9px; font-size:12px; }
+.is-multiplayer-lobby .slot-actions { gap:7px; margin-top:8px; }
+.is-multiplayer-lobby .btn-add-bot, .is-multiplayer-lobby .btn-join-side {
+  margin-top:0; padding:6px 13px; font-size:13px; }
+.is-multiplayer-lobby .bot-controls { gap:6px; margin-top:7px; flex-wrap:nowrap; }
+.is-multiplayer-lobby .bot-badge { margin-top:0; padding:2px 8px; font-size:12px; white-space:nowrap; }
+.is-multiplayer-lobby .bot-controls label { font-size:12px; gap:3px; white-space:nowrap; }
+.is-multiplayer-lobby .bot-controls select { padding:2px 4px; font-size:12.5px; max-width:104px; }
+.is-multiplayer-lobby .bot-remove { padding:3px 9px; font-size:12px; white-space:nowrap; }
+.team-order { padding:7px 10px; gap:6px; font-size:13px; }
+.team-chip { padding:2px 7px; font-size:12.5px; }
+.team-chip button { width:19px; height:19px; font-size:11px; }

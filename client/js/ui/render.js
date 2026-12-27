@@ -178,6 +178,8 @@ export function render(handlers = {}) {
 
   // Player slots: 1v1 two cards; team modes two team columns with
   // clickable empty slots to switch side.
+  $('player-slots').classList.toggle('is-multiplayer-lobby',
+    isTeamMode(room.mode) || isRelayMode(room.mode));
   if (isTeamMode(room.mode) || isRelayMode(room.mode)) {
     const columns = ['school', 'curse'].map((side) => {
       const members = room.players.filter((p) => p.side === side);

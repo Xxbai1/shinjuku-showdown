@@ -1184,13 +1184,25 @@ export class BattleScene extends PhaserScene {
     const youSlot = this.network ? this.network.youSlot : null;
     const me = state.fighters.find((f) => f.slot === youSlot);
     const seen = new Set();
-    for (const f of state.fighters.filter((x) => x.active !== false)) {
+    // 名牌避让：横向接近的角色名牌纵向错开，避免叠字。
+    const activeFighters = state.fighters.filter((x) => x.active !== false);
+    const plateLift = new Map();
+    [...activeFighters].sort((a, b) => a.x - b.x).forEach((f, i, arr) => {
+      let lift = 0;
+      for (let j = 0; j < i; j += 1) {
+        if (Math.abs(arr[j].x - f.x) < 96 && Math.abs(arr[j].y - f.y) < 60) {
+          lift = Math.max(lift, (plateLift.get(arr[j].slot) || 0) + 24);
+        }
+      }
+      plateLift.set(f.slot, lift);
+    });
+    for (const f of activeFighters) {
       seen.add(f.slot);
       let plate = this.nameplates[f.slot];
       if (!plate) {
         plate = this.add.text(0, 0, '', {
-          fontFamily: 'Arial, sans-serif', fontSize: '17px',
-          color: '#ffffff', stroke: '#0a0c1c', strokeThickness: 4,
+          fontFamily: 'Arial, sans-serif', fontSize: '13px',
+          color: '#ffffff', stroke: '#0a0c1c', strokeThickness: 3,
         }).setOrigin(0.5, 1).setDepth(4);
         this.nameplates[f.slot] = plate;
       }
@@ -1204,13 +1216,13 @@ export class BattleScene extends PhaserScene {
       const scale = this.camScale ?? this.viewScale;
       plate.setPosition(
         (this.camOx ?? this.offsetX) + f.x * scale,
-        (this.camOy ?? this.offsetY) + (f.y - 196) * scale,
+        (this.camOy ?? this.offsetY) + (f.y - 188 - (plateLift.get(f.slot) || 0)) * scale,
       );
-      plate.setScale(scale * (isYou ? 1.12 : 1));
-      plate.setAlpha(f.hp > 0 ? 1 : 0.45);
+      plate.setScale(Math.min(scale, 1) * (isYou ? 1.08 : 1));
+      plate.setAlpha(f.hp > 0 ? 0.92 : 0.4);
       // HP bar under the name (arena space, camera-transformed layer).
-      const w = 74; const h = 7;
-      const x = f.x - w / 2; const y = f.y - 190;
+      const w = 54; const h = 5;
+      const x = f.x - w / 2; const y = f.y - 184 - (plateLift.get(f.slot) || 0);
       const pct = Math.max(0, Math.min(1, f.hp / f.maxHp));
       this.fxG.fillStyle(0x0a0c1c, 0.72);
       this.fxG.fillRect(x - 1, y - 1, w + 2, h + 2);

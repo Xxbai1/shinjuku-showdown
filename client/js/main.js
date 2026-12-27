@@ -14,6 +14,8 @@ import { initSettings, openSettings, isSettingsOpen } from './ui/settings.js';
 import { CHARACTER_MECHANICS, STATUS_EFFECTS } from '/shared/status.mjs';
 
 const $ = (id) => document.getElementById(id);
+const escHtml = (v) => String(v ?? '').replace(/[&<>"']/g,
+  (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 window.addEventListener('error', (e) => console.error('[shinjuku] client error', e.message, e.filename, e.lineno));
 window.addEventListener('unhandledrejection', (e) => console.error('[shinjuku] unhandled', e.reason));
 
@@ -250,6 +252,7 @@ function updateHud(snapshot) {
   lastHudAt = nowMs;
   updateGojoHalfBgm(snapshot);
   updateSkillBar(snapshot);
+  $('screen-battle').classList.toggle('is-multiplayer', Boolean(snapshot.team));
   const hudFighters = snapshot.team
     ? [snapshot.fighters.find((f) => f.side === 'school' && f.active !== false),
        snapshot.fighters.find((f) => f.side === 'curse' && f.active !== false)].filter(Boolean)
@@ -301,40 +304,30 @@ function updateHud(snapshot) {
       }
     }
   });
-  // 车轮 HUD: roster pips under each HP bar (active/waiting/down).
-  // 团战 HUD: every member's name + HP bar, both sides.
-  const teamHud = $('team-hud');
+  // 多人 HUD: 紧凑队列头像条贴在各自血条下方（一份信息，不再叠大面板）。
+  // 小头像 + 名字 + 血量细条 + 状态（出战高亮/等待半透明/倒下灰叉）。
   if (snapshot.team) {
-    teamHud.hidden = false;
     for (const side of snapshot.team.sides) {
-      const row = $(`team-hud-${side.side}`);
-      const html = `<div class="team-hud-title">${side.side === 'school' ? '咒术高专' : '诅咒方'} · 存活 ${side.remaining}</div>`
+      const row = $(side.side === 'school' ? 'team-1' : 'team-2');
+      const html = `<span class="queue-label">${side.side === 'school' ? '高专' : '诅咒'} ${side.remaining}</span>`
         + side.members.map((m) => {
           const c = characterById(m.characterId);
-          const pct = Math.max(0, Math.round((m.hp / m.maxHp) * 100));
+          const pct = Math.max(0, Math.min(100, Math.round((m.hp / m.maxHp) * 100)));
           const you = m.slot === getState().youSlot;
-          const stateLabel = m.state === 'down' ? '倒下'
-            : m.state === 'waiting' ? '等待登场' : m.hp;
-          return `<div class="team-member is-${m.state}${you ? ' is-you' : ''}">
-            <span class="tm-name">${m.order ? `${m.order}.` : ''}${c?.nameZh || m.characterId}（${m.name}）${you ? '（你）' : ''}${m.disconnected ? '·断线' : ''}</span>
-            <span class="tm-track"><i style="width:${pct}%"></i></span>
-            <span class="tm-hp">${stateLabel}</span>
-          </div>`;
+          const stateIcon = m.state === 'down' ? '✕' : m.state === 'waiting' ? '◷' : '▶';
+          const title = `${m.order ? `${m.order}. ` : ''}${c?.nameZh || m.characterId}（${m.name}）`
+            + `${you ? '（你）' : ''}${m.disconnected ? ' · 断线' : ''}`
+            + ` · ${m.state === 'down' ? '倒下' : m.state === 'waiting' ? '等待登场' : `出战 HP ${m.hp}`}`;
+          return `<span class="queue-chip is-${m.state}${you ? ' is-you' : ''}" title="${escHtml(title)}"
+            style="--accent:${c?.accent || '#888'}">
+            <span class="qc-avatar">${portraitSvg(m.characterId)}<i>${stateIcon}</i></span>
+            <span class="qc-meta"><span class="qc-name">${escHtml(m.name)}${you ? '·你' : ''}</span>
+            <span class="qc-track"><i style="width:${pct}%"></i></span></span>
+          </span>`;
         }).join('');
       if (row.innerHTML !== html) row.innerHTML = html;
     }
-    // Roster pips under HP bars: school left (team-1), curse right (team-2).
-    for (const side of snapshot.team.sides) {
-      const row = $(side.side === 'school' ? 'team-1' : 'team-2');
-      const html = side.members.map((entry) => {
-        const c = characterById(entry.characterId);
-        return `<span class="team-pip is-${entry.state}" title="${entry.name} · ${c?.nameZh || entry.characterId}"
-          style="--accent:${c?.accent || '#888'}">${portraitSvg(entry.characterId)}<i>${entry.state === 'down' ? '✕' : ''}</i></span>`;
-      }).join('');
-      if (row.innerHTML !== html) row.innerHTML = html;
-    }
   } else {
-    teamHud.hidden = true;
     $('team-1').innerHTML = ''; $('team-2').innerHTML = '';
   }
   const timer = $('hud-timer');
