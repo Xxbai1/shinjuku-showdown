@@ -49,9 +49,15 @@ const keyName = (actionId) => settings.label(actionId);
 
 // ---- 团战倒下播报 / 车轮换人演出（缓速字幕+分段音频+登场特写）----
 const VOICE_NAMES = { gojo: '五条悟', yuji: '虎杖悠仁', yuta: '乙骨忧太',
-  sukuna: '宿傩', mahito: '真人', jogo: '漏瑚', kenjaku: '羂索', kashimo: '鹿紫云一' };
+  sukuna: '宿傩', mahito: '真人', jogo: '漏瑚', kenjaku: '羂索', kashimo: '鹿紫云一',
+  toji: '伏黑甚尔' };
+// Characters with recorded announcement mp3s. Toji has none yet:
+// 车轮播报只显示字幕、不请求缺失文件、不报错（字幕兜底）。
+const VOICE_AVAILABLE = new Set(['gojo', 'yuji', 'yuta', 'sukuna',
+  'mahito', 'jogo', 'kenjaku', 'kashimo']);
 const voiceCache = {};
 function voiceClip(kind, characterId) {
+  if (!VOICE_AVAILABLE.has(characterId)) return null; // 字幕兜底
   const key = `${kind}-${characterId}`;
   if (!voiceCache[key]) {
     voiceCache[key] = new Audio(`/assets/voice/${key}.mp3`);
@@ -70,8 +76,7 @@ function showFighterDown(event) {
   showBanner('K.O.', 900);
   if (!soundFX.muted) {
     const clip = voiceClip('fallen', event.characterId);
-    clip.currentTime = 0;
-    clip.play().catch(() => {});
+    if (clip) { clip.currentTime = 0; clip.play().catch(() => {}); }
   }
   clearTimeout(overlay._hideTimer);
   overlay._hideTimer = setTimeout(() => { overlay.hidden = true; }, 2600);
@@ -86,7 +91,7 @@ function playSwapVoice(fallen) {
   const queue = [
     ...fallen.map((x) => voiceClip('fallen', x.characterId)),
     ...fallen.map((x) => voiceClip('next', x.nextId)),
-  ];
+  ].filter(Boolean); // 无语音角色（如甚尔）跳过音频，字幕照常
   const playNext = (i) => {
     if (token !== swapVoiceToken || i >= queue.length) return;
     const clip = queue[i];
@@ -179,11 +184,14 @@ function buildSkillBar(characterId) {
       <span class="skill-icon">${passive.icon}</span>
       <span class="skill-cost">被动</span>
     </div>` : '';
+  const isToji = characterId === 'toji';
   const subSlot = `<div class="skill-slot is-substitution" id="skill-substitution"
-    title="替身术：硬直/防御硬直/被击飞时瞬移到对手身后（25蓝，CD7秒）">
+    title="${isToji
+      ? '无影闪身：硬直/防御硬直/被击飞时闪身到对手身后（18体力，CD5秒，现身无敌约1秒）'
+      : '替身术：硬直/防御硬直/被击飞时瞬移到对手身后（25蓝，CD7秒）'}">
     <span class="skill-key">${keyName('substitution')}</span>
-    <span class="skill-icon">🪵</span>
-    <span class="skill-cost">25</span>
+    <span class="skill-icon">${isToji ? '影' : '🪵'}</span>
+    <span class="skill-cost">${isToji ? 18 : 25}</span>
     <div class="skill-cd" id="skill-cd-substitution"></div>
   </div>`;
   $('skill-bar').innerHTML = passiveSlot + SKILL_KINDS.map((kind) => {
@@ -201,12 +209,14 @@ function updateSkillBar(snapshot) {
   if (!skillBarKit) return;
   const meFighter = snapshot.fighters.find((f) => f.slot === getState().youSlot);
   if (!meFighter) return;
+  const subTotal = skillBarCharacterId === 'toji' ? 300 : 420;
+  const subCost = skillBarCharacterId === 'toji' ? 18 : 25;
   const subCd = $('skill-cd-substitution');
   if (subCd) subCd.style.height = meFighter.substitutionCd > 0
-    ? `${Math.min(100, (meFighter.substitutionCd / 420) * 100)}%` : '0%';
+    ? `${Math.min(100, (meFighter.substitutionCd / subTotal) * 100)}%` : '0%';
   const subEl = $('skill-substitution');
   if (subEl) subEl.classList.toggle('is-unaffordable',
-    meFighter.energy < 25 || meFighter.substitutionCd > 0);
+    meFighter.energy < subCost || meFighter.substitutionCd > 0);
   for (const kind of SKILL_KINDS) {
     const skill = skillBarKit[kind];
     const slotEl = $(`skill-${kind}`);
@@ -262,7 +272,7 @@ function updateHud(snapshot) {
     const character = characterById(fighter.characterId);
     const hpPct = Math.max(0, (fighter.hp / fighter.maxHp) * 100);
     $(`hud-name-${hudSlot}`).textContent =
-      `${fighter.name} · ${character ? character.nameZh : ''}${fighter.slot === getState().youSlot ? '（你）' : ''}`;
+      `${fighter.name} · ${character ? character.nameZh : ''}${fighter.characterId === 'toji' ? ' · 体力' : ''}${fighter.slot === getState().youSlot ? '（你）' : ''}`;
     const hpFill = $(`hp-${hudSlot}`);
     hpFill.style.width = `${hpPct}%`;
     hpFill.classList.toggle('is-low', hpPct <= 30);
@@ -277,6 +287,8 @@ function updateHud(snapshot) {
     const energyFill = $(`energy-${hudSlot}`);
     energyFill.style.width = `${fighter.energy}%`;
     energyFill.classList.toggle('is-full', fighter.energy >= 100);
+    energyFill.classList.toggle('is-stamina', fighter.characterId === 'toji');
+    energyFill.title = fighter.characterId === 'toji' ? '体力' : '咒力';
     const statusEl = $(`status-${hudSlot}`);
     const statuses = fighter.buffs?.statuses || [];
     const statusHtml = statuses.map((s) => {
@@ -618,7 +630,7 @@ function evaluateHints(snapshot) {
     parryWindow: (meFighter.parryWindow || 0) > 0,
   }, performance.now());
   if (hintId) {
-    showHint(hintText(hintId, keyName, { ultimateName: kit?.ultimate?.name }));
+    showHint(hintText(hintId, keyName, { ultimateName: kit?.ultimate?.name, characterId: skillBarCharacterId }));
   }
 }
 
@@ -724,14 +736,16 @@ const network = new NetworkSync(socket, {
       }
     }
     if (event.type === 'rct-heal') {
-      showBanner(event.slot === getState().youSlot
-        ? `反转术式！HP 回满（+${event.healed}）`
-        : `反转术式！（+${event.healed}）`, 1200);
+      showBanner(event.skillId === 'toji-body'
+        ? `超常肉体！HP +${event.healed} · 体力 +${event.energyRestored || 40}`
+        : event.slot === getState().youSlot
+          ? `反转术式！HP 回满（+${event.healed}）`
+          : `反转术式！（+${event.healed}）`, 1200);
     }
     if (event.type === 'skill-denied' && event.slot === getState().youSlot) {
       soundFX.denied();
       const reasons = {
-        energy: '咒力不足', cooldown: '技能冷却中',
+        energy: skillBarCharacterId === 'toji' ? '体力不足' : '咒力不足', cooldown: '技能冷却中',
         'ground-only': '该技能只能地面释放', 'already-used': '该技能每局只能用一次',
         'fusion-missing': `虚式・茈需要苍（${keyName('skill1')}）与赫（${keyName('skill2')}）同时在场才能融合`,
         'rct-used': '反转术式本局已经用过了', 'rct-full': 'HP 已满，不需要反转术式',

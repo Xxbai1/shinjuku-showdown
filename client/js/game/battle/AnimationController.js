@@ -35,6 +35,8 @@ const PALETTES = {
   kashimo: { hair: 0x8fe6c8, hairShade: 0x4fae94, hairLight: 0xd8fff0, skin: 0xf2c9a4, skinShade: 0xd9a276, outfit: 0xf2f0ea, outfitShade: 0xcac4d8, outfitDark: 0x9a94b0, pants: 0xeceaf2, pantsShade: 0xbdb6cc, accent: 0xffe14d, aura: 0xffd21f, eye: 0x2e7a6b, marking: 0x4a4458, shoe: 0x8a939e },
   mahito: { hair: 0x91a9bd, hairShade: 0x5d768d, hairLight: 0xc7d8e2, skin: 0xf2e0cc, skinShade: 0xd8bda6, outfit: 0x1d2233, outfitShade: 0x2c3550, outfitDark: 0x0e111c, pants: 0x141722, pantsShade: 0x0c0f18, accent: 0x8fd8d2, aura: 0x6fc7c0, eye: 0x718ca3, marking: 0x6a5548, shoe: 0xe8e8e4 },
   jogo: { hair: 0x54382a, hairShade: 0x342116, hairLight: 0x7a563e, skin: 0xecc79c, skinShade: 0xc99a68, outfit: 0xe6dcc4, outfitShade: 0xc9b995, outfitDark: 0x7a4a26, pants: 0x5e4632, pantsShade: 0x3e2c1e, accent: 0xff8a3c, aura: 0xff6a1f, eye: 0xff7a1f, marking: 0x3a2418, shoe: 0x2a1c14 },
+  // Toji: black tight tee, grey-white baggy martial pants, navy belt.
+  toji: { hair: 0x14161f, hairShade: 0x05060a, hairLight: 0x3d4458, skin: 0xf0c69c, skinShade: 0xd19a68, outfit: 0x171a20, outfitShade: 0x0c0e12, outfitDark: 0x05070a, pants: 0xdfe1e6, pantsShade: 0xb4b8c2, accent: 0x8fb8d8, aura: 0x5a8ab0, eye: 0x2a2e38, marking: 0x14161c, shoe: 0x14161c },
   kenjaku: { hair: 0x232838, hairShade: 0x10131f, hairLight: 0x4a5478, skin: 0xf0cda6, skinShade: 0xd4a87c, outfit: 0x232a4a, outfitShade: 0x161c36, outfitDark: 0x0e1226, pants: 0x1c2242, pantsShade: 0x12172e, accent: 0xc792ff, aura: 0xa86ee8, eye: 0x2a2138, marking: 0x6e5a6e, shoe: 0xf0ead8 },
 };
 
@@ -48,6 +50,7 @@ const BODY_PROFILES = {
   mahito:  { leg: 84, torso: 58, shoulder: 10, lean: -5, crouch: 3, arm: 1.14, spread: 0.88 },
   jogo:    { leg: 50, torso: 42, shoulder: 19, lean: 8, crouch: 10, arm: 0.92, spread: 1.22 },
   kenjaku: { leg: 74, torso: 56, shoulder: 15, lean: -1, crouch: 1, arm: 1.0, spread: 1.04 },
+  toji:    { leg: 80, torso: 54, shoulder: 17, lean: 8, crouch: 5, arm: 1.1, spread: 1.18 }, // bulkiest frame
 };
 
 /** Independent head/face shapes (Phase 2: Gojo + Yuji first). */
@@ -60,6 +63,7 @@ const HEAD_PROFILES = {
   kashimo: { jaw: 0.94, cheek: 14, chin: 17.5, eye: 3.4, brow: 0x2e7a6b }, // lean face, sharp grin
   mahito: { jaw: 0.86, cheek: 13, chin: 18, eye: 3.3, brow: 0x718ca3 }, // narrow face, stitched grin
   kenjaku: { jaw: 0.88, cheek: 13.5, chin: 18, eye: 2.1, brow: 0x14161f }, // narrow face, smiling slit eyes
+  toji: { jaw: 1.12, cheek: 15.5, chin: 16, eye: 3.1, brow: 0x14161c }, // broad jaw, cocky grin + scar
 };
 function poly(g, pts, color, alpha = 1) {
   g.fillStyle(color, alpha);
@@ -112,6 +116,15 @@ export class AnimationController {
       for (let i = 1; i <= 2; i += 1) {
         this.#body(g, fighter, palette,
           fighter.x - f * i * 22, 0.13 / i, t - i * 0.045);
+      }
+    }
+    // 术师狩猎: steel-blue afterimages trail the hunt.
+    if (fighter.characterId === 'toji'
+      && (fighter.buffs?.statuses || []).some((s) => s.statusId === 'toji-hunt')
+      && (state === 'run' || state === 'attack' || state === 'jump' || state === 'dash')) {
+      for (let i = 1; i <= 2; i += 1) {
+        this.#body(g, fighter, palette,
+          fighter.x - f * i * 24, 0.14 / i, t - i * 0.04);
       }
     }
     if (fighter.energy >= 100 || state === 'attack') {
@@ -229,6 +242,23 @@ export class AnimationController {
         }
       }
     }
+    if (fighter.characterId === 'toji') {
+      const hunt = (fighter.buffs?.statuses || [])
+        .some((s) => s.statusId === 'toji-hunt');
+      if (state === 'idle') { lean = hunt ? 13 : 7; crouch = 5; bob = Math.sin(t * (hunt ? 7 : 3.8) + fighter.slot * 1.7) * 2; }
+      if (state === 'run') { lean = hunt ? 22 : 17; bob = Math.abs(Math.sin(t * 16.5)) * -4.4; }
+      if (state === 'guard' || state === 'blockstun') { crouch = 14; lean = 0; }
+      if (state === 'dash') { crouch = 15; lean = 38; }
+      if (state === 'skill') {
+        crouch = 8; lean = 14;
+        if (fighter.skillId === 'toji-inverted-spear') lean = stateTick < 7 ? -6 : 30;
+        else if (fighter.skillId === 'toji-soul-split') lean = stateTick < 10 ? -12 : 26;
+        else if (fighter.skillId === 'toji-chain') lean = stateTick < 13 ? -14 : 22;
+        else if (fighter.skillId === 'toji-tyrant') { lean = stateTick < 16 ? -8 : 34; crouch = 10; }
+        else if (fighter.skillId === 'toji-hunt') { lean = -4; crouch = 16; }
+        else if (fighter.skillId === 'toji-body') { lean = -6; crouch = 6; }
+      }
+    }
     if (fighter.characterId === 'kenjaku') {
       // Composed千年术师: upright, unhurried, barely bobbing; he
       // conducts spirits rather than lunging himself. Skill leans
@@ -308,13 +338,15 @@ export class AnimationController {
           : fighter.characterId === 'jogo' ? -6
             : fighter.characterId === 'kashimo' ? -10
               : fighter.characterId === 'mahito' ? -7
-              : fighter.characterId === 'kenjaku' ? -4 : 6;
+              : fighter.characterId === 'kenjaku' ? -4
+              : fighter.characterId === 'toji' ? -7 : 6;
       crouch = fighter.characterId === 'gojo' ? 2
         : fighter.characterId === 'yuta' ? 4
           : fighter.characterId === 'jogo' ? 5
             : fighter.characterId === 'kashimo' ? 3
               : fighter.characterId === 'mahito' ? 4
-              : fighter.characterId === 'kenjaku' ? 2 : 7;
+              : fighter.characterId === 'kenjaku' ? 2
+              : fighter.characterId === 'toji' ? 0 : 7;
       bob = Math.sin(t * 2.2) * 2;
     }
     if (state === 'launched') { lean = -34; bob = 0; }
@@ -436,6 +468,70 @@ export class AnimationController {
             g.arc(x + f * (52 + progress * 44), cy, 17 + stageNo * 4 + progress * 13,
               f > 0 ? -1.25 : Math.PI - 1.25, f > 0 ? 1.25 : Math.PI + 1.25, f < 0);
             g.strokePath();
+          }
+        } else if (fighter.characterId === 'toji') {
+          // Weapon-mixed arcs, reach synced to rangeScale 1.25
+          // hitbox fronts (~135/144/160/169px): spear stab streak,
+          // soul-blade crescent, staff whirl ring, chain sweep.
+          const fade = 1 - progress;
+          const cy = groundY - [0, 102, 98, 108, 94][stageNo];
+          const reach = [0, 135, 144, 160, 169][stageNo];
+          if (stageNo === 1) {
+            for (const [off, width, color, al] of [
+              [-9, 7, 0x5a8ab0, 0.45], [0, 4.4, 0xd7dde6, 0.9],
+              [9, 2.4, 0xffffff, 0.95],
+            ]) {
+              line(g, [[x + f * 44, cy + off],
+                [x + f * (44 + (reach - 44) * (0.4 + progress * 0.6)),
+                  cy + off * 0.4]], width, color, alpha * al * fade);
+            }
+            g.fillStyle(0xffffff, alpha * 0.95 * fade);
+            g.fillCircle(x + f * reach, cy, 4.4 * fade + 1);
+          } else if (stageNo === 2) {
+            for (const [radius, width, color, al] of [
+              [118, 12, 0x3f6d94, 0.4], [110, 7, 0x9fd4ff, 0.7],
+              [103, 3, 0xffffff, 0.95],
+            ]) {
+              g.lineStyle(width, color, alpha * al * fade);
+              g.beginPath();
+              const a0 = -0.72 + progress * 0.9;
+              const a1 = 0.28 + progress * 0.9;
+              if (f > 0) g.arc(x + f * 34, cy, radius, a0, a1, false);
+              else g.arc(x - f * 34, cy, radius, Math.PI - a0, Math.PI - a1, true);
+              g.strokePath();
+            }
+            // Soul crack ticks along the crescent.
+            for (let i = 0; i < 4; i += 1) {
+              const cx2 = x + f * (86 + i * 22 + progress * 18);
+              line(g, [[cx2, cy - 26 + i * 13], [cx2 + f * 9, cy - 14 + i * 13],
+                [cx2 + f * 3, cy - 4 + i * 13]], 2.2, 0x9fd4ff,
+                alpha * 0.85 * fade);
+            }
+          } else if (stageNo === 3) {
+            for (const [radius, width, color, al] of [
+              [126, 11, 0x8a3324, 0.42], [118, 6.4, 0xc65a3a, 0.75],
+              [111, 2.8, 0xffd9b0, 0.95],
+            ]) {
+              g.lineStyle(width, color, alpha * al * fade);
+              g.beginPath();
+              const a0 = -2.3 + progress * 3.4;
+              const a1 = -0.7 + progress * 3.4;
+              if (f > 0) g.arc(x + f * 36, cy, radius, a0, a1, false);
+              else g.arc(x - f * 36, cy, radius, Math.PI - a0, Math.PI - a1, true);
+              g.strokePath();
+            }
+          } else {
+            // Chain sweep: link ellipses riding the arc to full reach.
+            for (let i = 0; i < 9; i += 1) {
+              const k = i / 8;
+              const lx = x + f * (40 + (reach - 40) * k * (0.35 + progress * 0.65));
+              const ly = cy - 34 + k * 62 + Math.sin(t * 20 - i) * 5;
+              g.lineStyle(3.6, i % 2 ? 0x8a94a6 : 0xd7dde6,
+                alpha * (0.95 - k * 0.3) * fade);
+              g.strokeEllipse(lx, ly, 17, 10);
+            }
+            line(g, [[x + f * 40, cy - 30],
+              [x + f * reach, cy + 26]], 2.2, 0x5a8ab0, alpha * 0.5 * fade);
           }
         } else if (fighter.characterId === 'kashimo') {
           // Staff language: a crackling electric arc swept along the
@@ -653,7 +749,7 @@ export class AnimationController {
           // into a lava-crack ground shockwave.
           const fade = 1 - progress;
           const cy = groundY - [0, 84, 92, 88, 70][stageNo];
-          const reach = [0, 82, 94, 102, 92][stageNo];
+          const reach = [0, 111, 127, 138, 124][stageNo]; // v2.24.2 +35% claw reach
           for (let claw = -1; claw <= 1; claw += 1) {
             const off = claw * 17;
             const drop = stageNo === 4 ? 44 * progress : claw * 10 * progress;
@@ -815,7 +911,42 @@ export class AnimationController {
   #signature(g, fighter, p, x, groundY, shoulderX, shoulderY, headX, headY, alpha, t) {
     const f = fighter.facing;
     const id = fighter.characterId;
-    if (id === 'yuta') {
+    if (id === 'toji') {
+      const pose = this.#pose(fighter, t);
+      const prof = BODY_PROFILES.toji;
+      const handX = shoulderX + f * pose.frontHand[0] * prof.arm;
+      const handY = shoulderY + pose.frontHand[1] * prof.arm;
+      this.#tojiWeapon(g, fighter, pose, handX, handY, alpha, t);
+      // Dark-navy belt bow hanging in front of the pants.
+      const hipY = groundY - prof.leg + 8;
+      const sway = Math.sin(t * 4.4 + fighter.slot) * 2.4
+        - Math.max(-7, Math.min(7, (fighter.vx || 0) * 0.8));
+      poly(g, [[x - 17, hipY], [x + 17, hipY], [x + 16, hipY + 8],
+        [x - 16, hipY + 8]], 0x232c44, alpha);
+      poly(g, [[x + f * 2 - 5, hipY + 4], [x + f * 2 + 5, hipY + 4],
+        [x + f * 2 + 3, hipY + 13], [x + f * 2 - 3, hipY + 13]],
+        0x2c3757, alpha);
+      poly(g, [[x + f * 2 - 3, hipY + 10],
+        [x + f * 2 - 10 + sway, hipY + 38],
+        [x + f * 2 - 3 + sway, hipY + 34],
+        [x + f * 2 + 1, hipY + 14]], 0x232c44, alpha);
+      poly(g, [[x + f * 2 + 3, hipY + 10],
+        [x + f * 2 + 11 + sway, hipY + 36],
+        [x + f * 2 + 4 + sway, hipY + 32],
+        [x + f * 2 - 1, hipY + 14]], 0x1a2138, alpha);
+      // 狩猎: veins bulging at the neck/temple, steel-blue pressure.
+      if ((fighter.buffs?.statuses || [])
+        .some((s) => s.statusId === 'toji-hunt')) {
+        const pulse = 0.6 + 0.4 * Math.sin(t * 13);
+        line(g, [[headX - f * 8, headY + 8], [headX - f * 11, headY + 20],
+          [shoulderX - f * 14, shoulderY + 6]], 2.2, 0x7a4a3a,
+          alpha * pulse);
+        line(g, [[headX + f * 13, headY - 6], [headX + f * 15, headY + 4]],
+          1.9, 0x7a4a3a, alpha * pulse);
+        g.lineStyle(3, 0x8fb8d8, alpha * 0.5 * pulse);
+        g.strokeEllipse(x, groundY - 78, 118, 182);
+      }
+    } else if (id === 'yuta') {
       // Katana gripped in the front hand exactly where the arm ends.
       // Blade angle comes from the pose keyframes, so the edge always
       // travels in the direction of the slash being performed.
@@ -1558,6 +1689,24 @@ export class AnimationController {
   #arm(g, p, isSukuna, shoulder, elbow, hand, back, alpha, f, id) {
     const sleeve = back ? p.outfitShade : p.outfit;
     const skin = back ? p.skinShade : p.skin;
+    if (id === 'toji') {
+      // Black tight short sleeve ending mid-bicep, then a huge bare
+      // forearm; veins pop during 狩猎.
+      const cuffX = shoulder.x + (elbow.x - shoulder.x) * 0.52;
+      const cuffY = shoulder.y + (elbow.y - shoulder.y) * 0.52;
+      segment(g, shoulder.x, shoulder.y, cuffX, cuffY, 24, 19, sleeve, alpha);
+      line(g, [[cuffX - 7, cuffY - 5], [cuffX + 7, cuffY + 5]],
+        3, 0x2c3140, alpha);
+      segment(g, cuffX, cuffY, elbow.x, elbow.y, 17, 14, skin, alpha);
+      segment(g, elbow.x, elbow.y, hand.x, hand.y, 14, 10.5, skin, alpha);
+      line(g, [[cuffX + f * 3, cuffY + 3], [elbow.x + f * 3, elbow.y + 2],
+        [hand.x - f * 2, hand.y - 2]], 2, p.skinShade, alpha * 0.8);
+      g.fillStyle(p.skin, alpha);
+      g.fillEllipse(hand.x, hand.y, 16, 14);
+      line(g, [[hand.x - f * 5, hand.y - 3], [hand.x + f * 6, hand.y - 3]],
+        2, p.skinShade, alpha * 0.8);
+      return;
+    }
     if (id === 'mahito') {
       // Reference sleeves are uneven: the front arm's black checkered
       // sleeve ends above the elbow, leaving a bare stitched forearm;
@@ -1724,6 +1873,34 @@ export class AnimationController {
 
   #leg(g, p, hip, knee, foot, back, alpha, f, id) {
     const pants = back ? p.pantsShade : p.pants;
+    if (id === 'toji') {
+      // Grey-white baggy martial pants, wide folds, gathered ankle,
+      // black cloth shoe.
+      poly(g, [
+        [hip.x - 15, hip.y - 4], [hip.x + 15, hip.y - 4],
+        [knee.x + f * 17, knee.y + 4], [foot.x + f * 13, foot.y - 12],
+        [foot.x - f * 13, foot.y - 12], [knee.x - f * 17, knee.y + 4],
+      ], pants, alpha);
+      poly(g, [
+        [hip.x + f * 4, hip.y - 4], [hip.x + 15, hip.y - 4],
+        [knee.x + f * 17, knee.y + 4], [foot.x + f * 13, foot.y - 12],
+        [foot.x + f * 3, foot.y - 12],
+      ], p.pantsShade, alpha * 0.75);
+      for (const off of [-9, 0, 9]) {
+        line(g, [[hip.x + off, hip.y + 3],
+          [foot.x + off * 1.2, foot.y - 14]], 2, 0x9aa0ae, alpha * 0.9);
+      }
+      line(g, [[foot.x - f * 13, foot.y - 13], [foot.x + f * 13, foot.y - 13]],
+        3, 0x8f94a2, alpha);
+      poly(g, [
+        [foot.x - f * 9, foot.y - 12], [foot.x + f * 8, foot.y - 11],
+        [foot.x + f * 18, foot.y - 3], [foot.x + f * 18, foot.y],
+        [foot.x - f * 10, foot.y],
+      ], p.shoe, alpha);
+      line(g, [[foot.x - f * 10, foot.y - 1], [foot.x + f * 18, foot.y - 1]],
+        2.4, 0x3c4454, alpha);
+      return;
+    }
     if (id === 'mahito') {
       // Slim black trousers on long legs, white shoes (palette).
       segment(g, hip.x, hip.y, knee.x, knee.y, 16, 11, pants, alpha);
@@ -1871,6 +2048,43 @@ export class AnimationController {
       poly(g, [[x - 16, hipY + 1], [x + 16, hipY + 1],
         [x + 15, hipY + 12], [x - 15, hipY + 12]], p.outfitDark, alpha);
       line(g, [[x - 16, hipY + 6], [x + 16, hipY + 6]], 2.4, p.accent, alpha * 0.9);
+    } else if (fighter.characterId === 'toji') {
+      // Black tight short-sleeve tee stretched over the huge chest:
+      // pec shelf, ab grid and obliques show through the fabric.
+      poly(g, [
+        [shoulderX - 23, shoulderY - 6], [shoulderX + 23, shoulderY - 6],
+        [x + 17, hipY + 12], [x - 17, hipY + 12],
+      ], p.outfit, alpha);
+      poly(g, [
+        [shoulderX + f * 4, shoulderY - 6], [shoulderX + f * 23, shoulderY - 6],
+        [x + f * 17, hipY + 12], [x + f * 4, hipY + 12],
+      ], p.outfitShade, alpha * 0.8);
+      // Collar + trap slope.
+      poly(g, [
+        [shoulderX - 10, shoulderY - 13], [shoulderX + 11, shoulderY - 13],
+        [shoulderX + 14, shoulderY - 4], [shoulderX - 13, shoulderY - 4],
+      ], 0x23262e, alpha);
+      line(g, [[shoulderX - 10, shoulderY - 13], [shoulderX + 11, shoulderY - 13]],
+        2.4, 0x3c4454, alpha);
+      // Pec lines + centre seam.
+      line(g, [[shoulderX - 19, shoulderY + 9],
+        [shoulderX - f * 2, shoulderY + 15],
+        [shoulderX + 19, shoulderY + 9]], 2.6, 0x454a58, alpha);
+      line(g, [[shoulderX + f * 1, shoulderY + 14], [x + f * 1, hipY + 8]],
+        2.2, 0x3a3f4c, alpha);
+      // Ab grid.
+      for (const dy of [24, 34, 44]) {
+        line(g, [[shoulderX - 12 + dy * 0.06, shoulderY + dy],
+          [shoulderX + 13 - dy * 0.06, shoulderY + dy]],
+          2, 0x3a3f4c, alpha * 0.95);
+      }
+      line(g, [[shoulderX - 11, shoulderY + 18], [x - 9, hipY + 6]],
+        1.9, 0x323744, alpha);
+      line(g, [[shoulderX + 12, shoulderY + 18], [x + 10, hipY + 6]],
+        1.9, 0x323744, alpha);
+      // Fabric sheen over the chest.
+      line(g, [[shoulderX - 16, shoulderY + 2], [shoulderX - 6, shoulderY + 12]],
+        3, 0x4a5164, alpha * 0.7);
     } else if (fighter.characterId === 'yuji') {
       // Yuji: dark uniform jacket, red hood, zipper, kangaroo pocket.
       poly(g, [
@@ -2392,6 +2606,20 @@ export class AnimationController {
       poly(g, [[headX + f * 2, headY + 11.2], [headX + f * 11.4, headY + 10],
         [headX + f * 10.2, headY + 12.8], [headX + f * 3.4, headY + 13.2]],
         0xffffff, alpha);
+    } else if (fighter.characterId === 'toji') {
+      // Cocky grin, teeth showing, scar nicking the mouth corner.
+      const wild = fighter.state === 'attack' || fighter.state === 'skill'
+        || fighter.state === 'victory';
+      poly(g, [[headX - f * 2, headY + 11], [headX + f * 14, headY + 9],
+        [headX + f * 12, headY + (wild ? 17 : 15)],
+        [headX + f * 1, headY + (wild ? 16 : 14.5)]], 0x5e2436, alpha);
+      poly(g, [[headX + f * 1, headY + 11.2], [headX + f * 12.4, headY + 9.8],
+        [headX + f * 11.2, headY + 13], [headX + f * 2.4, headY + 13.4]],
+        0xffffff, alpha);
+      line(g, [[headX + f * 14, headY + 9], [headX + f * 17.5, headY + 6.5]],
+        2.2, 0xb07a52, alpha);
+      line(g, [[headX + f * 14.5, headY + 11], [headX + f * 17, headY + 11.5]],
+        1.8, 0xb07a52, alpha * 0.9);
     } else if (fighter.characterId === 'kenjaku') {
       // Calm sinister smile — wider when casting / victorious,
       // never an open shout. A millennium of patience.
@@ -2480,6 +2708,12 @@ export class AnimationController {
         3, 0x2e7a6b, alpha);
       line(g, [[headX - f * 6.5, eyeY - 9.5], [headX - f * 0.5, eyeY - 7]],
         2.6, 0x2e7a6b, alpha * 0.9);
+    } else if (fighter.characterId === 'toji') {
+      // Heavy black brows, one cocked higher — amused predator.
+      line(g, [[headX + f * 0.5, eyeY - 8.5], [headX + f * 12.5, eyeY - 6.5]],
+        3.4, 0x14161c, alpha);
+      line(g, [[headX - f * 6.5, eyeY - 10], [headX - f * 0.5, eyeY - 8.8]],
+        2.8, 0x14161c, alpha * 0.9);
     } else if (fighter.characterId === 'kenjaku') {
       // Thin arched black brows, raised in mild amusement.
       g.lineStyle(2.6, 0x14161f, alpha);
@@ -2566,6 +2800,27 @@ export class AnimationController {
       + (fighter.state === 'hitstun' || fighter.state === 'launched' ? -f * 4 : 0)
       + (fighter.state === 'dash' ? -f * 6 : 0);
     const lift = fighter.grounded === false ? -3 : 0;
+    if (fighter.characterId === 'toji') {
+      // Black SHORT hair: straight fringe over the brow, cropped
+      // sides, no spikes/locks — the reference cut.
+      poly(g, [
+        [headX - 16, headY - 2], [headX - 15, headY - 16],
+        [headX - 6, headY - 22], [headX + 7, headY - 22],
+        [headX + 15, headY - 15], [headX + 16, headY - 2],
+        [headX + 12, headY - 9], [headX + 7, headY - 4],
+        [headX + 2, headY - 9], [headX - 3, headY - 4],
+        [headX - 8, headY - 9], [headX - 12, headY - 4],
+      ], p.hair, alpha);
+      poly(g, [[headX - f * 16, headY - 4], [headX - f * 11, headY - 6],
+        [headX - f * 13 + sway * 0.4, headY + 8]], p.hairShade, alpha);
+      poly(g, [[headX + f * 15, headY - 5], [headX + f * 11, headY - 7],
+        [headX + f * 13, headY + 6]], p.hair, alpha);
+      line(g, [[headX - 10, headY - 18], [headX + 2, headY - 20]],
+        2.2, p.hairLight, alpha * 0.85);
+      line(g, [[headX + 4, headY - 20], [headX + 12, headY - 15]],
+        2, p.hairLight, alpha * 0.7);
+      return;
+    }
     if (fighter.characterId === 'kashimo') {
       // Mint hair swept BACK off the forehead (never Gojo's white
       // spikes, never Yuta's droop), side locks, twin buns drawn in
@@ -2828,6 +3083,25 @@ export class AnimationController {
       13, 9, isSukuna ? p.skin : p.outfit, alpha);
     g.fillStyle(p.skin, alpha);
     g.fillCircle(x + dir * 62, groundY - 7, 7);
+    if (fighter.characterId === 'toji') {
+      // 天逆鉾 + chain links spilled beside the outstretched hand,
+      // navy belt bow splayed on the ground.
+      poly(g, [[x + dir * 66, groundY - 7], [x + dir * 118, groundY - 4],
+        [x + dir * 136, groundY - 2], [x + dir * 118, groundY - 1],
+        [x + dir * 66, groundY - 2]], 0xd7dde6, alpha);
+      line(g, [[x + dir * 64, groundY - 11], [x + dir * 64, groundY + 1]],
+        4.6, 0x3c4454, alpha);
+      line(g, [[x + dir * 46, groundY - 5], [x + dir * 64, groundY - 5]],
+        5.6, 0x23262e, alpha);
+      for (let i = 0; i < 5; i += 1) {
+        g.lineStyle(3, 0x8a94a6, alpha * 0.9);
+        g.strokeEllipse(x + dir * (86 + i * 17),
+          groundY - 3 + Math.sin(i * 1.7) * 2.4, 15, 8);
+      }
+      poly(g, [[x - dir * 4, groundY - 12], [x + dir * 14, groundY - 6],
+        [x + dir * 4, groundY - 2], [x - dir * 10, groundY - 4]],
+        0x232c44, alpha);
+    }
     if (fighter.characterId === 'yuta') {
       // His katana rests on the ground beside the outstretched hand.
       line(g, [[x + dir * 56, groundY - 5], [x + dir * 128, groundY - 2]],
@@ -3532,6 +3806,217 @@ export class AnimationController {
   // anti-gravity lift / spirit+palm together. He glides more than
   // he runs, guards behind a wall of sleeve, and wins with a raised
   // hand and a patient smile.
+  // 伏黑甚尔 independent motion module: loose predator stance,
+  // weapon-mixed normals (天逆鉾→释魂刀→游云→万里锁), cocky
+  // victory lean-back. Weapon choice rides pose.weapon.
+  #tojiPose(fighter, t) {
+    const { state, stateTick } = fighter;
+    const hunt = (fighter.buffs?.statuses || [])
+      .some((s) => s.statusId === 'toji-hunt');
+    const sway = Math.sin(t * 3.8 + fighter.slot) * 3;
+    const idle = {
+      frontHand: [36 + sway, -16], backHand: [-26 - sway, 30],
+      frontFoot: [30, 0], backFoot: [-29, 0],
+      weapon: hunt ? 'staff' : 'spear',
+      weaponAngle: hunt ? -1.2 + Math.sin(t * 7) * 0.3 : 2.35,
+    }; // front hand raised loose like the reference, spear reverse-grip
+    switch (state) {
+      case 'run': {
+        const swing = Math.sin(t * 16.5);
+        return {
+          frontHand: [swing * 38, 6 - Math.abs(swing) * 14],
+          backHand: [-swing * 38, 6 - Math.abs(swing) * 14],
+          frontFoot: [swing * 46, -Math.max(0, Math.cos(t * 16.5)) * 16],
+          backFoot: [-swing * 46, -Math.max(0, -Math.cos(t * 16.5)) * 16],
+          weapon: 'spear', weaponAngle: 1.9 + swing * 0.4,
+        };
+      }
+      case 'jump':
+      case 'fall':
+      case 'doubleJump': {
+        const up = state === 'doubleJump' ? -16 : state === 'jump' ? -8 : 10;
+        return {
+          frontHand: [42, -34 + up], backHand: [-38, -4 - up],
+          frontFoot: [34, -30], backFoot: [-24, -48],
+          weapon: 'soul', weaponAngle: -0.9,
+        };
+      }
+      case 'dash':
+        return {
+          frontHand: [-48, 26], backHand: [44, -8],
+          frontFoot: [44, -4], backFoot: [-50, -12],
+          weapon: 'spear', weaponAngle: 2.9,
+        };
+      case 'guard':
+      case 'blockstun': {
+        const recoil = state === 'blockstun'
+          ? Math.max(0, 1 - stateTick / 12) : 0;
+        return { // forearms crossed like a wall, chain wrapped round
+          frontHand: [32 - recoil * 8, -22],
+          backHand: [28 - recoil * 8, 14],
+          frontFoot: [28, 0], backFoot: [-31, 0],
+          weapon: 'chain', weaponAngle: 0.2,
+        };
+      }
+      case 'hitstun':
+      case 'launched': {
+        const r = Math.max(0, 1 - stateTick / 16);
+        return {
+          frontHand: [-44 - r * 14, -26], backHand: [-50, 24],
+          frontFoot: [26, -10], backFoot: [-30, -20],
+          weapon: 'spear', weaponAngle: 2.4,
+        };
+      }
+      case 'victory':
+        return { // head back, chest out, spear spinning loose
+          frontHand: [-30, -62 + Math.sin(t * 3) * 3],
+          backHand: [-28, 26],
+          frontFoot: [27, 0], backFoot: [-26, 0],
+          weapon: 'spear', spin: true,
+          weaponAngle: -0.7 + Math.sin(t * 9) * 0.5,
+        };
+      case 'attack': {
+        const attack = attackFor(fighter.characterId, fighter.attackId);
+        if (!attack) return idle;
+        const wind = Math.min(1, stateTick / Math.max(1, attack.startup));
+        const strike = stateTick >= attack.startup
+          ? Math.min(1, (stateTick - attack.startup + 1) / 3) : 0;
+        const rec = stateTick > attack.startup + attack.active
+          ? Math.min(1, (stateTick - attack.startup - attack.active)
+            / Math.max(1, attack.recovery)) : 0;
+        const ext = strike * (1 - rec * 0.7);
+        const pull = (1 - strike) * wind;
+        switch (fighter.attackId) {
+          case 'ground1': // 天逆鉾 reverse-grip stab
+            return {
+              frontHand: [36 - pull * 58 + ext * 72, -14 + ext * 8],
+              backHand: [-30, 22],
+              frontFoot: [30 + ext * 18, 0], backFoot: [-29 - ext * 10, 0],
+              weapon: 'spear', weaponAngle: pull > 0.4 ? 2.5 : -0.08,
+            };
+          case 'ground2': // 释魂刀 wide horizontal draw-cut
+            return {
+              frontHand: [36 - pull * 84 + ext * 62, -16 - pull * 52 + ext * 26],
+              backHand: [-26 + pull * 44 - ext * 30, 18],
+              frontFoot: [30 + ext * 20, 0], backFoot: [-29 - ext * 12, 0],
+              weapon: 'soul', weaponAngle: pull > 0.4 ? 2.2 : -0.12,
+            };
+          case 'ground3': // 游云 overhead three-section whirl
+            return {
+              frontHand: [20 - pull * 40 + ext * 52, -70 - pull * 26 + ext * 44],
+              backHand: [-34, 14],
+              frontFoot: [30 + ext * 16, 0], backFoot: [-31 - ext * 12, 0],
+              weapon: 'staff',
+              weaponAngle: -2.4 + (stateTick / attack.total) * 6.2,
+            };
+          case 'ground4': // 万里锁 full-body chain sweep
+            return {
+              frontHand: [30 - pull * 86 + ext * 78, -10 - pull * 46 + ext * 16],
+              backHand: [-20 + pull * 50 - ext * 44, 8],
+              frontFoot: [32 + ext * 24, 0], backFoot: [-30 - ext * 16, 0],
+              weapon: 'chain', weaponAngle: pull > 0.4 ? 2.6 : -0.05,
+            };
+          case 'air1': // 释魂刀 falling draw-cut
+            return {
+              frontHand: [30 - pull * 56 + ext * 66, -52 + ext * 72],
+              backHand: [-38, 6],
+              frontFoot: [30, -22], backFoot: [-24, -40],
+              weapon: 'soul', weaponAngle: pull > 0.4 ? -2.0 : 0.7,
+            };
+          case 'air2': // 游云 spinning slam
+            return {
+              frontHand: [24 - pull * 44 + ext * 58, -64 + ext * 62],
+              backHand: [-40, 2],
+              frontFoot: [32, -18], backFoot: [-26, -38],
+              weapon: 'staff',
+              weaponAngle: -2.2 + (stateTick / attack.total) * 6.8,
+            };
+          case 'dashAttack': // 天逆鉾 lunging stab
+            return {
+              frontHand: [10 - pull * 44 + ext * 92, -6],
+              backHand: [-46, 24],
+              frontFoot: [42, -3], backFoot: [-48, -10],
+              weapon: 'spear', weaponAngle: pull > 0.4 ? 2.7 : 0,
+            };
+          default:
+            return idle;
+        }
+      }
+      default:
+        return idle;
+    }
+  }
+
+  // Toji's four weapons, drawn from the hand point at an angle.
+  // kind: spear 天逆鉾 / soul 释魂刀 / staff 游云 / chain 万里锁.
+  #tojiWeapon(g, fighter, pose, hx, hy, alpha, t) {
+    const f = fighter.facing;
+    const kind = pose.weapon || 'spear';
+    const ang = (pose.weaponAngle ?? 0) * f + (f < 0 ? Math.PI : 0);
+    const dx = Math.cos(ang); const dy = Math.sin(ang);
+    const px = -dy; const py = dx;
+    const at = (len, off = 0) => [hx + dx * len + px * off,
+      hy + dy * len + py * off];
+    if (kind === 'spear') {
+      poly(g, [at(14, 7), at(62, 3), at(84, 0), at(62, -4), at(14, -7)],
+        0xd7dde6, alpha);
+      poly(g, [at(14, 0), at(62, 1), at(84, 0), at(62, -4), at(14, -7)],
+        0x9aa6b8, alpha * 0.85);
+      line(g, [at(12, 13), at(12, -13)], 5, 0x3c4454, alpha);
+      line(g, [at(12, 13), at(16, 16)], 4, 0x3c4454, alpha);
+      line(g, [at(12, -13), at(16, -16)], 4, 0x3c4454, alpha);
+      line(g, [at(-16), at(12)], 6, 0x23262e, alpha);
+      const gem = at(2);
+      g.fillStyle(0x8fb8d8, alpha);
+      g.fillCircle(gem[0], gem[1], 3.2);
+      if (pose.spin) {
+        g.lineStyle(2.4, 0x8fb8d8, alpha * 0.55);
+        g.strokeCircle(hx, hy - 6, 34);
+      }
+    } else if (kind === 'soul') {
+      const tip = at(118, 10);
+      poly(g, [at(16, 5), at(78, 8), tip, at(76, -3), at(16, -5)],
+        0xe8ecf2, alpha);
+      poly(g, [at(16, -5), at(76, -3), tip, at(70, 1), at(16, 0)],
+        0xaeb9ca, alpha * 0.9);
+      line(g, [at(22, 1), at(58, 3), at(96, 7)], 2,
+        0x9fd4ff, alpha * (0.55 + 0.3 * Math.sin(t * 11)));
+      line(g, [at(14, 8), at(14, -8)], 4.4, 0x2c3757, alpha);
+      line(g, [at(-20), at(14)], 5.6, 0x1c1f28, alpha);
+      line(g, [at(-14, 3), at(-6, -3), at(2, 3), at(10, -3)],
+        1.8, 0x8fb8d8, alpha * 0.9);
+    } else if (kind === 'staff') {
+      const j1 = at(52);
+      const a2 = ang + Math.sin(t * 13 + fighter.slot) * 0.85;
+      const j2 = [j1[0] + Math.cos(a2) * 48, j1[1] + Math.sin(a2) * 48];
+      const a3 = a2 + Math.sin(t * 13 + fighter.slot + 1.4) * 1.15;
+      const j3 = [j2[0] + Math.cos(a3) * 48, j2[1] + Math.sin(a3) * 48];
+      for (const [s, e] of [[[hx, hy], j1], [j1, j2], [j2, j3]]) {
+        line(g, [s, e], 8.5, 0x8a3324, alpha);
+        line(g, [s, e], 3.4, 0xc65a3a, alpha * 0.9);
+      }
+      for (const j of [j1, j2]) {
+        g.fillStyle(0xc9a24d, alpha);
+        g.fillCircle(j[0], j[1], 4.6);
+      }
+      g.fillStyle(0x6e2417, alpha);
+      g.fillCircle(hx, hy, 5); g.fillCircle(j3[0], j3[1], 5);
+    } else {
+      const links = 11;
+      let prev = [hx, hy];
+      for (let i = 1; i <= links; i += 1) {
+        const k = i / links;
+        const wave = Math.sin(t * 17 - i * 0.9) * 13 * k;
+        const pt = at(15 * i, wave);
+        g.lineStyle(3.6, 0x8a94a6, alpha);
+        g.strokeEllipse((prev[0] + pt[0]) / 2, (prev[1] + pt[1]) / 2,
+          15, 9);
+        prev = pt;
+      }
+      poly(g, [at(168, 6), at(196, 0), at(168, -6)], 0xd7dde6, alpha);
+    }
+  }
+
   #kenjakuPose(fighter, t) {
     const { state, stateTick } = fighter;
     const sway = Math.sin(t * 2.2 + fighter.slot * 1.7);
@@ -3653,6 +4138,7 @@ export class AnimationController {
     if (fighter.characterId === 'kashimo') return this.#kashimoPose(fighter, t);
     if (fighter.characterId === 'mahito') return this.#mahitoPose(fighter, t);
     if (fighter.characterId === 'kenjaku') return this.#kenjakuPose(fighter, t);
+    if (fighter.characterId === 'toji') return this.#tojiPose(fighter, t);
     const { state, stateTick } = fighter;
     const idle = {
       frontHand: [27, 14], backHand: [-17, 21],

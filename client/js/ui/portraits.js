@@ -435,6 +435,83 @@ export function portraitSvg(id) {
       <path d="M88 42 l1 9 M97 40 l0 9 M106 39 l0 9 M115 39 l0 9 M124 40 l-1 9 M132 42 l-1 9" stroke="#6e5a6e" stroke-width="2.2"/>
     </svg>`;
   }
+  if (id === 'toji') {
+    // Reference look: black tight short-sleeve tee stretched over a
+    // heavily muscled chest/abs, grey-white baggy martial pants with
+    // the dark-navy belt bow hanging in front, black short hair,
+    // mouth-corner scar, cocky grin, one hand raised loose.
+    return `<svg viewBox="0 0 220 190" role="img" aria-label="伏黑甚尔">
+      <defs>
+        <linearGradient id="tj-tee" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#2b2e36"/><stop offset="1" stop-color="#101216"/>
+        </linearGradient>
+        <linearGradient id="tj-skin" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#f6d3ac"/><stop offset="1" stop-color="#d9a276"/>
+        </linearGradient>
+        <linearGradient id="tj-pants" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#e8e9ec"/><stop offset="1" stop-color="#b9bcc6"/>
+        </linearGradient>
+        <radialGradient id="tj-aura" cx="0.5" cy="0.42" r="0.68">
+          <stop offset="0" stop-color="#8fb8d8" stop-opacity="0.4"/>
+          <stop offset="1" stop-color="#8fb8d8" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+      <ellipse cx="110" cy="94" rx="106" ry="94" fill="url(#tj-aura)"/>
+      <!-- 万里锁 chain links draped behind the shoulder -->
+      <g fill="none" stroke="#5a6474" stroke-width="3.4">
+        <ellipse cx="186" cy="52" rx="8" ry="12" transform="rotate(24 186 52)"/>
+        <ellipse cx="196" cy="76" rx="8" ry="12" transform="rotate(-18 196 76)"/>
+        <ellipse cx="190" cy="102" rx="8" ry="12" transform="rotate(24 190 102)"/>
+        <ellipse cx="198" cy="128" rx="8" ry="12" transform="rotate(-18 198 128)"/>
+      </g>
+      <!-- baggy grey-white martial pants, wide folds -->
+      <path d="M52 190 L60 150 L160 150 L168 190 Z" fill="url(#tj-pants)"/>
+      <path d="M110 152 L160 150 L168 190 L112 190 Z" fill="#9fa3b0" opacity="0.65"/>
+      <path d="M72 156 L66 188 M148 156 L154 188 M92 158 L90 186" stroke="#8f94a2" stroke-width="3" fill="none"/>
+      <!-- black tight tee over the huge torso -->
+      <path d="M28 152 L40 108 Q46 92 74 88 L146 88 Q174 92 180 108 L192 152 L158 158 L62 158 Z" fill="url(#tj-tee)"/>
+      <!-- pec + ab lines straining through the fabric -->
+      <path d="M62 104 Q86 118 108 106 M112 106 Q134 118 158 104" stroke="#454a58" stroke-width="3.4" fill="none"/>
+      <path d="M110 108 L110 150 M88 122 L132 122 M90 136 L130 136 M88 112 L88 148 M132 112 L132 148" stroke="#3a3f4c" stroke-width="2.8" fill="none"/>
+      <path d="M70 96 Q88 90 104 95 M116 95 Q132 90 150 96" stroke="#565d6e" stroke-width="2.6" fill="none"/>
+      <!-- dark-navy belt bow hanging in front -->
+      <path d="M58 150 L162 150 L160 160 L60 160 Z" fill="#232c44"/>
+      <path d="M102 152 L118 152 L114 166 L106 166 Z" fill="#2c3757"/>
+      <path d="M104 158 L92 190 L104 186 L110 164 Z" fill="#232c44"/>
+      <path d="M116 158 L128 190 L116 186 L110 164 Z" fill="#1a2138"/>
+      <!-- raised loose hand (reference pose), thick forearm -->
+      <path d="M44 112 Q22 104 16 82 L34 74 Q42 92 58 100 Z" fill="url(#tj-skin)"/>
+      <path d="M40 108 L58 100 L62 116 L46 124 Z" fill="#171a20"/>
+      <ellipse cx="20" cy="72" rx="11" ry="13" fill="url(#tj-skin)"/>
+      <path d="M12 62 q-6 -12 2 -16 M20 60 q-2 -14 6 -16 M28 62 q4 -12 11 -11 M10 72 q-10 -4 -12 4" stroke="#eec39a" stroke-width="5" fill="none" stroke-linecap="round"/>
+      <!-- other arm: heavy fist at his side -->
+      <path d="M176 112 Q194 128 190 152 L168 154 Q164 130 160 118 Z" fill="url(#tj-skin)"/>
+      <path d="M160 106 L180 108 L178 126 L162 124 Z" fill="#171a20"/>
+      <ellipse cx="181" cy="158" rx="12" ry="11" fill="url(#tj-skin)"/>
+      <path d="M172 152 q9 -5 18 0 M173 160 q8 -4 16 0" stroke="#c98f5f" stroke-width="2.6" fill="none"/>
+      <!-- thick neck + broad jawed face -->
+      <path d="M96 78 h28 v20 q-14 8 -28 0 Z" fill="#d9a276"/>
+      <path d="M74 38 Q110 24 146 38 L142 80 Q132 108 110 110 Q88 108 78 80 Z" fill="url(#tj-skin)"/>
+      <ellipse cx="75" cy="68" rx="6.4" ry="10" fill="#e8b98c"/>
+      <ellipse cx="145" cy="68" rx="6.4" ry="10" fill="#e8b98c"/>
+      <!-- narrow cocky eyes under heavy brows -->
+      <path d="M84 64 Q94 59 104 64 M116 64 Q126 59 136 64" stroke="#14161c" stroke-width="3.6" fill="none"/>
+      <ellipse cx="94" cy="70" rx="7.6" ry="4.6" fill="#fff"/>
+      <ellipse cx="126" cy="70" rx="7.6" ry="4.6" fill="#fff"/>
+      <circle cx="95" cy="70" r="3.6" fill="#2a2e38"/>
+      <circle cx="127" cy="70" r="3.6" fill="#2a2e38"/>
+      <path d="M82 54 L106 60 M138 54 L114 60" stroke="#14161c" stroke-width="4.6" fill="none" stroke-linecap="round"/>
+      <path d="M110 72 L106 86 Q110 89 115 87" stroke="#d9a276" stroke-width="2.6" fill="none"/>
+      <!-- cocky grin + the mouth-corner scar -->
+      <path d="M88 94 Q110 108 134 92 Q130 106 110 108 Q92 106 88 94 Z" fill="#5e2436"/>
+      <path d="M93 95 Q110 104 129 94 L126 100 Q110 106 96 101 Z" fill="#ffffff"/>
+      <path d="M134 92 l7 -3 M136 96 l6 1" stroke="#b07a52" stroke-width="2.8" stroke-linecap="round"/>
+      <!-- black short hair, straight fringe -->
+      <path d="M68 54 Q62 16 92 8 Q110 3 128 8 Q158 16 152 54 L144 34 L136 52 L126 30 L114 48 L104 28 L94 48 L84 30 L76 52 L72 34 Z" fill="#14161f"/>
+      <path d="M68 54 L72 84 L80 54 M152 54 L148 84 L140 54" fill="#14161f"/>
+      <path d="M84 20 Q98 11 112 11 M122 12 Q136 15 144 24" stroke="#3d4458" stroke-width="3" fill="none"/>
+    </svg>`;
+  }
   if (id === 'sukuna') {
     return `<svg viewBox="0 0 220 190" role="img" aria-label="两面宿傩">
       <defs>

@@ -753,8 +753,8 @@ function introTests() {
   assert.ok(sim.fighters[0].status.has('purple-ready'), 'PURPLE READY both orbs');
   console.log('✓ unique: passives, slash mark x5 consume, blue/red/purple status');
 
-  // Roster: 8 characters, HP >= 2000, each kit casts skill1.
-  for (const id of ['gojo', 'sukuna', 'yuji', 'yuta', 'kashimo', 'mahito', 'jogo', 'kenjaku']) {
+  // Roster: 9 characters, HP >= 2000, each kit casts skill1.
+  for (const id of ['gojo', 'sukuna', 'yuji', 'yuta', 'kashimo', 'mahito', 'jogo', 'kenjaku', 'toji']) {
     const s = new BattleSimulation([
       { name: 'A', characterId: id }, { name: 'B', characterId: 'gojo' },
     ], { intro: false });
@@ -766,7 +766,7 @@ function introTests() {
     const evs = step(s, 60);
     assert.ok(evs.some((e) => e.type === 'skill-start'), `${id} skill1 casts`);
   }
-  console.log('✓ roster: 8 characters, HP>=2000, skill1 casts for all');
+  console.log('✓ roster: 9 characters, HP>=2000, skill1 casts for all');
 }
 
 const URL = `http://localhost:${PORT}`;
@@ -1219,11 +1219,244 @@ async function kenjakuTests() {
   assert.match(svg, /kj-hair/, 'kenjaku portrait has dedicated hair');
   assert.doesNotMatch(svg, />羂</, 'kenjaku portrait is not the generic template');
   for (const id of ['gojo', 'sukuna', 'yuji', 'yuta',
-    'kashimo', 'mahito', 'jogo', 'kenjaku']) {
+    'kashimo', 'mahito', 'jogo', 'kenjaku', 'toji']) {
     assert.doesNotMatch(portraitSvg(id), /<text[^>]*>[一-鿿]<\/text>/,
       `${id} portrait is dedicated (no generic initial)`);
   }
-  console.log('✓ kenjaku: U/I/L/H/G cast + damage unchanged, spirit-stock builds, domain snapshot, dedicated portrait, all 8 portraits dedicated');
+  console.log('✓ kenjaku: U/I/L/H/G cast + damage unchanged, spirit-stock builds, domain snapshot, dedicated portrait, all 9 portraits dedicated');
+}
+
+async function tojiTests() {
+  const { NORMAL_PROFILES, attackFor, attackReach, COMBATANTS } =
+    require('../shared/combat.mjs');
+  const { CHARACTER_SKILLS } = require('../shared/CharacterSkills.mjs');
+  // Basics: HP 2700, stamina regen 20/s, passive status, fast/long normals.
+  let sim = makeSim('toji', 'gojo');
+  assert.equal(sim.fighters[0].maxHp, 2700, 'toji HP 2700');
+  assert.equal(COMBATANTS.toji.energyRegenPerSecond, 20, 'stamina regen 20/s');
+  assert.ok(sim.fighters[0].status.has('toji-passive'), '天与咒缚 passive chip');
+  assert.equal(NORMAL_PROFILES.toji.frameScale, 0.85);
+  assert.equal(NORMAL_PROFILES.toji.rangeScale, 1.25);
+  const fronts = ['ground1', 'ground2', 'ground3', 'ground4']
+    .map((id) => Math.round(attackReach(attackFor('toji', id))));
+  assert.ok(fronts[0] >= 130 && fronts[3] >= 165,
+    `toji normal fronts long: ${fronts}`);
+  assert.match(CHARACTER_SKILLS.toji.skill1.description, /体力|无下限/);
+  assert.match(CHARACTER_SKILLS.toji.domain.description, /无领域|无法.*对撞/);
+
+  // U 天逆鉾 breaks Gojo Infinity (L) + shield buffs, full damage.
+  sim = makeSim('toji', 'gojo');
+  sim.fighters[0].x = 600; sim.fighters[1].x = 860;
+  sim.fighters[1].energy.value = 100;
+  sim.setInput(2, {}, ['special']); step(sim, 40); // 无下限屏障
+  assert.ok(sim.fighters[1].infinityTicks > 0, 'infinity barrier up');
+  sim.fighters[1].status.add('defense-up', { durationTicks: 300 });
+  const hpBeforeU = sim.fighters[1].hp;
+  sim.fighters[0].energy.value = 100;
+  sim.setInput(1, {}, ['skill1']);
+  let ev = step(sim, 40);
+  assert.ok(ev.some((e) => e.type === 'toji-dash'), 'U dash event');
+  assert.ok(ev.some((e) => e.type === 'toji-shield-break'
+    && e.cleared.includes('infinity')), 'U breaks infinity');
+  assert.equal(sim.fighters[1].infinityTicks, 0, 'barrier gone');
+  assert.ok(!sim.fighters[1].status.has('defense-up'), 'shield buff cleared');
+  assert.ok(hpBeforeU - sim.fighters[1].hp >= 170,
+    `U full damage not chip, dealt ${hpBeforeU - sim.fighters[1].hp}`);
+
+  // I 释魂刀: true damage through guard + soul-wound DoT ticks.
+  sim = makeSim('toji', 'yuji');
+  sim.fighters[0].x = 700; sim.fighters[1].x = 820;
+  sim.setInput(2, { down: true }, []); step(sim, 3);
+  const hpBeforeI = sim.fighters[1].hp;
+  sim.fighters[0].energy.value = 100;
+  sim.setInput(1, {}, ['skill2']);
+  ev = step(sim, 40);
+  const blockedDealt = hpBeforeI - sim.fighters[1].hp;
+  assert.ok(blockedDealt >= 78,
+    `I true damage through guard (>=75+chip), dealt ${blockedDealt}`);
+  assert.ok(sim.fighters[1].status.has('soul-wound'), 'soul wound applied');
+  const hpAfterI = sim.fighters[1].hp;
+  ev = step(sim, 100);
+  assert.ok(ev.some((e) => e.type === 'soul-wound'), 'soul wound DoT ticks');
+  assert.ok(sim.fighters[1].hp <= hpAfterI - 18,
+    `DoT dealt over time, ${hpAfterI} -> ${sim.fighters[1].hp}`);
+
+  // L 万里锁 pulls unblocked foe to his front; guard prevents pull.
+  sim = makeSim('toji', 'yuji');
+  sim.fighters[0].x = 600; sim.fighters[1].x = 900;
+  sim.fighters[0].energy.value = 100;
+  sim.setInput(1, {}, ['special']);
+  ev = step(sim, 45);
+  assert.ok(ev.some((e) => e.type === 'toji-chain-pull'), 'L pull event');
+  assert.ok(Math.abs(sim.fighters[1].x - (sim.fighters[0].x + 92)) < 60,
+    `pulled to front, foe x=${sim.fighters[1].x}`);
+  sim = makeSim('toji', 'yuji');
+  sim.fighters[0].x = 600; sim.fighters[1].x = 900;
+  sim.setInput(2, { down: true }, []); step(sim, 3);
+  sim.fighters[0].energy.value = 100;
+  sim.setInput(1, {}, ['special']);
+  ev = step(sim, 45);
+  assert.ok(!ev.some((e) => e.type === 'toji-chain-pull'),
+    'guarded L does not pull');
+
+  // H 天与暴君: lock-on dash + staged beats on hit; whiff still dashes.
+  sim = makeSim('toji', 'yuji');
+  sim.fighters[0].x = 500; sim.fighters[1].x = 950;
+  sim.fighters[0].energy.value = 100;
+  sim.setInput(1, {}, ['ultimate']);
+  ev = step(sim, 160);
+  assert.ok(ev.some((e) => e.type === 'toji-tyrant-dash'), 'H lock dash');
+  assert.ok(ev.filter((e) => e.type === 'ultimate-stage').length >= 3,
+    'H staged beats fire');
+  assert.ok(sim.fighters[1].hp < sim.fighters[1].maxHp - 600,
+    `H damage ~707, hp=${sim.fighters[1].hp}`);
+  sim = makeSim('toji', 'yuji');
+  sim.fighters[0].x = 300; sim.fighters[1].x = 1500;
+  sim.fighters[0].energy.value = 100;
+  sim.setInput(1, {}, ['ultimate']);
+  ev = step(sim, 60);
+  assert.ok(ev.some((e) => e.type === 'toji-tyrant-dash'), 'H whiff dashes');
+  assert.ok(sim.fighters[0].x > 520, 'H whiff travels forward');
+
+  // G 术师狩猎: 12s buff, once per round, never clashes enemy domain.
+  sim = makeSim('gojo', 'toji');
+  sim.fighters[0].x = 500; sim.fighters[1].x = 900;
+  sim.fighters[0].energy.value = 100;
+  sim.setInput(1, {}, ['domain']); step(sim, 60);
+  assert.ok(sim.domain, 'enemy domain up');
+  sim.fighters[1].energy.value = 100;
+  sim.setInput(2, {}, ['domain']);
+  ev = step(sim, 50);
+  assert.ok(ev.some((e) => e.type === 'toji-hunt-start'), 'hunt starts');
+  assert.ok(sim.domain && sim.domain.ownerSlot === 1,
+    'hunt does not clash/cancel enemy domain');
+  assert.ok(!ev.some((e) => e.type === 'domain-clash'), 'no clash event');
+  assert.ok(sim.fighters[1].huntActive, 'hunt active');
+  assert.ok(sim.fighters[1].status.has('toji-hunt'), 'hunt status chip');
+  step(sim, 760);
+  assert.ok(!sim.fighters[1].huntActive, 'hunt ends after 12s');
+  sim.fighters[1].energy.value = 100;
+  sim.fighters[1].fsm.transition('idle'); sim.fighters[1].stunTicks = 0;
+  sim.setInput(2, {}, ['domain']);
+  ev = step(sim, 30);
+  assert.ok(!ev.some((e) => e.type === 'toji-hunt-start'),
+    'hunt once per round');
+
+  // Domain immunity: 必中 tick + domain attacks + negative mark all
+  // whiff on Toji; normal skills still hit him.
+  sim = makeSim('sukuna', 'toji');
+  sim.fighters[0].x = 500; sim.fighters[1].x = 900;
+  sim.fighters[0].energy.value = 100;
+  sim.setInput(1, {}, ['domain']);
+  ev = step(sim, 420);
+  assert.ok(sim.domain, 'shrine domain up');
+  assert.equal(sim.fighters[1].hp, sim.fighters[1].maxHp,
+    'domain ticks/attacks deal 0 to toji');
+  assert.ok(!sim.fighters[1].status.has('guaranteed-hit'),
+    'no guaranteed-hit mark on toji');
+  assert.ok(!ev.some((e) => e.type === 'domain-attack-warn'),
+    'no domain attack telegraph vs lone toji');
+  assert.equal(sim.snapshot().fighters[1].buffs.domainImmune, true,
+    'snapshot domainImmune for nameplate');
+  // Normal skill still damages him inside the domain.
+  sim.fighters[0].x = 760; sim.fighters[1].x = 900;
+  sim.fighters[0].energy.value = 100;
+  sim.fighters[0].fsm.transition('idle'); sim.fighters[0].stunTicks = 0;
+  sim.setInput(1, {}, ['skill2']); step(sim, 60);
+  assert.ok(sim.fighters[1].hp < sim.fighters[1].maxHp,
+    'normal skill still hits toji in domain');
+
+  // R 超常肉体: +20% HP + 40 stamina, once per round.
+  sim = makeSim('toji', 'yuji');
+  sim.fighters[0].hp = 1000; sim.fighters[0].energy.value = 10;
+  sim.setInput(1, {}, ['rct']);
+  ev = step(sim, 50);
+  const healEv = ev.find((e) => e.type === 'rct-heal');
+  assert.ok(healEv && healEv.healed === 540, `R heals 540, got ${healEv?.healed}`);
+  assert.equal(sim.fighters[0].hp, 1540, 'R +20% HP');
+  assert.ok(sim.fighters[0].energy.value >= 48, 'R restores stamina');
+  sim.fighters[0].hp = 1000;
+  sim.setInput(1, {}, ['rct']);
+  ev = step(sim, 50);
+  assert.ok(!ev.some((e) => e.type === 'rct-heal'), 'R once per round');
+
+  // P 无影闪身: 18 stamina, 5s CD, ~1s invuln, behind the attacker.
+  sim = makeSim('yuji', 'toji');
+  sim.fighters[0].x = 900; sim.fighters[1].x = 975;
+  sim.setInput(1, {}, ['attack']); step(sim, 12);
+  assert.equal(sim.fighters[1].fsm.state, 'hitstun');
+  const enBefore = sim.fighters[1].energy.value;
+  sim.setInput(2, {}, ['substitution']);
+  ev = step(sim, 3);
+  const subEv = ev.find((e) => e.type === 'substitution');
+  assert.ok(subEv, 'shadow flash fires');
+  assert.equal(subEv.invulnTicks, 60, 'invuln ~1s');
+  assert.ok(sim.fighters[1].x < sim.fighters[0].x, 'behind attacker');
+  assert.ok(Math.abs(sim.fighters[0].x - sim.fighters[1].x) <= 95,
+    'lands close behind');
+  assert.ok(enBefore - sim.fighters[1].energy.value >= 17
+    && enBefore - sim.fighters[1].energy.value <= 19, 'costs 18 stamina');
+  assert.ok(sim.fighters[1].substitutionCooldown > 280
+    && sim.fighters[1].substitutionCooldown <= 300, '5s CD');
+
+  // Yuta copies U up close, I at range; both releases work.
+  sim = makeSim('yuta', 'toji');
+  sim.fighters[0].x = 700; sim.fighters[1].x = 900;
+  sim.fighters[0].energy.value = 100;
+  sim.setInput(1, {}, ['special']); step(sim, 40);
+  assert.equal(sim.fighters[0].storedCopy?.skillId, 'toji-inverted-spear',
+    'close copy = 天逆鉾');
+  sim.fighters[1].infinityTicks = 300;
+  const hpCopyU = sim.fighters[1].hp;
+  sim.fighters[0].energy.value = 100;
+  sim.setInput(1, {}, ['special']);
+  ev = step(sim, 30);
+  assert.ok(ev.some((e) => e.type === 'toji-shield-break'),
+    'copied spear breaks shield');
+  assert.ok(sim.fighters[1].hp < hpCopyU, 'copied spear damages');
+  sim = makeSim('yuta', 'toji');
+  sim.fighters[0].x = 500; sim.fighters[1].x = 1000;
+  sim.fighters[0].energy.value = 100;
+  sim.setInput(1, {}, ['special']); step(sim, 40);
+  assert.equal(sim.fighters[0].storedCopy?.skillId, 'toji-soul-split',
+    'far copy = 释魂刀');
+  sim.fighters[0].x = 820; sim.fighters[1].x = 1000;
+  sim.fighters[0].energy.value = 100;
+  sim.setInput(1, {}, ['special']); step(sim, 30);
+  assert.ok(sim.fighters[1].status.has('soul-wound'),
+    'copied soul blade wounds');
+
+  // Bot plays Toji: uses skills and finishes an idle dummy.
+  const { BotBrain } = require('../server/battle/BotBrain');
+  let seed = 7;
+  const rng = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  sim = new BattleSimulation([
+    { name: '木桩', characterId: 'yuji', side: 'school' },
+    { name: '人机・甚尔', characterId: 'toji', side: 'curse', isBot: true, botDifficulty: 'hard' },
+  ], { intro: false });
+  const brain = new BotBrain('hard', rng);
+  for (let i = 0; i < 60 * 90 && sim.phase !== 'end'; i += 1) {
+    const input = brain.decide(sim, 2);
+    sim.setInput(2, input.keys, input.pressed);
+    sim.tick();
+  }
+  assert.ok(sim.fighters[1].record.skillsUsed > 0, 'bot toji uses skills');
+  assert.equal(sim.phase, 'end', 'bot toji finishes the dummy');
+  assert.equal(sim.winnerSlot, 2, 'bot toji wins');
+
+  // Dedicated portrait (not the generic initial template).
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const tmpModule = path.join(os.tmpdir(), `portraits-tj-${process.pid}.mjs`);
+  fs.copyFileSync(path.join(__dirname, '..', 'client/js/ui/portraits.js'), tmpModule);
+  const { portraitSvg } = await import(tmpModule);
+  const svg = portraitSvg('toji');
+  assert.match(svg, /伏黑甚尔/, 'toji portrait labelled');
+  assert.match(svg, /tj-tee/, 'toji portrait dedicated tee');
+  assert.match(svg, /tj-pants/, 'toji portrait dedicated pants');
+  assert.doesNotMatch(svg, /<text[^>]*>[一-鿿]<\/text>/,
+    'toji portrait is not the generic template');
+  console.log('✓ toji: U breaks infinity/I true+DoT/L pull/H stages+whiff/G hunt once no-clash/domain full immunity/R 20%/P shadow flash/yuta copy U+I/bot finishes/portrait');
 }
 
 async function victoryTests() {
@@ -1241,7 +1474,7 @@ async function victoryTests() {
   const expectedTitles = {
     gojo: '是五条悟赢了！', sukuna: '宿傩赢了！', yuji: '是虎杖悠仁赢了！',
     yuta: '是乙骨忧太赢了！', kashimo: '是鹿紫云一赢了！', mahito: '是真人赢了！',
-    jogo: '是漏瑚赢了！', kenjaku: '是羂索赢了！',
+    jogo: '是漏瑚赢了！', kenjaku: '是羂索赢了！', toji: '是伏黑甚尔赢了！',
   };
   for (const [id, title] of Object.entries(expectedTitles)) {
     const foe = (id === 'gojo' || id === 'sukuna') ? 'yuji' : 'gojo';
@@ -1273,7 +1506,7 @@ async function victoryTests() {
   assert.equal(settlementText(draw).title, '平局！');
   assert.equal(settlementText(draw).line,
     settlementText(JSON.parse(JSON.stringify(draw))).line);
-  console.log('✓ victory: 8 winners named correctly, lines deterministic, fated lines pinned');
+  console.log('✓ victory: 9 winners named correctly, lines deterministic, fated lines pinned');
 }
 
 function teamTests() {
@@ -2087,7 +2320,7 @@ function combatReworkTests() {
   console.log('✓ rework: black flash guard break');
 
   // Normal -> skill cancel combo for every character (skill1 or skill2)
-  for (const id of ['gojo', 'sukuna', 'yuji', 'yuta', 'kashimo', 'mahito', 'jogo', 'kenjaku']) {
+  for (const id of ['gojo', 'sukuna', 'yuji', 'yuta', 'kashimo', 'mahito', 'jogo', 'kenjaku', 'toji']) {
     sim = makeSim(id, 'yuji');
     sim.fighters[0].x = 560; sim.fighters[1].x = 650;
     sim.fighters[0].energy.value = 100;
@@ -2097,7 +2330,7 @@ function combatReworkTests() {
     ev = step(sim, 30);
     assert.ok(ev.some((e) => e.type === 'skill-start'), `${id} normal->I cancel`);
   }
-  console.log('✓ rework: all 8 normal->skill cancel combos');
+  console.log('✓ rework: all 9 normal->skill cancel combos');
 
   // Gojo Red field tick damage + bigger radius; Purple two-stage + zone
   assert.equal(CHARACTER_SKILLS.gojo.skill1.projectile.pullRadius, 390);
@@ -2469,6 +2702,7 @@ function skillRedesignTests() {
   await amberFormTests();
   await mahitoTests();
   await kenjakuTests();
+  await tojiTests();
   await victoryTests();
   mapTransitionTests();
 
@@ -2591,7 +2825,7 @@ function stagePlatformTests() {
   // Normal differentiation: kashimo fastest, yuta longest, yuji heaviest
   const total = (id) => { const a = attackFor(id, 'ground1'); return a.startup + a.active + a.recovery; };
   const ids = Object.keys(NORMAL_PROFILES);
-  assert.equal(ids.length, 8);
+  assert.equal(ids.length, 9);
   assert.ok(ids.every((id) => total('kashimo') <= total(id)), 'kashimo fastest');
   assert.ok(ids.every((id) => attackReach(attackFor('yuta', 'ground4')) >= attackReach(attackFor(id, 'ground4'))), 'yuta longest');
   assert.ok(ids.every((id) => attackFor('yuji', 'ground1').damage >= attackFor(id, 'ground1').damage), 'yuji heaviest');

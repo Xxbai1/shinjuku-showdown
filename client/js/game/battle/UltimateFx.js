@@ -1,5 +1,5 @@
 /**
- * Ultimate (H 奥义) presentation for all eight fighters.
+ * Ultimate (H 奥义) presentation for all nine fighters.
  *
  * Server schedules the staged beats ('ultimate-stage' events with
  * escalating hitstop + slow-mo finale, see BattleSimulation), so
@@ -45,6 +45,10 @@ export const ULTIMATES = {
   'kenjaku-gravity-collapse': {
     characterId: 'kenjaku', line: '「极之番・漩涡。」',
     colors: [0x9b5ee8, 0x0d0518, 0xe9dcff], label: '漩涡！',
+  },
+  'toji-tyrant': {
+    characterId: 'toji', line: '「术师什么的，杀起来最顺手了。」',
+    colors: [0x8fb8d8, 0x232c44, 0xeaf3fb], label: '天与暴君！',
   },
 };
 
@@ -365,6 +369,63 @@ export function drawUltimateCast(g, fighters, timeMs, groundY) {
         g.strokeEllipse(tx, groundY + 5, 90 + p * 120, 14 + p * 13);
         break;
       }
+      case 'toji-tyrant': {
+        // 天与暴君: three weapon arcs cycle around him — 游云 whirl
+        // ring, 释魂刀 crescent, 天逆鉾 stab streak + chain links —
+        // full motion even on whiff.
+        const p = Math.min(1, tick / 16);
+        const phase = Math.floor(tick / 9) % 3;
+        const cx = x + f * 40;
+        const cy = y - 96;
+        if (phase === 0) {
+          for (const [radius, width, color, a] of [
+            [128, 13, 0x8a3324, 0.45], [119, 7, 0xc65a3a, 0.8],
+            [112, 3, 0xffd9b0, 0.95],
+          ]) {
+            g.lineStyle(width, color, a);
+            g.beginPath();
+            const a0 = -2.4 + (tick % 9) * 0.42;
+            if (f > 0) g.arc(cx, cy, radius, a0, a0 + 1.7, false);
+            else g.arc(cx, cy, radius, Math.PI - a0, Math.PI - a0 - 1.7, true);
+            g.strokePath();
+          }
+        } else if (phase === 1) {
+          for (const [radius, width, color, a] of [
+            [142, 14, 0x3f6d94, 0.42], [133, 8, 0x9fd4ff, 0.78],
+            [126, 3.2, 0xffffff, 0.97],
+          ]) {
+            g.lineStyle(width, color, a);
+            g.beginPath();
+            const a0 = -0.9 + (tick % 9) * 0.2;
+            if (f > 0) g.arc(cx, cy, radius, a0, a0 + 1.25, false);
+            else g.arc(cx, cy, radius, Math.PI - a0, Math.PI - a0 - 1.25, true);
+            g.strokePath();
+          }
+          for (let i = 0; i < 5; i += 1) {
+            const sx = cx + f * (70 + i * 26);
+            g.lineStyle(2.4, 0x9fd4ff, 0.9);
+            g.lineBetween(sx, cy - 34 + i * 15, sx + f * 12, cy - 20 + i * 15);
+            g.lineBetween(sx + f * 12, cy - 20 + i * 15, sx + f * 4, cy - 8 + i * 15);
+          }
+        } else {
+          for (const [off, width, color, a] of [
+            [-14, 9, 0x5a8ab0, 0.5], [0, 5.4, 0xd7dde6, 0.95],
+            [14, 3, 0xffffff, 0.97],
+          ]) {
+            g.lineStyle(width, color, a);
+            g.lineBetween(x + f * 30, cy + off,
+              x + f * (150 + p * 130), cy + off * 0.3);
+          }
+          for (let i = 0; i < 8; i += 1) {
+            g.lineStyle(3.4, 0x8a94a6, 0.9);
+            g.strokeEllipse(x + f * (56 + i * 30),
+              cy + 34 + Math.sin(t * 18 - i) * 9, 18, 11);
+          }
+        }
+        g.lineStyle(3.4, 0x8fb8d8, 0.55 + p * 0.4);
+        g.strokeEllipse(x, groundY + 5, 170 + p * 160, 26 + p * 16);
+        break;
+      }
       case 'kenjaku-gravity-collapse': {
         // 黑洞吸入: debris + light bending into the core between his
         // palms (existing cast spirals the spirit faces in).
@@ -476,6 +537,14 @@ export function ultimateStageFx(scene, event, stage) {
       scene.spawnDamageNumber(x - 60, y - 110, '✕', true);
       scene.spawnDamageNumber(x + 60, y - 110, '✕', true);
       break;
+    case 'toji': { // 锁链十字 + 疤痕斩痕
+      scene.impactFx.ring(x, y, { color: white, maxRadius: 340, width: 9, speed: 14 });
+      scene.spawnSparks(x, y - 60, main, 30);
+      scene.spawnDamageNumber(x - 70, y - 120, '✕', true);
+      scene.spawnDamageNumber(x + 70, y - 120, '✕', true);
+      if (scene.addGroundCrack) scene.addGroundCrack(x, groundY, 300, main);
+      break;
+    }
     case 'kenjaku': // 黑洞坍缩后爆开
       scene.impactFx.ring(x, y, { color: deep, maxRadius: 190, width: 14, speed: 7 });
       scene.impactFx.ring(x, y, { color: white, maxRadius: 360, width: 7, speed: 15 });

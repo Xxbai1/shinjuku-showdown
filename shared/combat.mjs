@@ -150,6 +150,9 @@ export const COMBATANTS = {
   mahito: { id: 'mahito', accent: '#b8c7ff', walkScale: 1.04, damageScale: 0.99, maxHp: 2500, faction: '咒灵阵营', passiveRegenHpPerSecond: 5, energyRegenPerSecond: 15 },
   jogo: { id: 'jogo', accent: '#ff8a3c', walkScale: 0.98, damageScale: 1.06, maxHp: 2300, faction: '咒灵阵营', passiveRegenHpPerSecond: 5, energyRegenPerSecond: 15 },
   kenjaku: { id: 'kenjaku', accent: '#c792ff', walkScale: 1.0, damageScale: 1.01, maxHp: 2600, faction: '反派阵营', passiveRegenHpPerSecond: 0, energyRegenPerSecond: 16.1 },
+  // Toji: no cursed energy — the gauge is 体力 (stamina), regen 20/s.
+  // 天与咒缚 passive speed is in status.mjs (toji-passive +7%).
+  toji: { id: 'toji', accent: '#8fb8d8', walkScale: 1.06, damageScale: 1.04, maxHp: 2700, faction: '天与咒缚', passiveRegenHpPerSecond: 0, energyRegenPerSecond: 20 },
 
 };
 
@@ -163,8 +166,8 @@ export const COMBATANTS = {
  * Identities: Kashimo fastest mid-short staff; Yuji fast + heaviest
  * short fists; Yuta katana longest reach; Gojo mid palm strikes with
  * extra step-in; Sukuna slow long slash arcs, high damage; Mahito
- * slowest morphing arm mid-long + soul-erosion DoT; Jogo shortest
- * heavy claws; Kenjaku mid spirit bites. Trio stays in the v2.19
+ * slowest morphing arm mid-long + soul-erosion DoT; Jogo long-reach
+ * heavy flame claws (v2.24.2 +35% reach); Kenjaku mid spirit bites. Trio stays in the v2.19
  * nerfed band. Hitstun/blockstun unscaled: stun >> cancel+next
  * startup for everyone, so chains never drop.
  */
@@ -175,8 +178,12 @@ export const NORMAL_PROFILES = {
   gojo:    { frameScale: 1.00, rangeScale: 1.05, damageScale: 0.95, stepInScale: 1.5 },
   sukuna:  { frameScale: 1.12, rangeScale: 1.30, damageScale: 1.08, stepInScale: 0.85 },
   mahito:  { frameScale: 1.25, rangeScale: 1.18, damageScale: 0.78, stepInScale: 0.8 },
-  jogo:    { frameScale: 1.22, rangeScale: 0.80, damageScale: 0.88, stepInScale: 0.9 },
+  jogo:    { frameScale: 1.22, rangeScale: 1.08, damageScale: 0.88, stepInScale: 0.9 },
   kenjaku: { frameScale: 1.18, rangeScale: 1.08, damageScale: 0.80, stepInScale: 0.7 },
+  // Toji: weapon-mix normals — fast AND heavy AND long (天逆鉾/释魂刀/
+  // 游云/万里锁轮换). Reach ~135/144/160/169px. Hunt (G) multiplies
+  // frameScale by a further 0.82 via attackFor(..., hunt).
+  toji:    { frameScale: 0.85, rangeScale: 1.25, damageScale: 1.15, stepInScale: 1.2 },
 };
 
 // Back-compat alias (v2.19 name).
@@ -185,14 +192,14 @@ export const NORMAL_MODIFIERS = NORMAL_PROFILES;
 const attackCache = new Map();
 
 /** Frame data for a character's normal attack (scaled clone, cached). */
-export function attackFor(characterId, attackId) {
+export function attackFor(characterId, attackId, hunt = false) {
   const base = ATTACKS[attackId];
   if (!base) return base;
   const mod = NORMAL_PROFILES[characterId];
   if (!mod) return base;
-  const key = `${characterId}:${attackId}`;
+  const key = `${characterId}:${attackId}${hunt ? ':hunt' : ''}`;
   if (!attackCache.has(key)) {
-    const f = mod.frameScale;
+    const f = mod.frameScale * (hunt ? 0.82 : 1); // 术师狩猎攻速
     attackCache.set(key, {
       ...base,
       startup: Math.max(3, Math.round(base.startup * f)),

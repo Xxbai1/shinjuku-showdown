@@ -16,6 +16,7 @@ const PAL = {
   mahito: { hair: 0xb8c7e8, hairS: 0x8296c4, skin: 0xe8e2d8, skinS: 0xc4bcb0, cloth: 0x1e2436, clothS: 0x121826, pants: 0x1a2030, accent: 0x8fb8ff, eye: 0x33507a },
   jogo:   { hair: 0x3a2a22, hairS: 0x241a14, skin: 0xc98a5e, skinS: 0xa06840, cloth: 0x4a3226, clothS: 0x2e1e16, pants: 0x3a281e, accent: 0xff8a3c, eye: 0xff5a1a },
   kenjaku:{ hair: 0x1e1a2e, hairS: 0x100e1c, skin: 0xf4d2ae, skinS: 0xdbac7e, cloth: 0x2c2745, clothS: 0x1a1730, pants: 0x241f3a, accent: 0xc792ff, eye: 0x4a2a7a },
+  toji:   { hair: 0x14161f, hairS: 0x05060a, skin: 0xf0c69c, skinS: 0xd19a68, cloth: 0x171a20, clothS: 0x0c0e12, pants: 0xdfe1e6, accent: 0x8fb8d8, eye: 0x2a2e38 },
 };
 
 function block(g, x, y, w, h, color, alpha = 1) {
@@ -42,6 +43,7 @@ const BODY = {
   mahito: { h: 1.1, w: 0.88, leg: 1.08, shoulder: 0.92 },
   jogo:   { h: 0.82, w: 1.3, leg: 0.72, shoulder: 1.24 },
   kenjaku:{ h: 1.04, w: 1.0, leg: 1.02, shoulder: 1.02 },
+  toji:   { h: 1.06, w: 1.24, leg: 1.0, shoulder: 1.3 },
 };
 
 export class PixelRenderer {
@@ -93,6 +95,15 @@ export class PixelRenderer {
       block(g, sx - 12, shoulderY + 36, 24, PX, 0x241a30);
     }
     if (fighter.characterId === 'yuji') block(g, sx - 20, shoulderY - 4, 40, 13, p.accent);
+    if (fighter.characterId === 'toji') {
+      // Pec/abs lines through the tight tee + navy belt bow.
+      block(g, sx - 18, shoulderY + 15, 36, PX, 0x454a58);
+      block(g, sx - 2, shoulderY + 18, PX, 34, 0x3a3f4c);
+      block(g, sx - 14, shoulderY + 30, 28, PX, 0x3a3f4c);
+      block(g, sx - 13, shoulderY + 42, 26, PX, 0x3a3f4c);
+      block(g, sx - 20, hipY - 4, 40, 9, 0x232c44);
+      block(g, sx - 5, hipY + 4, 10, 22, 0x2c3757);
+    }
 
     // Arms: front arm punches/slashes, back arm guards.
     const handX = sx + f * (26 + punch);
@@ -109,6 +120,12 @@ export class PixelRenderer {
       limb(g, handX, handY, handX + f * 72, handY + (state === 'attack' ? punchY : 26),
         6, 0xeaf6ff, 0x9fd4ff);
       block(g, handX - 4, handY - 4, 9, 9, 0xc9a24d);
+    }
+    // 天逆鉾 for Toji (short broad blade + crossguard).
+    if (fighter.characterId === 'toji') {
+      limb(g, handX, handY, handX + f * 58, handY + (state === 'attack' ? punchY * 0.4 : 20),
+        9, 0xd7dde6, 0x9aa6b8);
+      block(g, handX + f * 6 - 4, handY - 13, 9, 26, 0x3c4454);
     }
     // Staff for Kashimo.
     if (fighter.characterId === 'kashimo') {
@@ -137,6 +154,7 @@ export class PixelRenderer {
       block(g, sx - 20, headY - 8, 42, 13, p.hair);
       if (fighter.characterId === 'kashimo') block(g, sx - 7, headY - 40, 16, 16, p.hair);
       if (fighter.characterId === 'kenjaku') block(g, sx - 18, headY + 6, 38, 4, 0x8a4a56);
+      if (fighter.characterId === 'toji') block(g, sx + f * 12, headY + 27, 9, PX, 0xb07a52); // mouth scar
     }
     // Rim light on facing side (game-visuals: motivated accent light).
     block(g, sx + f * 24, shoulderY, PX, 54, p.accent, 0.5);

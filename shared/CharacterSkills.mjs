@@ -11,6 +11,7 @@ import { KASHIMO_SKILLS } from './skills/kashimo.mjs';
 import { MAHITO_SKILLS } from './skills/mahito.mjs';
 import { JOGO_SKILLS } from './skills/jogo.mjs';
 import { KENJAKU_SKILLS } from './skills/kenjaku.mjs';
+import { TOJI_SKILLS } from './skills/toji.mjs';
 
 export const SKILL_KINDS = [
   'skill1', 'skill2', 'special', 'ultimate', 'domain', 'rct', // T awakening removed: now passives
@@ -25,6 +26,7 @@ export const CHARACTER_SKILLS = {
   mahito: MAHITO_SKILLS,
   jogo: JOGO_SKILLS,
   kenjaku: KENJAKU_SKILLS,
+  toji: TOJI_SKILLS,
 };
 
 export function skillsFor(characterId) {

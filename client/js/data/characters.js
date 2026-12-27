@@ -31,6 +31,7 @@ export const CHARACTERS = [
   { id: 'kashimo', name: 'Hajime Kashimo', nameZh: '鹿紫云一', title: '雷电泳者', accent: '#ffe14d', hp: 2400, faction: '独立术师', description: '雷电咒力，速度极快；无领域，G 为幻兽琥珀强化。', tags: ['雷电', '高速度', '幻兽琥珀'], stats: { power: 87, speed: 97, range: 62 } },
   { id: 'mahito', name: 'Mahito', nameZh: '真人', title: '无为转变', accent: '#b8c7ff', hp: 2500, faction: '咒灵阵营', description: '触碰灵魂的无为转变，形态多变，缓慢恢复。', tags: ['灵魂', '变形', '领域'], stats: { power: 84, speed: 90, range: 72 } },
   { id: 'jogo', name: 'Jogo', nameZh: '漏瑚', title: '大地咒灵', accent: '#ff8a3c', hp: 2300, faction: '咒灵阵营', description: '火焰与火山，爆发最高但血量最低。', tags: ['火焰', '高爆发', '陨石'], stats: { power: 96, speed: 76, range: 80 } },
+  { id: 'toji', name: 'Toji Fushiguro', nameZh: '伏黑甚尔', title: '术师杀手', accent: '#8fb8d8', hp: 2700, faction: '天与咒缚', description: '天与咒缚：无咒力，蓝量为体力且恢复快；领域识别不到他（必中/领域攻击/负面全免疫），无领域，G为术师狩猎。天逆鉾破一切术式护盾，释魂刀伤及灵魂。', tags: ['天与咒缚', '领域免疫', '武器大师'], stats: { power: 94, speed: 95, range: 74 } },
   { id: 'kenjaku', name: 'Kenjaku', nameZh: '羂索', title: '千年术师', accent: '#c792ff', hp: 2600, faction: '反派阵营', description: '咒灵操术与重力，千年布局的幕后黑手。', tags: ['咒灵操术', '重力', '漩涡'], stats: { power: 89, speed: 82, range: 84 } },
 ];
 

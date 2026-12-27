@@ -2492,6 +2492,91 @@ export class SkillEffects {
     }
   }
 
+  drawTojiCast(g, fighters, timeMs) {
+    const t = timeMs / 1000;
+    for (const fighter of fighters || []) {
+      if (fighter.characterId !== 'toji') continue;
+      if (fighter.state !== 'skill') continue;
+      const f = fighter.facing;
+      const tick = fighter.stateTick;
+      const x = fighter.x; const y = fighter.y;
+      if (fighter.skillId === 'toji-inverted-spear' && tick < 25) {
+        // Dash streaks + spear glint along the lunge line.
+        const p = Math.min(1, tick / 11);
+        for (const [off, w, color, a] of [
+          [-26, 8, 0x5a8ab0, 0.4], [-8, 5, 0xd7dde6, 0.85],
+          [10, 3, 0xffffff, 0.95], [26, 6, 0x8fb8d8, 0.45],
+        ]) {
+          g.lineStyle(w, color, a * (1 - p * 0.5));
+          g.lineBetween(x - f * (60 + p * 120), y - 96 + off,
+            x + f * (90 + p * 60), y - 100 + off * 0.5);
+        }
+      } else if (fighter.skillId === 'toji-soul-split' && tick < 30) {
+        // Iaido crescent + soul-crack ticks.
+        const p = Math.min(1, Math.max(0, (tick - 8) / 8));
+        if (p > 0) {
+          for (const [radius, w, color, a] of [
+            [150, 14, 0x3f6d94, 0.42], [141, 8, 0x9fd4ff, 0.78],
+            [134, 3.2, 0xffffff, 0.97],
+          ]) {
+            g.lineStyle(w, color, a * (1 - p * 0.55));
+            g.beginPath();
+            const a0 = -0.85 + p * 1.0;
+            if (f > 0) g.arc(x + f * 30, y - 94, radius, a0, a0 + 1.15, false);
+            else g.arc(x - f * 30, y - 94, radius, Math.PI - a0, Math.PI - a0 - 1.15, true);
+            g.strokePath();
+          }
+          for (let i = 0; i < 5; i += 1) {
+            const sx = x + f * (70 + i * 26 + p * 30);
+            g.lineStyle(2.4, 0x9fd4ff, 0.9 * (1 - p * 0.5));
+            g.lineBetween(sx, y - 128 + i * 16, sx + f * 13, y - 112 + i * 16);
+            g.lineBetween(sx + f * 13, y - 112 + i * 16, sx + f * 5, y - 98 + i * 16);
+          }
+        }
+      } else if (fighter.skillId === 'toji-chain' && tick < 39) {
+        // Chain links whipping across the full sweep width.
+        const p = Math.min(1, Math.max(0, (tick - 10) / 10));
+        if (p > 0) {
+          for (let i = 0; i < 13; i += 1) {
+            const k = i / 12;
+            const lx = x + f * (36 + 310 * k * (0.3 + p * 0.7));
+            const ly = y - 132 + k * 74 + Math.sin(t * 20 - i * 0.9) * 7;
+            g.lineStyle(3.8, i % 2 ? 0x8a94a6 : 0xd7dde6,
+              (0.95 - k * 0.25) * (1 - p * 0.35));
+            g.strokeEllipse(lx, ly, 19, 11);
+          }
+          g.lineStyle(2.4, 0x5a8ab0, 0.55);
+          g.lineBetween(x + f * 36, y - 126, x + f * 346, y - 62);
+        }
+      } else if (fighter.skillId === 'toji-hunt' && tick < 36) {
+        // Muscles tense: pressure rings + steel-blue aura column.
+        const p = Math.min(1, tick / 18);
+        g.fillStyle(0x8fb8d8, 0.13 + p * 0.1);
+        g.fillEllipse(x, y - 84, 130 + p * 50, 196 + p * 40);
+        g.lineStyle(3.6, 0x8fb8d8, 0.75);
+        g.strokeEllipse(x, y + 5, 120 + p * 150, 24 + p * 18);
+        g.lineStyle(2.2, 0xeaf3fb, 0.8);
+        g.strokeEllipse(x, y + 5, 84 + p * 100, 17 + p * 12);
+        for (let i = 0; i < 7; i += 1) {
+          const phase = (t * 1.4 + i / 7) % 1;
+          g.fillStyle(0xd7dde6, 0.8 * (1 - phase));
+          g.fillCircle(x + Math.sin(i * 3.1) * (44 + phase * 30),
+            y - 8 - phase * 160, 3.2 - phase * 1.4);
+        }
+      } else if (fighter.skillId === 'toji-body' && tick < 38) {
+        // 超常肉体: warm steel-blue recovery motes (not RCT green).
+        for (let i = 0; i < 9; i += 1) {
+          const phase = (t * 0.9 + i / 9) % 1;
+          g.fillStyle(i % 3 ? 0x8fb8d8 : 0xffffff, 0.85 * (1 - phase));
+          g.fillCircle(x + Math.sin(i * 2.7 + t * 2) * 42,
+            y - 10 - phase * 150, 3.4 - phase * 1.6);
+        }
+        g.lineStyle(2.6, 0x8fb8d8, 0.6);
+        g.strokeEllipse(x, y + 5, 112, 22);
+      }
+    }
+  }
+
   drawBuffs(g, fighters, timeMs) {
     const t = timeMs / 1000;
     for (const fighter of fighters) {
@@ -2621,6 +2706,35 @@ export class SkillEffects {
           g.fillCircle(fighter.x + Math.sin(i * 2.9 + t * 1.5) * 40,
             fighter.y - 12 - phase * 136, 3 + stock * 0.4);
         }
+      } else if (fighter.characterId === 'toji') {
+        // 天与咒缚 passive: quiet steel-blue ring; 狩猎 burns brighter
+        // with speed streaks. No cursed energy — just pressure.
+        const hunt = (fighter.buffs?.statuses || [])
+          .some((s) => s.statusId === 'toji-hunt');
+        const pulse = 1 + Math.sin(t * (hunt ? 7 : 3.4)) * 0.06;
+        g.lineStyle(hunt ? 3.6 : 2.4, 0x8fb8d8, hunt ? 0.8 : 0.4);
+        g.strokeEllipse(fighter.x, fighter.y + 5,
+          (hunt ? 122 : 102) * pulse, 21 * pulse);
+        g.lineStyle(1.8, 0xeaf3fb, hunt ? 0.65 : 0.3);
+        g.strokeEllipse(fighter.x, fighter.y + 5, 76 * pulse, 15 * pulse);
+        if (hunt) {
+          for (let i = 0; i < 4; i += 1) {
+            const ly = fighter.y - 34 - i * 30;
+            g.lineStyle(2.6, 0x8fb8d8, 0.5 + 0.3 * Math.sin(t * 15 + i * 2));
+            g.lineBetween(fighter.x - fighter.facing * (52 + i * 14), ly,
+              fighter.x - fighter.facing * (96 + i * 18), ly + 4);
+          }
+        }
+        if (fighter.buffs?.domainImmune) {
+          // Domain cannot see him: dashed ward ring around the body.
+          g.lineStyle(2.6, 0xeaf3fb, 0.75 + 0.25 * Math.sin(t * 8));
+          for (let i = 0; i < 8; i += 1) {
+            const a0 = (i / 8) * Math.PI * 2 + t * 1.6;
+            g.beginPath();
+            g.arc(fighter.x, fighter.y - 82, 74, a0, a0 + 0.42, false);
+            g.strokePath();
+          }
+        }
       } else if (fighter.characterId === 'sukuna') {
         const pulse = 1 + Math.sin(t * 2.6) * 0.07;
         g.lineStyle(2.4, 0xff3355, 0.42);
@@ -2672,6 +2786,19 @@ export class SkillEffects {
             g.fillStyle(0x7fe3ff, 0.85 * (1 - rise / 42));
             g.fillCircle(hx + Math.sin(tt * 6 + i * 2.4) * 13, hy - 12 - rise, 2.6);
           }
+        }
+      }
+      if (statuses.some((s) => s.statusId === 'soul-wound')) {
+        // 灵魂创伤: pale soul cracks crawling over the body.
+        const flick = 0.65 + 0.35 * Math.sin(t * 13 + fighter.slot);
+        for (let i = 0; i < 4; i += 1) {
+          const cx = fighter.x + Math.sin(i * 2.4 + fighter.slot) * 24;
+          const cy = fighter.y - 128 + i * 30;
+          g.lineStyle(2.6, 0x9fd4ff, 0.9 * flick);
+          g.lineBetween(cx, cy, cx + 13, cy + 15);
+          g.lineBetween(cx + 13, cy + 15, cx + 4, cy + 29);
+          g.lineStyle(1.8, 0xeaf3fb, 0.8 * flick);
+          g.lineBetween(cx + 13, cy + 15, cx + 24, cy + 21);
         }
       }
       if (fighter.buffs?.infinity) {

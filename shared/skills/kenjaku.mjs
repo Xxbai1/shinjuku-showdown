@@ -21,7 +21,7 @@ export const KENJAKU_SKILLS = {
   special: {
     id: 'kenjaku-uzumaki', kind: 'special', key: 'L',
     name: '反重力术式', nameEn: 'Anti-Gravity System', icon: '反',
-    description: '给敌人切换重力状态：浮空（上飘失控）与压地（移速大减不能跳）交替。',
+    description: '给敌人切换重力状态持续4.5秒：浮空（上飘失控）与压地（移速大减不能跳）交替。',
     type: 'mechanic', cost: 35, cooldownTicks: 359,
     startup: 16, active: 8, recovery: 22, airAllowed: true,
     damage: 180, hitstun: 30, blockstun: 15, knockback: 8, launch: -10,

@@ -61,6 +61,8 @@ export const CHAR_HIT_FX = {
   jogo: { key: 'fx-spark', width: 175, alpha: 0.9, tint: 0xffffff, dx: -6, dy: 24, dir: true },
   // Cursed-spirit hits: purple rune mana burst.
   kenjaku: { key: 'fx-mana', width: 190, alpha: 0.85, tint: 0xffffff, dx: 0, dy: 18 },
+  // Weapon hits: steel-blue slash crescent.
+  toji: { key: 'fx-slash', width: 175, alpha: 0.85, tint: 0xbfe0f5, dx: -40, dy: 40, dir: true },
 };
 
 /** Ultimate-tier swaps (damage >= 300): only where a bigger source fits. */
@@ -91,6 +93,7 @@ export const CAST_FX = {
   'jogo-volcano-eruption': { key: 'fx-firering', width: 275, alpha: 0.8, tint: 0xffffff },
   'kenjaku-womb-profusion': { key: 'fx-circle', width: 205, alpha: 0.65, tint: 0xc792ff },
   'kenjaku-gravity-collapse': { key: 'fx-circle', width: 205, alpha: 0.65, tint: 0xc792ff },
+  'toji-hunt': { key: 'fx-circle', width: 195, alpha: 0.6, tint: 0x8fb8d8 },
 };
 
 const MAX_CONCURRENT = 6;

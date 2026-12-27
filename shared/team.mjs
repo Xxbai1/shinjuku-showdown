@@ -31,7 +31,7 @@ export const SIDES = {
   },
   curse: {
     id: 'curse', label: '诅咒方', accent: '#ff3355',
-    roster: ['sukuna', 'mahito', 'jogo', 'kenjaku', 'kashimo'],
+    roster: ['sukuna', 'mahito', 'jogo', 'kenjaku', 'kashimo', 'toji'], // 甚尔: 术师杀手，分类归诅咒方（选角不限阵营）
   },
 };
 export const SIDE_IDS = Object.keys(SIDES);

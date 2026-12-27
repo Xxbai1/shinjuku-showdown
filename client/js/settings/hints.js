@@ -92,13 +92,19 @@ export function hintText(id, key, extra = {}) {
     case 'opening':
       return `${key('left')}/${key('right')} 移动 · ${key('jump')} 跳跃 · ${key('attack')} 普攻连招 · ${key('guard')} 防御`;
     case 'skill-ready':
-      return `咒力够了：${key('skill1')}/${key('skill2')} 放技能，${key('special')} 特殊技`;
+      return extra.characterId === 'toji'
+        ? `体力够了：${key('skill1')}/${key('skill2')} 放技能，${key('special')} 特殊技`
+        : `咒力够了：${key('skill1')}/${key('skill2')} 放技能，${key('special')} 特殊技`;
     case 'ultimate-ready':
-      return `奥义就绪：按 ${key('ultimate')} 释放${extra.ultimateName ? `「${extra.ultimateName}」` : ''}，${key('domain')} 领域`;
+      return extra.characterId === 'toji'
+        ? `奥义就绪：按 ${key('ultimate')} 释放${extra.ultimateName ? `「${extra.ultimateName}」` : ''}，${key('domain')} 术师狩猎`
+        : `奥义就绪：按 ${key('ultimate')} 释放${extra.ultimateName ? `「${extra.ultimateName}」` : ''}，${key('domain')} 领域`;
     case 'pursuit-window':
       return `追击窗口！朝敌人方向+${key('attack')} 瞬步续连（10蓝）`;
     case 'substitution-escape':
-      return `被连招了：按 ${key('substitution')} 替身术脱身到对手身后（25蓝/CD7秒，现身无敌0.8秒+移速爆发，攻击会提前结束无敌）`;
+      return extra.characterId === 'toji'
+        ? `被连招了：按 ${key('substitution')} 无影闪身到对手身后（18体力/CD5秒，现身无敌约1秒+移速爆发，攻击会提前结束无敌）`
+        : `被连招了：按 ${key('substitution')} 替身术脱身到对手身后（25蓝/CD7秒，现身无敌0.8秒+移速爆发，攻击会提前结束无敌）`;
     case 'parry-window':
       return `防住了！立刻按 ${key('attack')} 弹反，或防御中按 ${key('dash')} 格挡推开`;
     case 'blackflash-window':
@@ -106,7 +112,9 @@ export function hintText(id, key, extra = {}) {
     case 'posture-danger':
       return `架势快满了！别一直防御，按 ${key('shunpo')} 瞬步拉开距离`;
     case 'domain-warning':
-      return `领域攻击预警：按 ${key('shunpo')} 瞬步或走位躲开地面标记`;
+      return extra.characterId === 'toji'
+        ? '领域识别不到你：天与咒缚免疫必中与领域攻击，贴身打他'
+        : `领域攻击预警：按 ${key('shunpo')} 瞬步或走位躲开地面标记`;
     case 'your-turn':
       return `轮到你登场了！${key('attack')} 普攻，${key('skill1')}/${key('skill2')} 技能`;
     default:

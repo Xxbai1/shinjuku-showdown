@@ -12,7 +12,7 @@ const HitboxSystem = require('./HitboxSystem');
 function isAttackActive(fighter) {
   if (fighter.active === false) return false; // 真人车轮等待者不参战
   if (fighter.fsm.state !== 'attack' || !fighter.attackId || fighter.hasHit) return false;
-  const attack = attackFor(fighter.characterId, fighter.attackId);
+  const attack = attackFor(fighter.characterId, fighter.attackId, fighter.huntActive);
   const t = fighter.fsm.stateTick;
   return t >= attack.startup && t < attack.startup + attack.active;
 }
@@ -35,7 +35,7 @@ function detectHits(fighters) {
   const hits = [];
   for (const attacker of fighters) {
     if (!isAttackActive(attacker)) continue;
-    const attack = attackFor(attacker.characterId, attacker.attackId);
+    const attack = attackFor(attacker.characterId, attacker.attackId, attacker.huntActive);
     const box = HitboxSystem.hitbox(attacker, attack);
     // Enemies only (never teammates); a normal connects with the
     // closest enemy in the box. 1v1: teamKey is per-slot, same result.

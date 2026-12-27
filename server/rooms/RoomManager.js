@@ -7,7 +7,7 @@ const { BOT_DIFFICULTY_IDS } = require('../battle/BotBrain');
 
 const BOT_CHARACTER_NAMES = {
   sukuna: '宿傩', gojo: '五条悟', yuji: '虎杖', yuta: '乙骨',
-  kashimo: '鹿紫云', mahito: '真人', jogo: '漏瑚', kenjaku: '羂索',
+  kashimo: '鹿紫云', mahito: '真人', jogo: '漏瑚', kenjaku: '羂索', toji: '甚尔',
 };
 let botSeq = 0;
 

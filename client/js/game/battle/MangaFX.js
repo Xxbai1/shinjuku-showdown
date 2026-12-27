@@ -166,6 +166,7 @@ export class MangaFX {
       mahito: { accent: 0x8fd8d2, iris: 0x718ca3, inner: 0xc99a3c, stitch: true },
       jogo: { accent: 0xff7a1f, iris: 0xff7a1f, inner: 0xffe45e, oneEye: true },
       kenjaku: { accent: 0xc792ff, iris: 0x2a2138, inner: 0x9b5ee8, stitchBrow: true },
+      toji: { accent: 0x8fb8d8, iris: 0x2a2e38, inner: 0x5a8ab0, scar: true },
     };
     const cfg = EYES[characterId] || EYES.sukuna;
     const accent = cfg.accent;
@@ -221,6 +222,17 @@ export class MangaFX {
         g.lineStyle(2.6, 0x6e5a6e, 0.95);
         g.lineBetween(ex + i * 22, ey - 72, ex + i * 22, ey - 52);
       }
+    }
+    if (cfg.scar) { // Toji mouth-corner scar + cocky grin hint
+      g.lineStyle(5, 0xb07a52, 0.95);
+      g.lineBetween(ex + 62, ey + 58, ex + 96, ey + 42);
+      g.lineBetween(ex + 66, ey + 68, ex + 94, ey + 66);
+      g.lineStyle(6, 0x5e2436, 0.95);
+      g.beginPath();
+      g.arc(ex + 18, ey + 44, 52, 0.25, 2.35, false);
+      g.strokePath();
+      g.lineStyle(7, 0x14161c, 1); // heavy brow slanted down
+      g.lineBetween(ex - 88, ey - 66, ex + 84, ey - 48);
     }
     if (cfg.tired) { // Yuta dark circle
       g.lineStyle(5, 0x8a7a72, 0.8);

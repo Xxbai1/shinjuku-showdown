@@ -148,7 +148,7 @@ class BotBrain {
       const comboTaken = enemy.combo?.count || 0;
       if (tick === this._stunEntry + p.thinkEvery
         && fighter.substitutionCooldown <= 0
-        && fighter.energy.value >= 25
+        && fighter.energy.value >= (fighter.characterId === 'toji' ? 18 : 25)
         && (comboTaken >= 3 || fighter.hp < fighter.maxHp * 0.35)
         && this.roll(p.escapeChance)) {
         pressed.push('substitution');
@@ -214,7 +214,8 @@ class BotBrain {
     for (const kind of kinds) {
       const def = this.#canUse(sim, fighter, kind);
       if (!def) continue;
-      const range = def.type === 'projectile' ? 950
+      const range = def.botRange ? def.botRange
+        : def.type === 'projectile' ? 950
         : def.type === 'buff' ? 9999
         : def.type === 'mechanic' ? 560
         : def.type === 'domain' ? 780
@@ -242,7 +243,9 @@ class BotBrain {
     }
 
     // Dodge telegraphed domain/eruption attacks landing on us.
-    const danger = (sim.pendingDomainAttacks || [])
+    // Toji is invisible to domains: never dodge domain attacks.
+    const danger = (fighter.characterId === 'toji'
+      ? [] : (sim.pendingDomainAttacks || []))
       .concat(sim.pendingEruptions || [])
       .find((a) => Math.abs(a.x - fighter.x) < (a.radius || 90) + 30
         && a.delayTicks < 30);
@@ -282,7 +285,8 @@ class BotBrain {
 
     // Heal when hurt and safe-ish. Yuta's RCT is repeatable.
     const hpFrac = fighter.hp / fighter.maxHp;
-    const rctThreshold = fighter.characterId === 'yuta' ? 0.62 : 0.38;
+    const rctThreshold = fighter.characterId === 'yuta' ? 0.62
+      : fighter.characterId === 'toji' ? 0.55 : 0.38; // 超常肉体只回20%
     if (hpFrac < rctThreshold && fighter.grounded
       && (dist > 300 || ['down', 'launched', 'hitstun'].includes(enemy.fsm.state))
       && this.#canUse(sim, fighter, 'rct') && this.roll(p.skillRate)) {
@@ -295,15 +299,16 @@ class BotBrain {
     if (fighter.grounded && this.#canUse(sim, fighter, 'domain')
       && this.roll(p.skillRate * 0.75)) {
       const enemyDomainUp = sim.domain && sim.domain.ownerSlot !== fighter.slot;
-      const wantDomain = fighter.characterId === 'kashimo'
-        ? dist < 420
+      const wantDomain = ['kashimo', 'toji'].includes(fighter.characterId)
+        ? dist < 420 // 无领域强化（幻兽琥珀/术师狩猎）贴身开
         : dist < 780 && (enemy.hp < enemy.maxHp * 0.75 || hpFrac < 0.55
           || enemyDomainUp);
       if (wantDomain && !sim.domain) {
         pressed.push('domain');
         return;
       }
-      if (wantDomain && enemyDomainUp && fighter.characterId !== 'kashimo') {
+      if (wantDomain && enemyDomainUp
+        && !['kashimo', 'toji'].includes(fighter.characterId)) {
         pressed.push('domain'); // clash it
         return;
       }

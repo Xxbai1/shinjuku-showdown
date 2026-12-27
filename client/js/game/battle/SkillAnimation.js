@@ -479,6 +479,78 @@ export function poseForSkill(fighter) {
     }
   }
 
+  // ---- Toji: weapon skill poses. weapon/weaponAngle ride the pose
+  // so AnimationController draws the right armament in the hand.
+  if (fighter.characterId === 'toji') {
+    const mix = (a, b, k) => a + (b - a) * k;
+    const mixPt = (a, b, k) => [mix(a[0], b[0], k), mix(a[1], b[1], k)];
+    const seq = (wind, rel, rec, weapon, angWind, angRel) => {
+      const mid = {
+        frontHand: mixPt(wind.frontHand, rel.frontHand, released),
+        backHand: mixPt(wind.backHand, rel.backHand, released),
+        frontFoot: mixPt(wind.frontFoot || feet.frontFoot,
+          rel.frontFoot || feet.frontFoot, released),
+        backFoot: mixPt(wind.backFoot || feet.backFoot,
+          rel.backFoot || feet.backFoot, released),
+        weapon, weaponAngle: mix(angWind, angRel, released),
+      };
+      return {
+        frontHand: mixPt(mid.frontHand, rec.frontHand, recover),
+        backHand: mixPt(mid.backHand, rec.backHand, recover),
+        frontFoot: mixPt(mid.frontFoot, rec.frontFoot || feet.frontFoot, recover),
+        backFoot: mixPt(mid.backFoot, rec.backFoot || feet.backFoot, recover),
+        weapon, weaponAngle: mid.weaponAngle,
+      };
+    };
+    switch (fighter.skillId) {
+      case 'toji-inverted-spear': // U: coil, then vanish-stab through
+        return seq(
+          { frontHand: [-24, -30], backHand: [30, -20], frontFoot: [24, 0], backFoot: [-34, 0] },
+          { frontHand: [96, -16], backHand: [-52, 22], frontFoot: [52, 0], backFoot: [-44, -6] },
+          { frontHand: [58, 2], backHand: [-34, 26], frontFoot: [40, 0], backFoot: [-34, 0] },
+          'spear', 2.6, -0.05);
+      case 'toji-soul-split': // I: iaido draw, blade flashes horizontal
+        return seq(
+          { frontHand: [-38, 26], backHand: [26, -6], frontFoot: [26, 0], backFoot: [-30, 0] },
+          { frontHand: [88, -34], backHand: [-48, 6], frontFoot: [48, 0], backFoot: [-38, 0] },
+          { frontHand: [52, -12], backHand: [-30, 20], frontFoot: [38, 0], backFoot: [-32, 0] },
+          'soul', 2.9, -0.12);
+      case 'toji-chain': // L: whole-body spin, chain whips out wide
+        return seq(
+          { frontHand: [-52, -58], backHand: [40, -34], frontFoot: [26, 0], backFoot: [-32, 0] },
+          { frontHand: [94, -26], backHand: [-58, -8], frontFoot: [54, 0], backFoot: [-46, 0] },
+          { frontHand: [60, -6], backHand: [-36, 18], frontFoot: [42, 0], backFoot: [-36, 0] },
+          'chain', 2.7, -0.05);
+      case 'toji-tyrant': { // H: three-weapon lethal combo cycle
+        const phase = Math.floor(t / 9) % 3;
+        const weapons = ['staff', 'soul', 'spear'];
+        const strike = Math.sin(Math.min(1, (t % 9) / 9) * Math.PI);
+        return {
+          frontHand: [-30 + strike * 118, -64 + strike * 52],
+          backHand: [34 - strike * 84, -18 + strike * 30],
+          frontFoot: [30 + strike * 26, 0],
+          backFoot: [-32 - strike * 14, -strike * 5],
+          weapon: weapons[phase],
+          weaponAngle: -2.2 + strike * 2.3,
+        };
+      }
+      case 'toji-hunt': // G: crouch, muscles tense, head up grinning
+        return seq(
+          { frontHand: [30, 34], backHand: [-30, 38], frontFoot: [34, 0], backFoot: [-36, 0] },
+          { frontHand: [44, -52], backHand: [-44, -38], frontFoot: [40, 0], backFoot: [-40, 0] },
+          { frontHand: [40, -30], backHand: [-36, -12], frontFoot: [36, 0], backFoot: [-36, 0] },
+          'staff', 1.8, -1.1);
+      case 'toji-body': // R: spear planted, chest heaves, veins settle
+        return seq(
+          { frontHand: [30, 44], backHand: [-8, -6], frontFoot: [28, 0], backFoot: [-30, 0] },
+          { frontHand: [34, 52], backHand: [2, -22], frontFoot: [28, 0], backFoot: [-30, 0] },
+          { frontHand: [36, 20], backHand: [-20, 18], frontFoot: [30, 0], backFoot: [-30, 0] },
+          'spear', 1.5, 1.55);
+      default:
+        break;
+    }
+  }
+
   // ---- Kenjaku: conductor cast poses. He raises a hand and the
   // spirits obey — U points a summon out, I conducts the swarm with
   // both hands, L presses gravity down then lifts it, H gathers the

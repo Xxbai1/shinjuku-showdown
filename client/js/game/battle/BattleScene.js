@@ -572,7 +572,8 @@ export class BattleScene extends PhaserScene {
         const envColor = event.skillId && event.skillId.startsWith('gojo')
           ? 0x57c8ff
           : event.skillId && event.skillId.startsWith('yuta') ? 0x9fe0ff
-            : event.skillId && event.skillId.startsWith('jogo') ? 0xff7a1f : 0xff5a7a;
+            : event.skillId && event.skillId.startsWith('toji') ? 0x8fb8d8
+              : event.skillId && event.skillId.startsWith('jogo') ? 0xff7a1f : 0xff5a7a;
         this.impactFx.burst(event.x, event.y - 84, {
           count: event.kind === 'ultimate' || event.kind === 'domain' ? 40 : 16,
           color: [envColor, 0xffffff], speed: 6.5, size: 4.5, streak: true,
@@ -630,9 +631,12 @@ export class BattleScene extends PhaserScene {
         if (['ultimate', 'domain', 'awakening'].includes(event.kind)) {
           if (this.manga && event.skillId) {
             if (event.kind === 'domain') {
-              // Just the hand sign + 「领域展开」text near the caster;
-              // no panel/bubble covering the screen.
-              this.spawnDamageNumber(event.x, event.y - 190, '领域展开', true);
+              // Buff-type G （幻兽琥珀/术师狩猎） is NOT a domain: show
+              // the skill name, never 「领域展开」.
+              const notDomain = ['kashimo-mythical-beast', 'toji-hunt']
+                .includes(event.skillId);
+              this.spawnDamageNumber(event.x, event.y - 190,
+                notDomain ? (event.name || '') : '领域展开', true);
             } else if (ULTIMATES[event.skillId]) {
               // 奥义专属字幕台词 + 技能名特写
               const ult = ULTIMATES[event.skillId];
@@ -969,6 +973,41 @@ export class BattleScene extends PhaserScene {
         soundFX.block();
         this.spawnSparks(event.x, event.y, 0x66ccff, 9);
         break;
+      case 'toji-shield-break':
+        soundFX.hit(true);
+        this.spawnSparks(event.x, event.y, 0x8fb8d8, 26);
+        this.spawnSparks(event.x, event.y, 0xffffff, 14);
+        this.spawnDamageNumber(event.x, event.y - 150, '术式解除！', true);
+        this.impactFx.ring(event.x, event.y, { color: 0x8fb8d8, maxRadius: 120, width: 6, speed: 12 });
+        break;
+      case 'soul-wound-apply':
+        this.spawnDamageNumber(event.x, event.y - 140, '灵魂创伤', false);
+        this.spawnSparks(event.x, event.y, 0x9fd4ff, 12);
+        break;
+      case 'soul-wound':
+        this.spawnSparks(event.x, event.y - 80, 0x9fd4ff, 6);
+        break;
+      case 'toji-chain-pull':
+        soundFX.dash();
+        this.spawnDamageNumber(event.x, event.y - 130, '万里锁！', false);
+        this.impactFx.dust(event.fromX, ARENA.groundY, { count: 14, spread: 200 });
+        break;
+      case 'toji-dash':
+      case 'toji-tyrant-dash':
+        soundFX.dash();
+        this.impactFx.dust(event.fromX, ARENA.groundY, { count: 16, spread: 260 });
+        this.spawnSparks(event.x, event.y - 90, 0x8fb8d8, 10);
+        break;
+      case 'toji-hunt-start':
+        soundFX.skill('dash');
+        this.spawnDamageNumber(event.x, event.y - 190, '术师狩猎！', true);
+        this.impactFx.ring(event.x, ARENA.groundY + 5, { color: 0x8fb8d8, maxRadius: 220, width: 7, speed: 13 });
+        this.impactFx.dust(event.x, ARENA.groundY, { count: 26, spread: 380 });
+        if (this.camera) this.camera.addImpact(0.5);
+        break;
+      case 'domain-immune':
+        this.spawnDamageNumber(event.x, event.y - 160, '天与咒缚・免疫', false);
+        break;
       case 'domain-slash':
         soundFX.skill('slash');
         this.spawnSparks(event.x, event.y - 80, 0xffffff, 8);
@@ -1209,7 +1248,7 @@ export class BattleScene extends PhaserScene {
       const isYou = f.slot === youSlot;
       const relation = !state.team || !me ? 'foe'
         : isYou ? 'you' : f.side === me.side ? 'ally' : 'foe';
-      const label = `${isYou ? '▼ ' : ''}${f.name}${f.disconnected ? '（断线）' : ''}`;
+      const label = `${isYou ? '▼ ' : ''}${f.name}${f.disconnected ? '（断线）' : ''}${f.buffs?.domainImmune ? ' · 天与咒缚・免疫' : ''}`;
       if (plate.text !== label) plate.setText(label);
       plate.setColor(relation === 'you' ? '#ffd94d'
         : relation === 'ally' ? '#7fd4ff' : '#ff8a9a');
@@ -1384,6 +1423,7 @@ export class BattleScene extends PhaserScene {
       this.skillFx.drawKashimoCast(this.fxG, activeFighters, time);
       this.skillFx.drawMahitoCast(this.fxG, activeFighters, time);
       this.skillFx.drawKenjakuCast(this.fxG, activeFighters, time);
+      this.skillFx.drawTojiCast(this.fxG, activeFighters, time);
       drawLavaPools(this.fxG, state.lavaPools, ARENA.groundY, time);
       drawPending(this.fxG, state.pendingAttacks, ARENA.groundY, time);
       drawSummons(this.fxG, state.summons, time);

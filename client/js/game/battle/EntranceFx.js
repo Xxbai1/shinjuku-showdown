@@ -1,6 +1,6 @@
 /**
  * EntranceFx — per-character entrance演出 (入场动画).
- * Each of the 8 fighters enters differently; drawn from the synced
+ * Each of the 9 fighters enters differently; drawn from the synced
  * server entrance phase (progress 0..1), so every client and
  * spectator sees the same thing. Fighter body itself is drawn by
  * AnimationController with an entrance offset (see offsetFor).
@@ -14,6 +14,7 @@ export const ENTRANCE_LINES = {
   mahito: { name: '真人', line: '「哎呀，灵魂的形状真有趣。」', color: '#b8c7ff' },
   jogo: { name: '漏瑚', line: '「大地在咆哮，听见了吗！」', color: '#ff8a3c' },
   kenjaku: { name: '羂索', line: '「千年布局，从这一局开始。」', color: '#c792ff' },
+  toji: { name: '伏黑甚尔', line: '「术师杀手——开工了。」', color: '#8fb8d8' },
 };
 
 const easeOut = (k) => 1 - (1 - k) ** 3;
@@ -26,6 +27,7 @@ export function entranceOffset(characterId, k, facing) {
     case 'jogo': return { dx: 0, dy: 120 * (1 - e) }; // 岩浆中升起
     case 'yuji': return { dx: -facing * 300 * (1 - e), dy: 0 }; // 跑入急停
     case 'kenjaku': return { dx: -facing * 170 * (1 - e), dy: 0 }; // 缓步走出
+    case 'toji': return { dx: -facing * 340 * (1 - e), dy: -60 * (1 - e) * e * 4 }; // 无影闪身突入
     case 'yuta': return { dx: -facing * 200 * (1 - e), dy: 0 }; // 提刀走入
     case 'sukuna': return { dx: facing * 60 * (1 - e), dy: 0 }; // 撕裂空间走出
     default: return { dx: 0, dy: 0 };
@@ -178,6 +180,25 @@ export function drawEntrance(g, fighter, k, timeMs) {
       // 抚额缝合线光
       g.lineStyle(3, 0xe6ccff, 0.9 * fade);
       g.lineBetween(x - 17, y - 158, x + 17, y - 158);
+      break;
+    }
+    case 'toji': {
+      // 无影闪身残影 + 万里锁链环绕 + 天逆鉾寒光
+      for (let i = 1; i <= 3; i += 1) {
+        g.fillStyle(0x8fb8d8, 0.16 * fade / i);
+        g.fillEllipse(x - facing * i * 34 * (1 - e + 0.3), y - 82, 62, 168);
+      }
+      for (let i = 0; i < 9; i += 1) {
+        const a = t * 3.4 + (i / 9) * Math.PI * 2;
+        const lx = x + Math.cos(a) * (64 + Math.sin(t * 5 + i) * 8) * e;
+        const ly = y - 88 + Math.sin(a) * 62 * e;
+        g.lineStyle(3, 0x8a94a6, 0.9 * fade);
+        g.strokeEllipse(lx, ly, 13, 19);
+      }
+      g.lineStyle(3.4, 0xeaf3fb, 0.95 * fade);
+      g.lineBetween(x + facing * 30, y - 104, x + facing * (30 + 74 * e), y - 118);
+      g.lineStyle(4, 0x8fb8d8, 0.7 * fade);
+      g.strokeEllipse(x, y + 8, 180 * e + 30, 30);
       break;
     }
     default:

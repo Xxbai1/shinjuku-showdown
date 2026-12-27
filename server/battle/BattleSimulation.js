@@ -97,6 +97,7 @@ class Fighter {
     this.mahitoFormTicks = 0; // 遍杀即灵体变身
     this.gravityState = null; // 羂索重力: 'float' | 'press'
     this.gravityTicks = 0;
+    this.lastGravityState = null; // alternation memory (duration < CD since v2.24.2)
     this.spiritIndex = 0; // 羂索咒灵轮换
     this.focusTicks = 0; // 咒灵集火
     this.floorY = ARENA.groundY; // current support surface (platform top or ground)
@@ -117,7 +118,16 @@ class Fighter {
     this.pursuitTargetSlot = null;
     this.skillKind = null;
     this.skillVariant = null;
+    this.huntTicks = 0; // 甚尔术师狩猎剩余 (G, 每局一次12秒)
+    this.soulWoundTicks = 0; // 释魂刀灵魂创伤 DoT 剩余
+    this.soulWoundFrom = null;
   }
+
+  /** 术师狩猎 active (Toji G): faster normals via attackFor hunt. */
+  get huntActive() { return this.huntTicks > 0; }
+
+  /** 天与咒缚: domains cannot detect Toji at all. */
+  get domainImmune() { return this.characterId === 'toji'; }
 
   get awakeningActive() {
     return this.awakeningTicks > 0;
@@ -677,6 +687,25 @@ class BattleSimulation {
       }
       if (fighter.soulErosionTicks <= 0) fighter.status.remove('soul-erosion');
     }
+    // 释魂刀灵魂创伤: 9 dmg per 0.5s for 4s, refresh-not-stack, lethal.
+    if (fighter.soulWoundTicks > 0 && this.phase === 'fight' && fighter.hp > 0) {
+      fighter.soulWoundTicks -= 1;
+      if (fighter.soulWoundTicks % 30 === 0) {
+        const dmg = Math.min(9, fighter.hp);
+        fighter.hp -= dmg;
+        fighter.record.damageTaken += dmg;
+        const from = this.fighters[fighter.soulWoundFrom - 1];
+        if (from) from.record.damageDealt += dmg;
+        this.events.push({ type: 'soul-wound', slot: fighter.slot,
+          x: fighter.x, y: fighter.y - 96, damage: dmg });
+        if (fighter.hp <= 0) this.#onFighterDown(from || null, fighter);
+      }
+      if (fighter.soulWoundTicks <= 0) fighter.status.remove('soul-wound');
+    }
+    if (fighter.huntTicks > 0) {
+      fighter.huntTicks -= 1;
+      if (!fighter.huntTicks) fighter.status.remove('toji-hunt');
+    }
     if (fighter.infinityTicks > 0) fighter.infinityTicks -= 1;
     if (fighter.focusTicks > 0) fighter.focusTicks -= 1;
     if (fighter.gravityTicks > 0) { fighter.gravityTicks -= 1; if (!fighter.gravityTicks) fighter.gravityState = null; }
@@ -752,7 +781,7 @@ class BattleSimulation {
   #expireStates(fighter) {
     const { state, stateTick } = fighter.fsm;
     if (state === 'attack' && fighter.attackId) {
-      if (stateTick >= attackTotalTicks(attackFor(fighter.characterId, fighter.attackId))) {
+      if (stateTick >= attackTotalTicks(attackFor(fighter.characterId, fighter.attackId, fighter.huntActive))) {
         fighter.attackId = null;
         fighter.fsm.transition(fighter.grounded ? 'idle' : 'jump');
       }
@@ -764,7 +793,8 @@ class BattleSimulation {
         fighter.fsm.transition(fighter.grounded ? 'idle' : 'jump');
       }
     } else if (state === 'dash' && stateTick >= FIGHTER.dashTicks) {
-      fighter.dashCooldown = FIGHTER.dashCooldownTicks;
+      fighter.dashCooldown = fighter.huntActive
+        ? Math.round(FIGHTER.dashCooldownTicks / 2) : FIGHTER.dashCooldownTicks;
       fighter.fsm.transition(fighter.grounded ? 'idle' : 'jump');
     } else if ((state === 'hitstun' || state === 'blockstun')
         && stateTick >= fighter.stunTicks) {
@@ -874,7 +904,7 @@ class BattleSimulation {
 
     // --- Cancels out of an attack ---
     if (state === 'attack' && fighter.attackId) {
-      const attack = attackFor(fighter.characterId, fighter.attackId);
+      const attack = attackFor(fighter.characterId, fighter.attackId, fighter.huntActive);
       const t = fighter.fsm.stateTick;
       const cancelOpen = fighter.hitConfirmed
         ? t >= attack.cancelFrom
@@ -965,7 +995,8 @@ class BattleSimulation {
       if (fighter.grounded && fighter.gravityState !== 'press') { this.#startJump(fighter); return; }
       if (!fighter.doubleJumpUsed) {
         fighter.doubleJumpUsed = true;
-        fighter.vy = FIGHTER.jumpVelocity * 0.92;
+        fighter.vy = FIGHTER.jumpVelocity * 0.92
+          * (fighter.characterId === 'toji' ? 1.12 : 1); // 天与咒缚跳跃
         const dir = fighter.input.left ? -1 : fighter.input.right ? 1 : 0;
         if (dir) fighter.vx = dir * FIGHTER.airSpeed;
         this.events.push({ type: 'double-jump', slot: fighter.slot, x: fighter.x, y: fighter.y });
@@ -1017,7 +1048,7 @@ class BattleSimulation {
     if (fighter.guardBreakTicks > 0) return false;
     if (!fighter.energy.canSpend(8)) return false;
     fighter.energy.spend(8);
-    fighter.shunpoCooldown = 72;
+    fighter.shunpoCooldown = fighter.huntActive ? 40 : 72; // 狩猎闪避
     if (!fighter.grounded) fighter.airShunpoUsed = true;
     const dir = fighter.input.left ? -1 : fighter.input.right ? 1 : fighter.facing;
     const fromX = fighter.x;
@@ -1034,14 +1065,18 @@ class BattleSimulation {
 
   #startSubstitution(fighter, opponent) {
     if (fighter.substitutionCooldown > 0 || !opponent) return false;
-    if (!fighter.energy.canSpend(25)) {
+    // 甚尔无影闪身: cheaper stamina, shorter CD, longer invuln.
+    const toji = fighter.characterId === 'toji';
+    const cost = toji ? 18 : 25;
+    const invuln = toji ? 60 : 48; // 甚尔约1秒
+    if (!fighter.energy.canSpend(cost)) {
       this.events.push({ type: 'skill-denied', slot: fighter.slot, kind: 'substitution', reason: 'energy' });
       return false;
     }
-    fighter.energy.spend(25);
-    fighter.substitutionCooldown = 420; // 7s (was 12s)
+    fighter.energy.spend(cost);
+    fighter.substitutionCooldown = toji ? 300 : 420; // 甚尔5s / 通用7s
     const fromX = fighter.x; const fromY = fighter.y;
-    fighter.x = Math.max(ARENA.minX, Math.min(ARENA.maxX, opponent.x - opponent.facing * 95));
+    fighter.x = Math.max(ARENA.minX, Math.min(ARENA.maxX, opponent.x - opponent.facing * (toji ? 80 : 95)));
     fighter.y = opponent.y;
     fighter.floorY = opponent.floorY;
     fighter.platformId = opponent.platformId;
@@ -1049,16 +1084,16 @@ class BattleSimulation {
     fighter.facing = opponent.x > fighter.x ? 1 : -1;
     // 现身无敌 48f (~0.8s): 可移动拉开, 但主动攻击/技能提前结束
     // (见 #endSubstitutionInvuln), 防替身后无脑反打.
-    fighter.invulnTicks = Math.max(fighter.invulnTicks, 48);
-    fighter.substitutionInvulnTicks = 48;
+    fighter.invulnTicks = Math.max(fighter.invulnTicks, invuln);
+    fighter.substitutionInvulnTicks = invuln;
     fighter.attackId = null; fighter.skillId = null; fighter.skillDef = null;
     fighter.stunTicks = 0; fighter.buffer = [];
     // 现身利落: 0.5s 移速爆发，立刻能拉开/绕背。
-    fighter.substitutionSpeedTicks = 30;
+    fighter.substitutionSpeedTicks = toji ? 40 : 30;
     fighter.fsm.transition(fighter.grounded ? 'idle' : 'jump');
     opponent.combo.reset();
     this.events.push({ type: 'substitution', slot: fighter.slot, fromX, fromY,
-      x: fighter.x, y: fighter.y, characterId: fighter.characterId, invulnTicks: 48 });
+      x: fighter.x, y: fighter.y, characterId: fighter.characterId, invulnTicks: invuln });
     return true;
   }
   #startParry(fighter) {
@@ -1129,7 +1164,8 @@ class BattleSimulation {
 
   #startJump(fighter) {
     fighter.attackId = null;
-    fighter.vy = FIGHTER.jumpVelocity;
+    fighter.vy = FIGHTER.jumpVelocity
+      * (fighter.characterId === 'toji' ? 1.12 : 1); // 天与咒缚跳跃
     const dir = fighter.input.left ? -1 : fighter.input.right ? 1 : 0;
     fighter.vx = dir * FIGHTER.airSpeed;
     fighter.fsm.transition('jump');
@@ -1147,7 +1183,7 @@ class BattleSimulation {
 
   #startAttack(fighter, attackId) {
     this.#endSubstitutionInvuln(fighter);
-    const attack = attackFor(fighter.characterId, attackId);
+    const attack = attackFor(fighter.characterId, attackId, fighter.huntActive);
     fighter.attackId = attackId;
     fighter.hasHit = false;
     fighter.hitConfirmed = false;
@@ -1181,14 +1217,15 @@ class BattleSimulation {
         fighter.vx = 0;
       } else if (state === 'jump') {
         const dir = fighter.input.left ? -1 : fighter.input.right ? 1 : 0;
-        const target = dir * FIGHTER.airSpeed;
+        const target = dir * FIGHTER.airSpeed
+          * (fighter.characterId === 'toji' ? 1.1 : 1);
         fighter.vx += Math.sign(target - fighter.vx)
           * Math.min(Math.abs(target - fighter.vx), 0.55);
       } else if (state === 'dash') {
         fighter.vx = fighter.dashDir * FIGHTER.dashSpeed;
         if (!fighter.grounded) fighter.vy = Math.min(fighter.vy, 0.6);
       } else if (state === 'attack') {
-        const attack = attackFor(fighter.characterId, fighter.attackId);
+        const attack = attackFor(fighter.characterId, fighter.attackId, fighter.huntActive);
         const t = fighter.fsm.stateTick;
         if (fighter.grounded) {
           fighter.vx = t < attack.startup + attack.active
@@ -1309,7 +1346,7 @@ class BattleSimulation {
       this.events.push({ type: 'knockdown', slot: fighter.slot, x: fighter.x, y: fighter.y });
     } else if (state === 'jump' || state === 'dash') {
       fighter.fsm.transition('idle');
-    } else if (state === 'attack' && fighter.attackId && attackFor(fighter.characterId, fighter.attackId).air) {
+    } else if (state === 'attack' && fighter.attackId && attackFor(fighter.characterId, fighter.attackId, fighter.huntActive).air) {
       fighter.attackId = null;
       fighter.fsm.transition('idle');
     } else if (state === 'skill') {
@@ -1360,7 +1397,8 @@ class BattleSimulation {
       if (fighter.fsm.state === 'dash') {
         const t = fighter.fsm.stateTick;
         const { from, to } = FIGHTER.dashInvuln;
-        fighter.dashInvuln = t >= from && t <= to;
+        fighter.dashInvuln = t >= from
+          && t <= (fighter.huntActive ? to + 4 : to); // 狩猎冲刺无敌延长
       } else {
         fighter.dashInvuln = false;
       }
@@ -1371,7 +1409,7 @@ class BattleSimulation {
     // Normals can beat down summons.
     for (const attacker of this.fighters) {
       if (attacker.fsm.state !== 'attack' || !attacker.attackId) continue;
-      const atk = attackFor(attacker.characterId, attacker.attackId);
+      const atk = attackFor(attacker.characterId, attacker.attackId, attacker.huntActive);
       const t = attacker.fsm.stateTick;
       const reach = attacker.characterId === 'mahito' && attacker.mahitoFormTicks > 0 ? 150 : 105;
       if (t < atk.startup || t > atk.startup + atk.active) continue;
@@ -1387,7 +1425,7 @@ class BattleSimulation {
     // Normals beat on interactives (barrels/signs/car), once per swing.
     for (const attacker of this.fighters) {
       if (attacker.fsm.state !== 'attack' || !attacker.attackId || attacker.propHitDone) continue;
-      const atk = attackFor(attacker.characterId, attacker.attackId);
+      const atk = attackFor(attacker.characterId, attacker.attackId, attacker.huntActive);
       const t = attacker.fsm.stateTick;
       if (t < atk.startup || t > atk.startup + atk.active) continue;
       const hx = attacker.x + attacker.facing * atk.hitbox.x;
@@ -1415,7 +1453,40 @@ class BattleSimulation {
     const dir = opts.dir !== undefined ? opts.dir : attacker.facing;
     const impactX = opts.x !== undefined ? opts.x : defender.x - dir * 24;
     const impactY = opts.y !== undefined ? opts.y : defender.y - 92;
+    // 天与咒缚: domain-sourced damage (必中 tick / 领域攻击实体) cannot
+    // detect Toji — no damage, no stun, no combo, no posture.
+    if (source === 'domain' && defender.domainImmune) {
+      this.events.push({
+        type: 'domain-immune', attackerSlot: attacker.slot,
+        defenderSlot: defender.slot, x: impactX, y: impactY,
+      });
+      return { blocked: false, immune: true, damage: 0 };
+    }
     attacker.hitConfirmed = true;
+
+    // 天逆鉾: contact forcibly cancels technique shields — Gojo's
+    // Infinity barrier (L) plus defense-up / super-armor status.
+    // Blocked contact still breaks the shield (chip still applies).
+    if (attack.id === 'toji-inverted-spear') {
+      const cleared = [];
+      if (defender.infinityTicks > 0) {
+        defender.infinityTicks = 0;
+        defender.status.remove('infinity');
+        cleared.push('infinity');
+      }
+      for (const shieldId of ['defense-up', 'super-armor']) {
+        if (defender.status.has(shieldId)) {
+          defender.status.remove(shieldId);
+          cleared.push(shieldId);
+        }
+      }
+      if (cleared.length) {
+        this.events.push({
+          type: 'toji-shield-break', attackerSlot: attacker.slot,
+          defenderSlot: defender.slot, cleared, x: impactX, y: impactY,
+        });
+      }
+    }
 
     // Infinity: auto-blocks everything except ultimates and domain ticks.
     if (defender.infinityTicks > 0 && source !== 'ultimate' && source !== 'domain') {
@@ -1441,8 +1512,11 @@ class BattleSimulation {
     }
     if (blocked) {
       // 防御削血: chip = 12% (ultimate/domain 18%), CAN kill.
+      // 释魂刀 trueDamage portion ignores guard entirely.
       const chipRatio = (source === 'ultimate' || source === 'domain') ? 0.18 : 0.12;
-      const chip = Math.max(1, Math.round((attack.damage || 0) * chipRatio));
+      const truePart = attack.trueDamage || 0;
+      const chip = Math.max(1, Math.round(
+        Math.max(0, (attack.damage || 0) - truePart) * chipRatio) + truePart);
       defender.hp = Math.max(0, defender.hp - chip);
       attacker.record.damageDealt += chip;
       defender.record.damageTaken += chip;
@@ -1466,6 +1540,14 @@ class BattleSimulation {
       if (attack.kind === 'ultimate') {
         this.#scheduleUltimateStages(attacker, defender, attack, true);
       }
+      // 释魂刀灵魂创伤: soul is cut even through guard.
+      if (attack.id === 'toji-soul-split' && defender.hp > 0) {
+        defender.soulWoundTicks = 240;
+        defender.soulWoundFrom = attacker.slot;
+        defender.status.add('soul-wound', { durationTicks: 240 });
+        this.events.push({ type: 'soul-wound-apply', slot: defender.slot,
+          attackerSlot: attacker.slot, x: impactX, y: impactY });
+      }
       // Blocked normals still count toward the Black Flash cycle, so
       // the 3rd blocked hit opens the window to break guard.
       if (source === 'normal' && defender.hp > 0 && this.phase === 'fight'
@@ -1484,12 +1566,15 @@ class BattleSimulation {
 
     const awakeningScale = attacker.awakeningActive && attacker.awakeningDef
       ? (attacker.awakeningDef.damageScale || 1) : 1;
+    const truePart = attack.trueDamage || 0;
     const scaled = Math.round(
-      attack.damage * attacker.stats.damageScale * awakeningScale
-      * attacker.combo.scalingForNextHit()
+      Math.max(0, attack.damage - truePart) * attacker.stats.damageScale
+      * awakeningScale * attacker.combo.scalingForNextHit()
       * attacker.status.modifier('attack')
       * defender.status.modifier('defense'),
-    );
+    ) + Math.round(truePart * attacker.stats.damageScale * awakeningScale
+      * attacker.combo.scalingForNextHit()
+      * attacker.status.modifier('attack')); // true part ignores defense
     defender.hp = Math.max(0, defender.hp - scaled);
     attacker.record.damageDealt += scaled;
     defender.record.damageTaken += scaled;
@@ -1648,6 +1733,23 @@ class BattleSimulation {
       // 升龙命中给强化追击窗 0.83s，其余 0.5s。
       attacker.pursuitWindowTicks = attack.id === 'yuji-soul-punch' ? 50 : 30;
       attacker.pursuitTargetSlot = defender.slot;
+    }
+    // 释魂刀灵魂创伤 (also on blocked contact, applied below via flag).
+    if (attack.id === 'toji-soul-split' && defender.hp > 0) {
+      defender.soulWoundTicks = 240; // 4s, refresh-not-stack
+      defender.soulWoundFrom = attacker.slot;
+      defender.status.add('soul-wound', { durationTicks: 240 });
+      this.events.push({ type: 'soul-wound-apply', slot: defender.slot,
+        attackerSlot: attacker.slot, x: impactX, y: impactY });
+    }
+    // 万里锁: unblocked hit chains the defender to Toji's front.
+    if (attack.id === 'toji-chain' && defender.hp > 0 && attacker !== defender) {
+      const fromX = defender.x;
+      defender.x = Math.max(ARENA.minX, Math.min(ARENA.maxX,
+        attacker.x + attacker.facing * 92));
+      defender.vx = 0;
+      this.events.push({ type: 'toji-chain-pull', slot: attacker.slot,
+        defenderSlot: defender.slot, fromX, x: defender.x, y: defender.y - 90 });
     }
     if (this.phase === 'fight' && defender.hp > 0 && (attack.damage || 0) >= 30) {
       const frames = source === 'ultimate' ? 8
@@ -2030,20 +2132,32 @@ class BattleSimulation {
         if (fighter.hp <= 0) break;
         if (!def.healAmount && fighter.rctUsed) break;
         if (!def.healAmount) fighter.rctUsed = true;
-        const healed = def.healAmount
-          ? Math.min(def.healAmount, fighter.maxHp - fighter.hp)
-          : fighter.maxHp - fighter.hp;
+        // 甚尔超常肉体: 20% HP + 40 体力, once per round (not full heal).
+        const healed = def.healFraction
+          ? Math.min(Math.round(fighter.maxHp * def.healFraction),
+            fighter.maxHp - fighter.hp)
+          : def.healAmount
+            ? Math.min(def.healAmount, fighter.maxHp - fighter.hp)
+            : fighter.maxHp - fighter.hp;
         fighter.hp = Math.min(fighter.maxHp, fighter.hp + healed);
+        if (def.energyRestore) fighter.energy.gain(def.energyRestore);
         fighter.rctFxTicks = 90;
         this.events.push({
           type: 'rct-heal', slot: fighter.slot, skillId: def.id,
           healed: Math.round(healed), hp: fighter.hp, maxHp: fighter.maxHp,
+          energyRestored: def.energyRestore || 0,
           x: fighter.x, y: fighter.y,
         });
         break;
       }
       case 'buff': // Infinity / special abilities (e.g. Mythical Beast)
-        if (def.id === 'gojo-infinity') {
+        if (def.id === 'toji-hunt') {
+          // 术师狩猎: NOT a domain — never clashes, enemy domain stays.
+          fighter.huntTicks = def.durationTicks;
+          fighter.status.add('toji-hunt', { durationTicks: def.durationTicks });
+          this.events.push({ type: 'toji-hunt-start', slot: fighter.slot,
+            x: fighter.x, y: fighter.y, durationTicks: def.durationTicks });
+        } else if (def.id === 'gojo-infinity') {
           fighter.infinityTicks = def.durationTicks;
           fighter.status.add('infinity', { durationTicks: def.durationTicks });
         } else if (def.statusId) {
@@ -2116,7 +2230,8 @@ class BattleSimulation {
             sourceId: def.id, durationTicks: def.durationTicks,
           });
           for (const foe of this.enemiesOf(fighter)) {
-            if (foe.hp > 0) {
+            // 天与咒缚: the domain cannot detect Toji — no 必中 mark.
+            if (foe.hp > 0 && !foe.domainImmune) {
               foe.status.add('guaranteed-hit', {
                 sourceId: def.id, durationTicks: def.durationTicks,
               });
@@ -2134,7 +2249,8 @@ class BattleSimulation {
         const foe = this.nearestEnemy(fighter) || this.enemiesOf(fighter)[0];
         if (!foe) break;
         const foeKit = CHARACTER_SKILLS[foe.characterId];
-        let copied = foeKit[copyableKind(foe.characterId)];
+        let copied = foeKit[copyableKind(foe.characterId,
+          Math.abs(foe.x - fighter.x))]; // 甚尔: 近复制天逆鉾/远复制释魂刀
         if (!copied || !['projectile', 'melee', 'aoe'].includes(copied.type)) {
           copied = [foeKit.skill1, foeKit.skill2]
             .find((sk) => sk && ['projectile', 'melee', 'aoe'].includes(sk.type));
@@ -2161,6 +2277,36 @@ class BattleSimulation {
           fighter.y = Math.min(fighter.y, ARENA.groundY - 2);
           this.events.push({ type: 'uppercut-rise', slot: fighter.slot,
             x: fighter.x + fighter.facing * 60, y: fighter.y });
+        }
+        if (def.id === 'toji-inverted-spear') {
+          // 瞬间突进: teleport-dash forward, hitbox resolves at arrival.
+          const fromX = fighter.x;
+          fighter.x = Math.max(ARENA.minX, Math.min(ARENA.maxX,
+            fighter.x + fighter.facing * (def.dashDistance || 170)));
+          this.events.push({ type: 'toji-dash', slot: fighter.slot,
+            skillId: def.id, fromX, x: fighter.x, y: fighter.y,
+            facing: fighter.facing });
+        }
+        if (def.id === 'toji-tyrant') {
+          // 高速突进锁定: snap to the foe's front within lock range;
+          // whiff still dashes forward with the full motion.
+          const foe = this.nearestEnemy(fighter);
+          const fromX = fighter.x;
+          if (foe && foe.hp > 0
+            && Math.abs(foe.x - fighter.x) <= (def.lockRange || 560)) {
+            fighter.facing = foe.x >= fighter.x ? 1 : -1;
+            fighter.x = Math.max(ARENA.minX, Math.min(ARENA.maxX,
+              foe.x - fighter.facing * 95));
+            fighter.y = foe.y;
+            fighter.floorY = foe.floorY;
+            fighter.platformId = foe.platformId;
+          } else {
+            fighter.x = Math.max(ARENA.minX, Math.min(ARENA.maxX,
+              fighter.x + fighter.facing * 300));
+          }
+          this.events.push({ type: 'toji-tyrant-dash', slot: fighter.slot,
+            skillId: def.id, fromX, x: fighter.x, y: fighter.y,
+            facing: fighter.facing });
         }
         if (def.id === 'sukuna-spiderweb' && fighter.grounded) {
           this.#addWebZone(fighter, fighter.x,
@@ -2727,7 +2873,9 @@ class BattleSimulation {
     return dmg;
   }
   #inEnemyLava(fighter) {
-    return fighter.grounded && this.lavaPools.some((pl) => Math.abs(fighter.y - (pl.y ?? ARENA.groundY)) < 12 && pl.ownerSlot !== fighter.slot
+    // Domain-born lava is a domain negative effect: Toji ignores it.
+    // Normal-skill lava pools still burn/slow him (physical terrain).
+    return fighter.grounded && this.lavaPools.some((pl) => !(pl.fromDomain && fighter.domainImmune) && Math.abs(fighter.y - (pl.y ?? ARENA.groundY)) < 12 && pl.ownerSlot !== fighter.slot
       && this.fighters[pl.ownerSlot - 1]?.teamKey !== fighter.teamKey
       && Math.abs(fighter.x - pl.x) < pl.radius);
   }
@@ -2740,7 +2888,7 @@ class BattleSimulation {
     return this.#consumeHeat(fighter)
       ? { ...def, damage: Math.round(def.damage * 1.3), empowered: true } : def;
   }
-  #addLavaPool(owner, x, radius, lifeTicks, lake = false, y = null) {
+  #addLavaPool(owner, x, radius, lifeTicks, lake = false, y = null, fromDomain = false) {
     const cx = Math.max(ARENA.minX, Math.min(ARENA.maxX, x));
     const existing = this.lavaPools.find((pl) => pl.ownerSlot === owner.slot && Math.abs(pl.x - cx) < 90);
     if (existing) { // 叠加扩大
@@ -2750,7 +2898,8 @@ class BattleSimulation {
     } else {
       this.lavaPools.push({ ownerSlot: owner.slot, x: cx, radius,
         y: y ?? (owner.grounded ? owner.y : ARENA.groundY),
-        remainingTicks: lifeTicks, nextTickIn: 20, lake, eruptIn: 130 });
+        remainingTicks: lifeTicks, nextTickIn: 20, lake, eruptIn: 130,
+        fromDomain });
     }
     this.events.push({ type: 'lava-pool', slot: owner.slot, x: cx, radius });
   }
@@ -2770,6 +2919,7 @@ class BattleSimulation {
       if (pl.nextTickIn > 0) continue;
       pl.nextTickIn = 30;
       for (const foe of this.enemiesOf(owner)) {
+        if (pl.fromDomain && foe.domainImmune) continue;
         if (foe.hp > 0 && foe.grounded && Math.abs(foe.y - (pl.y ?? ARENA.groundY)) < 12 && Math.abs(foe.x - pl.x) < pl.radius
           && foe.invulnTicks <= 0) {
           foe.hp = Math.max(1, foe.hp - 14); // 灼伤不致死
@@ -2907,11 +3057,21 @@ class BattleSimulation {
         hitSlots: [], delayTicks: 0,
       });
     } else {
+      // Copied 天逆鉾 keeps its dash (and shield-break via attack id).
+      if (copied.id === 'toji-inverted-spear') {
+        const fromX = fighter.x;
+        fighter.x = Math.max(ARENA.minX, Math.min(ARENA.maxX,
+          fighter.x + fighter.facing * (copied.dashDistance || 170)));
+        this.events.push({ type: 'toji-dash', slot: fighter.slot,
+          skillId: copied.id, fromX, x: fighter.x, y: fighter.y,
+          facing: fighter.facing });
+      }
       const foe = this.nearestEnemy(fighter);
       if (foe && Math.abs(foe.x - fighter.x) < 280 && foe.hp > 0) {
         const blocked = CombatSystem.isBlocking(foe, fighter);
         this.#applyDamage(fighter, foe,
-          { ...copied, damage: Math.round((copied.damage || 150) * boost) },
+          { ...copied, damage: Math.round((copied.damage || 150) * boost),
+            trueDamage: Math.round((copied.trueDamage || 0) * boost) },
           blocked, { source: 'melee-skill', skillId: copied.id });
       }
     }
@@ -3023,8 +3183,9 @@ class BattleSimulation {
         break;
       case 'kenjaku-uzumaki': { // 重力切换
         if (foe && foe.hp > 0 && Math.abs(foe.x - fighter.x) < 520) {
-          foe.gravityState = foe.gravityState === 'float' ? 'press' : 'float';
-          foe.gravityTicks = 480;
+          foe.gravityState = foe.lastGravityState === 'float' ? 'press' : 'float';
+          foe.lastGravityState = foe.gravityState;
+          foe.gravityTicks = 270; // 4.5s (v2.24.2, was 8s)
           if (foe.gravityState === 'float' && foe.grounded) { foe.vy = -7; foe.fsm.transition('jump'); }
           this.events.push({ type: 'gravity-switch', slot: fighter.slot,
             defenderSlot: foe.slot, state: foe.gravityState, x: foe.x, y: foe.y - 110 });
@@ -3175,6 +3336,7 @@ class BattleSimulation {
           slot: owner.slot, kind: a.kind, characterId: a.characterId,
           x: a.x, y: ARENA.groundY, radius: a.radius });
         for (const foe of this.enemiesOf(owner)) {
+          if (isDomain && foe.domainImmune) continue; // 领域识别不到甚尔
           if (foe.hp <= 0 || foe.invulnTicks > 0 || foe.dashInvuln) continue;
           const inRange = a.kind === 'slash-sweep'
             ? true // 横扫全场: 只能防御/瞬步无敌帧
@@ -3190,7 +3352,7 @@ class BattleSimulation {
           this.#hitPropsAt(owner, a.x, ARENA.groundY - 120, a.radius + 60, a.damage, 'domain');
         }
         if (a.leavePool) this.#addLavaPool(owner, a.x, a.leavePool, 330);
-        if (a.kind === 'magma-pillar' && isDomain) this.#addLavaPool(owner, a.x, 120, 300);
+        if (a.kind === 'magma-pillar' && isDomain) this.#addLavaPool(owner, a.x, 120, 300, false, null, true);
         if (a.kind === 'gravity-pillar') {
           const mine = this.summons.filter((m) => m.ownerSlot === owner.slot && m.kind === 'kenjaku-spirit');
           if (mine.length < 2) this.#spawnSummon(owner, 'kenjaku-spirit', a.x, 300, 600, 'mask');
@@ -3211,7 +3373,11 @@ class BattleSimulation {
     if (domain.attackIn <= 0) {
       domain.attackIn = 105;
       const owner0 = this.fighters[domain.ownerSlot - 1];
-      const foe0 = owner0 && this.nearestEnemy(owner0);
+      // Domain attacks only target fighters the domain can detect
+      // (Toji is invisible to it; no warn/entity if he is alone).
+      const foe0 = owner0 && this.enemiesOf(owner0)
+        .filter((foe) => foe.hp > 0 && !foe.domainImmune)
+        .sort((a, b) => Math.abs(a.x - owner0.x) - Math.abs(b.x - owner0.x))[0];
       if (foe0 && foe0.hp > 0) {
         const kindMap = { gojo: 'info-pillar', sukuna: 'slash-sweep', yuji: 'soul-fist',
           yuta: 'sword-rain', mahito: 'giant-hand', jogo: 'magma-pillar', kenjaku: 'gravity-pillar' };
@@ -3244,6 +3410,7 @@ class BattleSimulation {
       || (domain.def.id === 'sukuna-malevolent-shrine' ? 'slash' : 'void');
     // Guaranteed hit: every living enemy, allies untouched.
     for (const defender of this.enemiesOf(owner)) {
+      if (defender.domainImmune) continue; // 必中对甚尔无效
       if (defender.hp <= 0 || defender.fsm.state === 'down') continue;
       if (defender.skillInvuln || defender.invulnTicks > 0) continue;
       if (style === 'slash') {
@@ -3463,6 +3630,7 @@ class BattleSimulation {
       f.skillId = null; f.skillDef = null; f.attackId = null;
       f.stunTicks = 0;
       f.posture = 0; f.guardBreakTicks = 0; f.soulErosionTicks = 0; f.soulMarks = 0;
+      f.huntTicks = 0; f.soulWoundTicks = 0; f.status.remove('toji-hunt'); f.status.remove('soul-wound');
       f.status.remove('technique-burnout');
       f.status.remove('guaranteed-hit');
       f.status.remove('domain');
@@ -3656,6 +3824,11 @@ class BattleSimulation {
             icon: f.storedCopy.icon, ticks: f.storedCopy.ticks } : null,
           rctFx: f.rctFxTicks > 0,
           passiveRegen: f.passiveRegenActive,
+          hunt: f.huntActive,
+          // Enemy domain up but cannot detect Toji (nameplate label).
+          domainImmune: Boolean(f.domainImmune && this.domain
+            && this.domain.ownerSlot !== f.slot
+            && this.fighters[this.domain.ownerSlot - 1]?.teamKey !== f.teamKey),
           freeDomain: Boolean(f.freeDomainAvailable),
           blackFlashChain: f.blackFlash.chain,
           statuses: f.status.snapshot(),

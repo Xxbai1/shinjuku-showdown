@@ -31,6 +31,9 @@ export const STATUS_EFFECTS = {
   'mahito-passive': { type: 'special', icon: '真', name: '无为转变', maxStacks: 1, canStack: false, modifier: {}, description: '灵魂形态缓慢恢复' },
   'jogo-passive': { type: 'special', icon: '漏', name: '大地咒灵', maxStacks: 1, canStack: false, modifier: { attack: 0.04 }, description: '火焰咒力' },
   'kenjaku-passive': { type: 'special', icon: '羂', name: '千年术师', maxStacks: 1, canStack: false, modifier: {}, description: '千年经验' },
+  'toji-passive': { type: 'special', icon: '缚', name: '天与咒缚・免疫', maxStacks: 1, canStack: false, modifier: { speed: 0.07 }, description: '无咒力，蓝量为体力（恢复快）；移速/攻速/跳跃提升；领域必中/领域攻击/领域负面全部无效——领域识别不到他' },
+  'toji-hunt': { type: 'buff', icon: '狩', name: '术师狩猎', maxStacks: 1, canStack: false, modifier: { speed: 0.18, attack: 0.12 }, description: '12秒：移速/攻击/普攻攻速提升，闪避冷却减半' },
+  'soul-wound': { type: 'debuff', icon: '裂', name: '灵魂创伤', maxStacks: 1, canStack: false, modifier: {}, description: '释魂刀：4秒灵魂创伤，每0.5秒9伤（刷新不叠加）' },
   'charge': { type: 'special', icon: '荷', name: '电荷', maxStacks: 5, canStack: true, modifier: {}, description: '鹿紫云电荷，L消耗强化' },
   'bf-potential': { type: 'special', icon: '潜', name: '黑闪潜能', maxStacks: 5, canStack: true, modifier: {}, description: '虎杖精准度' },
   'rika-summoned': { type: 'special', icon: '里', name: '里香降临', maxStacks: 1, canStack: false, modifier: {}, description: '里香实体化协助战斗' },
@@ -65,6 +68,7 @@ export const CHARACTER_MECHANICS = {
   mahito: { passiveMechanic: 'mahito-passive', uniqueResources: [] },
   jogo: { passiveMechanic: 'jogo-passive', uniqueResources: [] },
   kenjaku: { passiveMechanic: 'kenjaku-passive', uniqueResources: [] },
+  toji: { passiveMechanic: 'toji-passive', uniqueResources: [] },
   sukuna: {
     passiveMechanic: 'king-of-curses', uniqueResources: ['slash-mark'],
     stackMechanics: { slashMark: { maxStacks: 5, decayTicks: 480, consumeBonus: 70 } },
