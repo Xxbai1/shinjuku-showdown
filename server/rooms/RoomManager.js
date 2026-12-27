@@ -2,7 +2,7 @@
 
 const crypto = require('node:crypto');
 const config = require('../config');
-const { MODES, MODE_IDS, SIDES, teamSizeOf, isTeamMode, validateTeam, teamComplete } = require('../../shared/team.mjs');
+const { MODE_IDS, SIDES, SIDE_IDS, teamSizeOf, isTeamMode, capacityOf, validatePick } = require('../../shared/team.mjs');
 
 /**
  * In-memory room registry.
@@ -41,14 +41,14 @@ class RoomManager {
     return clean || '无名术师';
   }
 
-  createRoom(socketId, playerName) {
+  createRoom(socketId, playerName, mode = '1v1') {
     this.leaveRoom(socketId);
     const room = {
       id: this.generateRoomId(),
       createdAt: Date.now(),
       phase: 'lobby', // lobby -> ready-check -> battle (Phase 2)
       mapId: config.defaultMapId,
-      mode: '1v1',
+      mode: MODE_IDS.includes(mode) ? mode : '1v1',
       players: [this.#makePlayer(socketId, playerName, true, 'school')],
     };
     this.rooms.set(room.id, room);
@@ -63,11 +63,16 @@ class RoomManager {
     if (room.players.some((p) => p.socketId === socketId)) {
       return { room };
     }
-    if (room.players.length >= config.maxPlayersPerRoom) {
-      return { error: '房间已满（2/2），无法加入。' };
+    const capacity = capacityOf(room.mode);
+    if (room.players.length >= capacity) {
+      return { error: `房间已满（${capacity}/${capacity}），无法加入。` };
     }
     this.leaveRoom(socketId);
-    room.players.push(this.#makePlayer(socketId, playerName, false, room.players[0].side === 'school' ? 'curse' : 'school'));
+    // Auto-balance: join the side with fewer humans (school wins ties).
+    const counts = { school: 0, curse: 0 };
+    for (const p of room.players) counts[p.side] += 1;
+    const side = counts.school <= counts.curse ? 'school' : 'curse';
+    room.players.push(this.#makePlayer(socketId, playerName, false, side));
     this.socketToRoom.set(socketId, room.id);
     this.#refreshPhase(room);
     return { room };
@@ -86,10 +91,10 @@ class RoomManager {
       this.rooms.delete(roomId);
       return { roomId, room: null };
     }
-    // Promote the remaining player to host and reset their ready flag,
+    // Promote the earliest remaining player to host; clear ready flags,
     // since the matchup they readied up for no longer exists.
-    room.players[0].isHost = true;
-    room.players[0].ready = false;
+    if (!room.players.some((p) => p.isHost)) room.players[0].isHost = true;
+    for (const p of room.players) p.ready = false;
     this.#refreshPhase(room);
     return { roomId, room };
   }
@@ -103,14 +108,14 @@ class RoomManager {
     }
     const player = room.players.find((p) => p.socketId === socketId);
     if (isTeamMode(room.mode)) {
-      // Toggle membership in the ordered team; faction enforced here.
-      const team = player.team.includes(characterId)
-        ? player.team.filter((id) => id !== characterId)
-        : [...player.team, characterId];
-      const error = validateTeam(room.mode, player.side, team);
+      // One human, one character. Faction + no-duplicate enforced here.
+      const teammatePicks = room.players
+        .filter((p) => p.socketId !== socketId && p.side === player.side)
+        .map((p) => p.characterId).filter(Boolean);
+      const error = validatePick(room.mode, player.side, characterId, teammatePicks);
       if (error) return { error };
-      player.team = team;
-      player.characterId = team[0] || null;
+      player.characterId = characterId;
+      player.team = [characterId];
       player.ready = false;
       this.#refreshPhase(room);
       return { room };
@@ -126,23 +131,28 @@ class RoomManager {
     return { room };
   }
 
-  /** Set the full ordered team (reorder buttons); server validates. */
-  selectTeam(socketId, team) {
+  /** Click an empty team slot: move to that side (team modes only). */
+  selectSide(socketId, side) {
     const room = this.#roomOf(socketId);
     if (!room) return { error: '你不在任何房间中。' };
-    if (room.phase === 'battle') return { error: '战斗中不能更换队伍。' };
+    if (room.phase === 'battle') return { error: '战斗中不能换边。' };
+    if (!isTeamMode(room.mode)) return { error: '1v1 不能换边。' };
+    if (!SIDE_IDS.includes(side)) return { error: '未知阵营。' };
     const player = room.players.find((p) => p.socketId === socketId);
-    if (!isTeamMode(room.mode)) return { error: '当前不是车轮战模式。' };
-    const error = validateTeam(room.mode, player.side, team);
-    if (error) return { error };
-    player.team = [...team];
-    player.characterId = team[0] || null;
+    if (player.side === side) return { room };
+    const count = room.players.filter((p) => p.side === side).length;
+    if (count >= teamSizeOf(room.mode)) {
+      return { error: `${SIDES[side].label}已经满员了。` };
+    }
+    player.side = side;
+    player.characterId = null; // factions are disjoint: pick again
+    player.team = [];
     player.ready = false;
     this.#refreshPhase(room);
     return { room };
   }
 
-  /** Host picks 1v1 / 2v2 / 3v3; clears picks so factions re-apply. */
+  /** Host picks 1v1 / 2v2 / 3v3 multiplayer; clears picks so factions re-apply. */
   selectMode(socketId, mode) {
     const room = this.#roomOf(socketId);
     if (!room) return { error: '你不在任何房间中。' };
@@ -150,23 +160,20 @@ class RoomManager {
     if (!MODE_IDS.includes(mode)) return { error: '未知模式。' };
     const player = room.players.find((p) => p.socketId === socketId);
     if (!player.isHost) return { error: '只有房主可以选择模式。' };
-    room.mode = mode;
-    for (const p of room.players) {
-      p.team = []; p.characterId = null; p.ready = false;
+    if (room.players.length > capacityOf(mode)) {
+      return { error: `房间里有 ${room.players.length} 人，${mode} 最多 ${capacityOf(mode)} 人，请多余玩家先离开。` };
     }
-    this.#refreshPhase(room);
-    return { room };
-  }
-
-  /** Host swaps which player is 咒术高专 / 诅咒方; clears picks. */
-  swapSides(socketId) {
-    const room = this.#roomOf(socketId);
-    if (!room) return { error: '你不在任何房间中。' };
-    if (room.phase === 'battle') return { error: '战斗中不能交换阵营。' };
-    const player = room.players.find((p) => p.socketId === socketId);
-    if (!player.isHost) return { error: '只有房主可以交换阵营。' };
+    room.mode = mode;
+    // Rebalance sides to the new team size (move latest joiners over).
+    for (const side of SIDE_IDS) {
+      const other = side === 'school' ? 'curse' : 'school';
+      let members = room.players.filter((p) => p.side === side);
+      while (members.length > teamSizeOf(mode)) {
+        members[members.length - 1].side = other;
+        members = room.players.filter((p) => p.side === side);
+      }
+    }
     for (const p of room.players) {
-      p.side = p.side === 'school' ? 'curse' : 'school';
       p.team = []; p.characterId = null; p.ready = false;
     }
     this.#refreshPhase(room);
@@ -192,9 +199,6 @@ class RoomManager {
     if (!room) return { error: '你不在任何房间中。' };
     if (room.phase === 'battle') return { error: '战斗进行中。' };
     const player = room.players.find((p) => p.socketId === socketId);
-    if (ready && isTeamMode(room.mode) && !teamComplete(room.mode, player.side, player.team)) {
-      return { error: `请先选满 ${teamSizeOf(room.mode)} 名${SIDES[player.side].label}角色并排好出场顺序。` };
-    }
     if (ready && !player.characterId) {
       return { error: '请先选择角色再准备。' };
     }
@@ -223,10 +227,31 @@ class RoomManager {
     room.phase = phase;
   }
 
-  /** Back to lobby after a battle: keep characters, clear ready flags. */
+  /** Back to lobby after a battle: keep characters/sides, clear ready
+   *  flags, purge players who disconnected mid-battle. */
   resetToLobby(room) {
+    room.players = room.players.filter((p) => p.connected);
+    for (const socketId of [...this.socketToRoom.keys()]) {
+      if (this.socketToRoom.get(socketId) === room.id
+        && !room.players.some((p) => p.socketId === socketId)) {
+        this.socketToRoom.delete(socketId);
+      }
+    }
+    if (room.players.length && !room.players.some((p) => p.isHost)) {
+      room.players[0].isHost = true;
+    }
     for (const player of room.players) player.ready = false;
     room.phase = 'lobby';
+    this.#refreshPhase(room);
+  }
+
+  /** Mark a player disconnected but keep their slot (battle continues). */
+  markDisconnected(socketId) {
+    const room = this.#roomOf(socketId);
+    if (!room) return null;
+    const player = room.players.find((p) => p.socketId === socketId);
+    if (player) { player.connected = false; player.ready = false; }
+    return room;
   }
 
   /** Wire-safe view of a room. Never leak socket ids of other players raw. */
@@ -235,7 +260,7 @@ class RoomManager {
     return {
       id: room.id,
       phase: room.phase,
-      maxPlayers: config.maxPlayersPerRoom,
+      maxPlayers: capacityOf(room.mode),
       mapId: room.mapId || config.defaultMapId,
       mode: room.mode || '1v1',
       teamSize: teamSizeOf(room.mode),
@@ -274,9 +299,12 @@ class RoomManager {
   }
 
   #refreshPhase(room) {
-    const full = room.players.length === config.maxPlayersPerRoom;
-    const allReady = full && room.players.every((p) => p.ready
-      && (isTeamMode(room.mode) ? teamComplete(room.mode, p.side, p.team) : p.characterId));
+    if (room.phase === 'battle') return;
+    const size = teamSizeOf(room.mode);
+    const counts = { school: 0, curse: 0 };
+    for (const p of room.players) if (p.connected) counts[p.side] += 1;
+    const full = counts.school === size && counts.curse === size;
+    const allReady = full && room.players.every((p) => p.connected && p.ready && p.characterId);
     room.phase = allReady ? 'ready-check' : 'lobby';
   }
 }

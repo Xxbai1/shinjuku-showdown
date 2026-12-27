@@ -40,16 +40,29 @@ class BattleManager {
     battle.sim.setInput(slot, payload.keys || {}, payload.pressed || []);
   }
 
-  /** Returns true when both players voted and a fresh battle started. */
+  /** Returns true when every connected player voted and a fresh
+   *  battle started (disconnected players are purged by the caller
+   *  before start; their slot does not block the rematch). */
   voteRematch(room, slot) {
     const battle = this.battles.get(room.id);
     if (!battle || battle.sim.phase !== 'end') return false;
     battle.rematchVotes.add(slot);
-    if (battle.rematchVotes.size >= 2) {
-      this.start(room);
-      return true;
+    const needed = room.players.filter((p) => p.connected).length;
+    if (battle.rematchVotes.size >= Math.max(1, needed)) {
+      return true; // caller purges disconnected, then calls start()
     }
     return false;
+  }
+
+  /** Fighter of a disconnected player stands still and can be hit. */
+  markDisconnected(roomId, slot) {
+    const battle = this.battles.get(roomId);
+    if (battle) battle.sim.setDisconnected(slot);
+  }
+
+  isEnded(roomId) {
+    const battle = this.battles.get(roomId);
+    return Boolean(battle && battle.sim.phase === 'end');
   }
 
   rematchVotes(roomId) {

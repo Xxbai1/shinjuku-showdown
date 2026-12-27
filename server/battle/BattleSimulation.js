@@ -32,12 +32,18 @@ class Fighter {
     this.slot = slot;
     this.name = player.name;
     this.characterId = player.characterId;
+    this.side = player.side || (slot === 1 ? 'school' : 'curse');
+    // Enemy test: team modes fight by side; 1v1 everyone is their own team.
+    this.teamKey = player.teamKey || this.side;
+    this.disconnected = false;
     this.stats = COMBATANTS[this.characterId] || COMBATANTS.sukuna;
-    this.x = slot === 1 ? ARENA.width * 0.32 : ARENA.width * 0.68;
+    this.spawnX = player.spawnX ?? (slot === 1 ? ARENA.width * 0.32 : ARENA.width * 0.68);
+    this.spawnFacing = player.spawnFacing ?? (slot === 1 ? 1 : -1);
+    this.x = this.spawnX;
     this.y = ARENA.groundY;
     this.vx = 0;
     this.vy = 0;
-    this.facing = slot === 1 ? 1 : -1;
+    this.facing = this.spawnFacing;
     this.maxHp = this.stats.maxHp || FIGHTER.maxHp;
     this.hp = this.maxHp;
     this.fsm = new CharacterStateMachine();
@@ -136,18 +142,28 @@ class BattleSimulation {
     this.mode = options.mode || '1v1';
     this.teamSize = this.mode === '3v3' ? 3 : this.mode === '2v2' ? 2 : 1;
     this.teamMode = this.teamSize > 1;
-    // Wheel/gauntlet state per player slot: ordered roster + cursor.
-    this.teams = players.map((player, i) => ({
-      slot: i + 1,
-      side: player.side || (i === 0 ? 'school' : 'curse'),
-      roster: (player.team && player.team.length ? [...player.team] : [player.characterId])
-        .slice(0, this.teamSize),
-      index: 0,
-      records: {}, // characterId -> accumulated record of finished fighters
-    }));
-    this.teamSwap = null; // { fallen:[{slot,characterId,nextId}], reason, winnerSlot }
-    this.fighters = players.map((player, i) => new Fighter(i + 1,
-      { ...player, characterId: this.teams[i].roster[0] }));
+    this.winnerSide = null;
+    this.slowmoTicks = 0; // brief slow-mo when a teammate falls (team modes)
+    // Spawn: teams line up on opposite sides, staggered by side order.
+    const SPAWN_X = {
+      school: { 1: [0.32], 2: [0.20, 0.34], 3: [0.14, 0.26, 0.38] },
+      curse: { 1: [0.68], 2: [0.80, 0.66], 3: [0.86, 0.74, 0.62] },
+    };
+    const sideCursor = { school: 0, curse: 0 };
+    this.fighters = players.map((player, i) => {
+      const side = player.side || (i === 0 ? 'school' : 'curse');
+      const order = sideCursor[side]++;
+      const frac = this.teamMode
+        ? SPAWN_X[side][this.teamSize][Math.min(order, this.teamSize - 1)]
+        : (i === 0 ? 0.32 : 0.68);
+      return new Fighter(i + 1, {
+        ...player,
+        side,
+        teamKey: this.teamMode ? side : `slot-${i + 1}`,
+        spawnX: ARENA.width * frac,
+        spawnFacing: side === 'school' ? 1 : -1,
+      });
+    });
     // Opening cinematic: Gojo 200% Hollow Purple + Sukuna defense QTE.
     this.intro = null;
     this.destruction = new StageDestructionSystem();
@@ -191,6 +207,35 @@ class BattleSimulation {
     }
   }
 
+  // ---- team helpers -------------------------------------------------------
+  enemiesOf(fighter) {
+    return this.fighters.filter((f) => f.teamKey !== fighter.teamKey);
+  }
+  alliesOf(fighter) {
+    return this.fighters.filter((f) => f !== fighter && f.teamKey === fighter.teamKey);
+  }
+  /** Nearest living enemy (optionally measured from a point, e.g. Rika). */
+  nearestEnemy(fighter, fromX = fighter.x, fromY = fighter.y) {
+    let best = null; let bestDist = Infinity;
+    for (const foe of this.enemiesOf(fighter)) {
+      if (foe.hp <= 0) continue;
+      const d = Math.hypot(foe.x - fromX, foe.y - fromY);
+      if (d < bestDist) { bestDist = d; best = foe; }
+    }
+    return best;
+  }
+  sideAlive(side) {
+    return this.fighters.filter((f) => f.side === side && f.hp > 0);
+  }
+  /** Disconnected: input cleared, body stands and can still be hit/KO'd. */
+  setDisconnected(slot) {
+    const fighter = this.fighters[slot - 1];
+    if (!fighter) return;
+    fighter.disconnected = true;
+    fighter.input = emptyInput();
+    fighter.buffer = [];
+  }
+
   /** Test/AI helper: play both QTEs perfectly and start the fight. */
   autoCompleteIntro() {
     const events = [];
@@ -220,7 +265,8 @@ class BattleSimulation {
 
   setInput(slot, input = {}, pressed = []) {
     const fighter = this.fighters[slot - 1];
-    if (!fighter) return;
+    if (!fighter || fighter.disconnected) return;
+    if (fighter.hp <= 0 && this.phase === 'fight') return; // spectating
     fighter.input = {
       left: Boolean(input.left),
       right: Boolean(input.right),
@@ -241,9 +287,9 @@ class BattleSimulation {
     if (this.phase === 'fated-line') {
       if (this.phaseTick >= (this.matchup?.lineTicks || 170)) {
         for (const f of this.fighters) {
-          f.x = f.slot === 1 ? ARENA.width * 0.32 : ARENA.width * 0.68;
+          f.x = f.spawnX;
           f.y = ARENA.groundY; f.vx = 0; f.vy = 0;
-          f.facing = f.slot === 1 ? 1 : -1;
+          f.facing = f.spawnFacing;
           f.buffer = []; f.input = emptyInput();
           f.fsm.transition('idle');
         }
@@ -258,9 +304,11 @@ class BattleSimulation {
         }
         continue;
       }
-      if (['intro', 'transition', 'fated-title', 'fated-line', 'team-swap'].includes(this.phase)) continue; // locked
+      if (['intro', 'transition', 'fated-title', 'fated-line'].includes(this.phase)) continue; // locked
       if (action === 'blackflash' && this.phase === 'fight') {
-        const defender = this.fighters.find((f) => f !== fighter);
+        const defender = this.fighters[(fighter.blackFlash.window?.defenderSlot || 0) - 1]
+          || this.nearestEnemy(fighter);
+        if (!defender || defender.hp <= 0) continue;
         const ev = BlackFlashSystem.press(fighter, defender, this.tickCount);
         if (ev) {
           if (ev.type === 'blackflash') {
@@ -279,8 +327,7 @@ class BattleSimulation {
           }
           this.pendingIntroEvents.push(ev);
           if (defender.hp <= 0 && this.phase === 'fight') {
-            defender.fsm.transition('ko');
-            this.#endRound(fighter.slot, 'ko');
+            this.#onFighterDown(fighter, defender);
           }
         }
         continue;
@@ -293,12 +340,11 @@ class BattleSimulation {
 
   tick() {
     // Watchdog: cinematic phases must never soft-lock the match.
-    const caps = { 'fated-title': 400, intro: 2400, 'fated-line': 400, transition: 400, countdown: 400, 'team-swap': 600 };
+    const caps = { 'fated-title': 400, intro: 2400, 'fated-line': 400, transition: 400, countdown: 400 };
     if (caps[this.phase] && this.phaseTick > caps[this.phase]) {
       console.error(`[shinjuku] watchdog force-advance from ${this.phase} tick ${this.phaseTick}`);
       this.transition = null;
       this.intro = null;
-      if (this.phase === 'team-swap') this.#finishTeamSwap();
       for (const f of this.fighters) { f.buffer = []; f.input = emptyInput(); }
       this.phase = 'fight';
       this.phaseTick = 0;
@@ -348,9 +394,9 @@ class BattleSimulation {
     if (this.phase === 'fated-line') {
       if (this.phaseTick >= (this.matchup?.lineTicks || 170)) {
         for (const f of this.fighters) {
-          f.x = f.slot === 1 ? ARENA.width * 0.32 : ARENA.width * 0.68;
+          f.x = f.spawnX;
           f.y = ARENA.groundY; f.vx = 0; f.vy = 0;
-          f.facing = f.slot === 1 ? 1 : -1;
+          f.facing = f.spawnFacing;
           f.buffer = []; f.input = emptyInput();
           f.fsm.transition('idle');
         }
@@ -385,9 +431,9 @@ class BattleSimulation {
         this.projectiles = [];
         this.domain = null;
         for (const f of this.fighters) {
-          f.x = f.slot === 1 ? ARENA.width * 0.32 : ARENA.width * 0.68;
+          f.x = f.spawnX;
           f.y = ARENA.groundY; f.vx = 0; f.vy = 0;
-          f.facing = f.slot === 1 ? 1 : -1;
+          f.facing = f.spawnFacing;
           f.buffer = []; f.input = emptyInput();
           if (f.hp > 0) f.fsm.transition('idle');
         }
@@ -399,15 +445,6 @@ class BattleSimulation {
         this.phaseTick = 0;
         this.events.push({ type: 'fight-start' });
       }
-      return this.events;
-    }
-    if (this.phase === 'team-swap') {
-      // Slow-motion mourning + announcement + entrance close-up.
-      // Nobody can act or take damage; fallen body settles in slow-mo.
-      for (const fighter of this.fighters) {
-        if (this.phaseTick % 3 === 0) this.#integrate(fighter, true);
-      }
-      if (this.phaseTick >= 300) this.#finishTeamSwap();
       return this.events;
     }
     if (this.phase === 'countdown') {
@@ -424,6 +461,12 @@ class BattleSimulation {
       return this.events;
     }
 
+    // Brief slow-mo when a fighter falls in team modes: sim advances
+    // every 3rd tick for ~0.75s of wall time (inputs still buffer).
+    if (this.slowmoTicks > 0) {
+      this.slowmoTicks -= 1;
+      if (this.tickCount % 3 !== 0) return this.events;
+    }
     this.timeLeftTicks -= 1;
     this.fightTicks += 1;
     for (const fighter of this.fighters) {
@@ -458,8 +501,21 @@ class BattleSimulation {
     this.#updateCombos();
 
     if (this.timeLeftTicks <= 0 && this.phase === 'fight') {
-      const [a, b] = this.fighters;
-      this.#endRound(a.hp === b.hp ? null : (a.hp > b.hp ? 1 : 2), 'timeout');
+      if (this.teamMode) {
+        const pct = (side) => {
+          const members = this.fighters.filter((f) => f.side === side);
+          const hp = members.reduce((sum, f) => sum + Math.max(0, f.hp), 0);
+          const max = members.reduce((sum, f) => sum + f.maxHp, 0);
+          return max ? hp / max : 0;
+        };
+        const school = pct('school'); const curse = pct('curse');
+        const winnerSide = Math.abs(school - curse) < 1e-9 ? null
+          : school > curse ? 'school' : 'curse';
+        this.#endRound(null, 'timeout', winnerSide);
+      } else {
+        const [a, b] = this.fighters;
+        this.#endRound(a.hp === b.hp ? null : (a.hp > b.hp ? 1 : 2), 'timeout');
+      }
     }
     return this.events;
   }
@@ -467,7 +523,14 @@ class BattleSimulation {
   // ---- per-fighter update -------------------------------------------------
 
   #stepFighter(fighter) {
-    const opponent = this.fighters.find((f) => f !== fighter);
+    if (fighter.hp <= 0) {
+      // Down: body settles on the ground, spectating. No regen/actions.
+      fighter.fsm.tick();
+      fighter.rikaTicks = 0;
+      this.#integrate(fighter, true);
+      return;
+    }
+    const opponent = this.nearestEnemy(fighter);
     fighter.fsm.tick();
     fighter.buffer = fighter.buffer.filter((e) => e.expiresAt >= this.tickCount);
     if (fighter.dashCooldown > 0) fighter.dashCooldown -= 1;
@@ -481,16 +544,17 @@ class BattleSimulation {
       fighter.rikaX += (tx - fighter.rikaX) * 0.08;
       fighter.rikaY += (fighter.y - fighter.rikaY) * 0.12;
       if (fighter.rikaCd > 0) fighter.rikaCd -= 1;
-      if (fighter.rikaCd <= 0 && opponent.hp > 0
-        && Math.abs(opponent.x - fighter.rikaX) < 270
-        && Math.abs(opponent.y - fighter.rikaY) < 170) {
+      const rikaTarget = this.nearestEnemy(fighter, fighter.rikaX, fighter.rikaY);
+      if (fighter.rikaCd <= 0 && rikaTarget
+        && Math.abs(rikaTarget.x - fighter.rikaX) < 270
+        && Math.abs(rikaTarget.y - fighter.rikaY) < 170) {
         fighter.rikaCd = 55;
-        this.#applyDamage(fighter, opponent,
+        this.#applyDamage(fighter, rikaTarget,
           { damage: 48, hitstun: 18, blockstun: 10, knockback: 4, launch: -3 },
-          opponent.fsm.state === 'guard',
+          rikaTarget.fsm.state === 'guard',
           { source: 'melee-skill', skillId: 'rika-claw' });
         this.events.push({ type: 'rika-attack', slot: fighter.slot,
-          x: opponent.x, y: opponent.y - 90 });
+          x: rikaTarget.x, y: rikaTarget.y - 90 });
       }
       if (fighter.rikaTicks === 0) fighter.status.remove('rika-summoned');
     }
@@ -558,7 +622,7 @@ class BattleSimulation {
   #faceOpponent(fighter, opponent) {
     // Auto-facing in neutral states only — never mid-attack or mid-stun,
     // so cross-ups and whiff punishes keep their meaning.
-    if (!fighter.fsm.isNeutral) return;
+    if (!opponent || !fighter.fsm.isNeutral) return;
     if (opponent.x !== fighter.x) {
       fighter.facing = opponent.x > fighter.x ? 1 : -1;
     }
@@ -773,6 +837,7 @@ class BattleSimulation {
       );
     }
 
+    if (state === 'ko' && fighter.grounded) fighter.vx *= 0.8; // body settles
     fighter.x += fighter.vx;
     fighter.y += fighter.vy;
     fighter.x = Math.max(ARENA.minX, Math.min(ARENA.maxX, fighter.x));
@@ -815,24 +880,29 @@ class BattleSimulation {
   }
 
   #separateBodies() {
-    const [a, b] = this.fighters;
-    if (a.fsm.state === 'ko' || b.fsm.state === 'ko') return;
-    // Cross-ups: airborne or dashing fighters pass through each other,
-    // so players can jump/dash behind the opponent and swap sides.
+    // Pairwise body separation (allies included, so teammates cannot
+    // stack inside each other). Cross-ups: airborne or dashing fighters
+    // pass through, so players can jump/dash behind and swap sides.
     const passThrough = (f) => f.fsm.state === 'dash'
       || f.y < ARENA.groundY - 34;
-    if (passThrough(a) || passThrough(b)) return;
-    const minGap = FIGHTER.hurtbox.w;
-    const dx = b.x - a.x;
-    const dy = Math.abs(b.y - a.y);
-    if (Math.abs(dx) >= minGap || dy > FIGHTER.hurtbox.h * 0.8) return;
-    const push = (minGap - Math.abs(dx)) / 2;
-    const dir = dx >= 0 ? 1 : -1;
-    // An armored charge is rooted: the other body takes the full push.
-    const aPush = a.chargingArmor ? 0 : b.chargingArmor ? push * 2 : push;
-    const bPush = b.chargingArmor ? 0 : a.chargingArmor ? push * 2 : push;
-    a.x = Math.max(ARENA.minX, Math.min(ARENA.maxX, a.x - dir * aPush));
-    b.x = Math.max(ARENA.minX, Math.min(ARENA.maxX, b.x + dir * bPush));
+    for (let i = 0; i < this.fighters.length; i += 1) {
+      for (let j = i + 1; j < this.fighters.length; j += 1) {
+        const a = this.fighters[i]; const b = this.fighters[j];
+        if (a.fsm.state === 'ko' || b.fsm.state === 'ko') continue;
+        if (passThrough(a) || passThrough(b)) continue;
+        const minGap = FIGHTER.hurtbox.w;
+        const dx = b.x - a.x;
+        const dy = Math.abs(b.y - a.y);
+        if (Math.abs(dx) >= minGap || dy > FIGHTER.hurtbox.h * 0.8) continue;
+        const push = (minGap - Math.abs(dx)) / 2;
+        const dir = dx >= 0 ? 1 : -1;
+        // An armored charge is rooted: the other body takes the full push.
+        const aPush = a.chargingArmor ? 0 : b.chargingArmor ? push * 2 : push;
+        const bPush = b.chargingArmor ? 0 : a.chargingArmor ? push * 2 : push;
+        a.x = Math.max(ARENA.minX, Math.min(ARENA.maxX, a.x - dir * aPush));
+        b.x = Math.max(ARENA.minX, Math.min(ARENA.maxX, b.x + dir * bPush));
+      }
+    }
   }
 
   // ---- hits -----------------------------------------------------------------
@@ -1046,13 +1116,10 @@ class BattleSimulation {
     });
 
     if (defender.hp <= 0) {
-      defender.skillId = null;
-      defender.skillDef = null;
-      defender.fsm.transition('ko');
       defender.vx = dir * 7;
       defender.vy = -8;
       defender.y = Math.min(defender.y, ARENA.groundY - 2);
-      this.#endRound(attacker.slot, 'ko');
+      this.#onFighterDown(attacker, defender);
     }
     return { blocked: false, damage: scaled };
   }
@@ -1261,22 +1328,26 @@ class BattleSimulation {
         });
         break;
       case 'domain': {
-        if (this.domain && this.domain.ownerSlot !== fighter.slot) {
-          // Domain clash: both domains cancel out.
-          const other = this.domain;
+        const existing = this.domain;
+        const existingOwner = existing ? this.fighters[existing.ownerSlot - 1] : null;
+        if (existing && existingOwner && existingOwner.teamKey !== fighter.teamKey) {
+          // Enemy domains clash: both cancel, both casters burn out.
           this.domain = null;
-          this.#clearDomainStatuses(other.ownerSlot);
-          this.#applyBurnout(this.fighters[other.ownerSlot - 1]);
+          this.#clearDomainStatuses();
+          this.#applyBurnout(existingOwner);
           this.#applyBurnout(fighter);
-          const clashIds = this.fighters.map((f) => f.characterId);
+          const pair = [existingOwner.characterId, fighter.characterId];
           this.events.push({
             type: 'domain-clash', slot: fighter.slot,
-            otherSlot: other.ownerSlot, x: ARENA.width / 2, y: 320,
-            // Le's manga panel is reserved for Gojo vs Sukuna only;
-            // every other pairing just gets the 领域抵消 banner.
-            clashImage: clashIds.includes('gojo') && clashIds.includes('sukuna'),
+            otherSlot: existing.ownerSlot, x: ARENA.width / 2, y: 320,
+            // Le's manga panel only when the two domain casters are
+            // Gojo and Sukuna (either order, any mode).
+            clashImage: pair.includes('gojo') && pair.includes('sukuna'),
           });
         } else {
+          // No domain, own domain recast, or an ally's domain: the new
+          // domain takes over the field (ally is not burned out).
+          if (existing) this.#clearDomainStatuses();
           this.domain = {
             ownerSlot: fighter.slot,
             def,
@@ -1286,8 +1357,13 @@ class BattleSimulation {
           fighter.status.add('domain', {
             sourceId: def.id, durationTicks: def.durationTicks,
           });
-          this.fighters.find((f) => f !== fighter).status.add(
-            'guaranteed-hit', { sourceId: def.id, durationTicks: def.durationTicks });
+          for (const foe of this.enemiesOf(fighter)) {
+            if (foe.hp > 0) {
+              foe.status.add('guaranteed-hit', {
+                sourceId: def.id, durationTicks: def.durationTicks,
+              });
+            }
+          }
           this.events.push({
             type: 'domain-start', slot: fighter.slot, skillId: def.id,
             name: def.name, x: fighter.x, y: fighter.y,
@@ -1296,7 +1372,8 @@ class BattleSimulation {
         break;
       }
       case 'copy': {
-        const foe = this.fighters.find((f) => f !== fighter);
+        const foe = this.nearestEnemy(fighter) || this.enemiesOf(fighter)[0];
+        if (!foe) break;
         const foeKit = CHARACTER_SKILLS[foe.characterId];
         let copied = foeKit[copyableKind(foe.characterId)];
         if (!copied || !['projectile', 'melee', 'aoe'].includes(copied.type)) {
@@ -1337,6 +1414,7 @@ class BattleSimulation {
 
   #resolveSkillHits() {
     for (const attacker of this.fighters) {
+      if (attacker.hp <= 0) continue;
       if (attacker.fsm.state !== 'skill' || !attacker.skillDef) continue;
       const def = attacker.skillDef;
       if (def.type !== 'melee' && def.type !== 'aoe') continue;
@@ -1346,18 +1424,25 @@ class BattleSimulation {
       if (attacker.skillHits >= maxHits) continue;
       const interval = def.multiHitInterval || def.active;
       if (t < def.startup + attacker.skillHits * interval) continue;
-      const defender = this.fighters.find((f) => f !== attacker);
-      if (CombatSystem.isInvulnerable(defender) || defender.dashInvuln
-          || defender.skillInvuln) continue;
       const box = HitboxSystem.hitbox(attacker, def);
-      if (!HitboxSystem.overlaps(box, HitboxSystem.hurtbox(defender))) continue;
+      const inBox = this.enemiesOf(attacker).filter((foe) => foe.hp > 0
+        && !CombatSystem.isInvulnerable(foe) && !foe.dashInvuln
+        && !foe.skillInvuln
+        && HitboxSystem.overlaps(box, HitboxSystem.hurtbox(foe)));
+      if (!inBox.length) continue;
+      // AoE hits every enemy in range; melee hits the closest one.
+      const targets = def.type === 'aoe'
+        ? inBox
+        : [inBox.reduce((a, b) => (Math.abs(a.x - attacker.x) <= Math.abs(b.x - attacker.x) ? a : b))];
       attacker.skillHits += 1;
-      const blocked = CombatSystem.isBlocking(defender, attacker);
-      this.#applyDamage(attacker, defender, def, blocked, {
-        source: 'melee-skill',
-        x: defender.x - attacker.facing * 24,
-        y: defender.y - 92,
-      });
+      for (const defender of targets) {
+        const blocked = CombatSystem.isBlocking(defender, attacker);
+        this.#applyDamage(attacker, defender, def, blocked, {
+          source: 'melee-skill',
+          x: defender.x - attacker.facing * 24,
+          y: defender.y - 92,
+        });
+      }
     }
   }
 
@@ -1366,7 +1451,9 @@ class BattleSimulation {
     const fusionDone = [];
     for (const proj of this.projectiles) {
       const owner = this.fighters[proj.ownerSlot - 1];
-      const defender = this.fighters.find((f) => f.slot !== proj.ownerSlot);
+      if (!owner) continue;
+      const enemies = this.enemiesOf(owner).filter((f) => f.hp > 0);
+      proj.hitSlots = proj.hitSlots || [];
 
       // --- Fusion: Blue + Red converge, then become Hollow Purple. ---
       if (proj.state === 'fusion') {
@@ -1392,29 +1479,31 @@ class BattleSimulation {
         }
       } else {
         proj.lifeTicks -= 1;
-        if (proj.homing && defender.fsm.state !== 'ko') {
-          // Steer toward defender center with capped turn rate:
-          // tracks jumps/cross-ups but can be outrun or dashed through.
-          const tx = defender.x;
-          const ty = defender.y - 78;
-          const desired = Math.atan2(ty - proj.y, tx - proj.x);
-          const current = Math.atan2(proj.vy, proj.vx);
-          let diff = desired - current;
-          while (diff > Math.PI) diff -= Math.PI * 2;
-          while (diff < -Math.PI) diff += Math.PI * 2;
-          const turn = Math.max(-proj.homingTurn,
-            Math.min(proj.homingTurn, diff));
-          const angle = current + turn;
-          proj.vx = Math.cos(angle) * proj.speed;
-          proj.vy = Math.sin(angle) * proj.speed;
+        if (proj.homing) {
+          // Steer toward the nearest living enemy with capped turn rate.
+          const target = this.nearestEnemy(owner, proj.x, proj.y);
+          if (target) {
+            const desired = Math.atan2((target.y - 78) - proj.y, target.x - proj.x);
+            const current = Math.atan2(proj.vy, proj.vx);
+            let diff = desired - current;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            const turn = Math.max(-proj.homingTurn,
+              Math.min(proj.homingTurn, diff));
+            const angle = current + turn;
+            proj.vx = Math.cos(angle) * proj.speed;
+            proj.vy = Math.sin(angle) * proj.speed;
+          }
         }
         proj.vy += proj.gravity;
         proj.x += proj.vx;
         proj.y += proj.vy;
       }
 
-      // Blue pulls / Red pushes the opponent (travel and linger alike).
-      if (defender.fsm.state !== 'ko' && !defender.dashInvuln) {
+      // Blue pulls / Red pushes every enemy in radius (never allies);
+      // control fields tick damage on all enemies inside.
+      for (const defender of enemies) {
+        if (defender.dashInvuln) continue;
         const dx = proj.x - defender.x;
         const dy = proj.y - (defender.y - 70);
         const dist = Math.hypot(dx, dy);
@@ -1426,8 +1515,6 @@ class BattleSimulation {
           defender.x -= (dx / dist) * proj.pushStrength;
           defender.x = Math.max(ARENA.minX, Math.min(ARENA.maxX, defender.x));
         }
-        // Blue/Red control fields deal continuous damage while the
-        // opponent stays inside the radius (every 30 ticks).
         const fieldRadius = proj.pullRadius || proj.pushRadius;
         if (fieldRadius && dist < fieldRadius && defender.hp > 1
           && this.tickCount % 30 === 0) {
@@ -1461,25 +1548,33 @@ class BattleSimulation {
         });
       }
 
-      if (!proj.hasHit && proj.state !== 'linger'
-          && defender.fsm.state !== 'ko'
-          && !CombatSystem.isInvulnerable(defender)
-          && !defender.dashInvuln && !defender.skillInvuln) {
-        const hurt = HitboxSystem.hurtbox(defender);
-        const closestX = Math.max(hurt.x, Math.min(proj.x, hurt.x + hurt.w));
-        const closestY = Math.max(hurt.y, Math.min(proj.y, hurt.y + hurt.h));
-        const dist = Math.hypot(proj.x - closestX, proj.y - closestY);
-        if (dist <= proj.radius) {
+      // Direct hit: first (closest) enemy overlapped; piercing keeps
+      // going and hits each enemy once. Allies are never hit.
+      if (proj.state !== 'linger' && !dead) {
+        let target = null; let bestDist = Infinity;
+        for (const defender of enemies) {
+          if (proj.hitSlots.includes(defender.slot)) continue;
+          if (CombatSystem.isInvulnerable(defender)
+            || defender.dashInvuln || defender.skillInvuln) continue;
+          const hurt = HitboxSystem.hurtbox(defender);
+          const closestX = Math.max(hurt.x, Math.min(proj.x, hurt.x + hurt.w));
+          const closestY = Math.max(hurt.y, Math.min(proj.y, hurt.y + hurt.h));
+          const dist = Math.hypot(proj.x - closestX, proj.y - closestY);
+          if (dist <= proj.radius && dist < bestDist) {
+            bestDist = dist; target = defender;
+          }
+        }
+        if (target) {
           proj.hasHit = true;
-          const blocked = CombatSystem.isBlocking(defender, owner);
-          this.#applyDamage(owner, defender, proj.def, blocked, {
+          proj.hitSlots.push(target.slot);
+          const blocked = CombatSystem.isBlocking(target, owner);
+          this.#applyDamage(owner, target, proj.def, blocked, {
             source: proj.def.kind === 'ultimate' ? 'ultimate' : 'projectile',
             dir: Math.sign(proj.vx) || owner.facing,
             x: proj.x, y: proj.y,
           });
-          if (proj.explosionRadius) this.#explode(proj, owner, defender, true);
+          if (proj.explosionRadius) this.#explode(proj, owner, target.slot);
           if (isField) {
-            // Field orbs stay on the battlefield after connecting.
             proj.state = 'linger';
             proj.vx = 0;
             proj.vy = 0;
@@ -1492,7 +1587,7 @@ class BattleSimulation {
       const hitGround = !isField && proj.y >= ARENA.groundY - 6 && proj.vy > 0;
       if (!dead && hitGround) {
         if (proj.explosionRadius) {
-          this.#explode(proj, owner, defender, false);
+          this.#explode(proj, owner, null);
         } else {
           this.events.push({ type: 'projectile-end', skillId: proj.skillId, x: proj.x, y: proj.y });
         }
@@ -1502,13 +1597,16 @@ class BattleSimulation {
     }
     this.projectiles = survivors;
 
-    // Both orbs arrived: consume them and launch Hollow Purple.
+    // Both orbs arrived: consume them and launch Hollow Purple toward
+    // the nearest living enemy.
     if (fusionDone.length) {
       const first = fusionDone[0];
       const owner = this.fighters[first.ownerSlot - 1];
-      const defender = this.fighters.find((f) => f.slot !== first.ownerSlot);
+      const target = this.nearestEnemy(owner, first.fusionTarget.x, first.fusionTarget.y);
       const def = first.fusionDef;
-      const dir = Math.sign(defender.x - first.fusionTarget.x) || owner.facing;
+      const dir = target
+        ? (Math.sign(target.x - first.fusionTarget.x) || owner.facing)
+        : owner.facing;
       this.projectileSeq += 1;
       this.projectiles.push({
         id: this.projectileSeq,
@@ -1527,6 +1625,7 @@ class BattleSimulation {
         piercing: Boolean(def.projectile.piercing),
         def,
         hasHit: false,
+        hitSlots: [],
         state: 'projectile',
         ageTicks: 0, travelTicks: 0, lingerTicks: 0, reserved: false,
       });
@@ -1537,26 +1636,29 @@ class BattleSimulation {
     }
   }
 
-  #explode(proj, owner, defender, alreadyHit) {
+  /** Explosion splash: every enemy in radius except the direct-hit one. */
+  #explode(proj, owner, alreadyHitSlot) {
     this.events.push({
       type: 'explosion', skillId: proj.skillId, x: proj.x, y: proj.y,
       radius: proj.explosionRadius,
     });
-    if (alreadyHit || defender.fsm.state === 'ko') return;
-    if (CombatSystem.isInvulnerable(defender) || defender.dashInvuln
-        || defender.skillInvuln) return;
-    const dist = Math.hypot(defender.x - proj.x, (defender.y - 70) - proj.y);
-    if (dist <= proj.explosionRadius + 30) {
-      const blocked = CombatSystem.isBlocking(defender, owner);
-      this.#applyDamage(owner, defender, proj.def, blocked, {
-        source: proj.def.kind === 'ultimate' ? 'ultimate' : 'projectile',
-        dir: Math.sign(defender.x - proj.x) || owner.facing,
-        x: proj.x, y: proj.y,
-      });
+    for (const defender of this.enemiesOf(owner)) {
+      if (defender.hp <= 0 || defender.slot === alreadyHitSlot) continue;
+      if (CombatSystem.isInvulnerable(defender) || defender.dashInvuln
+          || defender.skillInvuln) continue;
+      const dist = Math.hypot(defender.x - proj.x, (defender.y - 70) - proj.y);
+      if (dist <= proj.explosionRadius + 30) {
+        const blocked = CombatSystem.isBlocking(defender, owner);
+        this.#applyDamage(owner, defender, proj.def, blocked, {
+          source: proj.def.kind === 'ultimate' ? 'ultimate' : 'projectile',
+          dir: Math.sign(defender.x - proj.x) || owner.facing,
+          x: proj.x, y: proj.y,
+        });
+      }
     }
   }
 
-  #clearDomainStatuses(ownerSlot) {
+  #clearDomainStatuses() {
     for (const f of this.fighters) {
       f.status.remove('domain');
       f.status.remove('guaranteed-hit');
@@ -1579,7 +1681,7 @@ class BattleSimulation {
     domain.nextTickIn -= 1;
     if (domain.remainingTicks <= 0) {
       this.events.push({ type: 'domain-end', slot: domain.ownerSlot });
-      this.#clearDomainStatuses(domain.ownerSlot);
+      this.#clearDomainStatuses();
       this.#applyBurnout(this.fighters[domain.ownerSlot - 1]);
       this.domain = null;
       return;
@@ -1588,142 +1690,130 @@ class BattleSimulation {
     domain.nextTickIn = domain.def.tickInterval;
 
     const owner = this.fighters[domain.ownerSlot - 1];
-    const defender = this.fighters.find((f) => f.slot !== domain.ownerSlot);
-    if (defender.fsm.state === 'ko' || defender.fsm.state === 'down') return;
-    if (defender.skillInvuln || defender.invulnTicks > 0) return; // domain cast armor
-
-    if ((domain.def.domainStyle || (domain.def.id === 'sukuna-malevolent-shrine' ? 'slash' : 'void')) === 'slash') {
-      // Sure-hit slashes: guarding reduces to chip, Infinity does not help.
-      const blocked = defender.grounded && defender.input.down
-        && ['guard', 'blockstun', 'idle', 'run'].includes(defender.fsm.state);
-      this.#applyDamage(owner, defender, {
-        id: domain.def.id, damage: domain.def.tickDamage,
-        hitstun: 16, blockstun: 10, knockback: 1.5, launch: 0,
-      }, blocked, {
-        source: 'domain',
-        dir: defender.x > owner.x ? 1 : -1,
-        x: defender.x, y: defender.y - 92,
-      });
-      this.events.push({
-        type: 'domain-slash', slot: owner.slot, x: defender.x, y: defender.y,
-      });
-    } else {
-      // Information overload: periodic stun (skipped if already launched/down).
-      if (['launched', 'down', 'ko'].includes(defender.fsm.state)) return;
-      this.#applyDamage(owner, defender, {
-        id: domain.def.id, damage: domain.def.tickDamage,
-        hitstun: domain.def.tickStun, blockstun: domain.def.tickStun,
-        knockback: 0, launch: 0,
-      }, false, {
-        source: 'domain',
-        dir: defender.x > owner.x ? 1 : -1,
-        x: defender.x, y: defender.y - 110,
-      });
-      this.events.push({
-        type: 'domain-void', slot: owner.slot, x: defender.x, y: defender.y,
-      });
+    if (!owner || owner.hp <= 0) { // owner fell: domain collapses
+      this.#clearDomainStatuses();
+      this.domain = null;
+      return;
+    }
+    const style = domain.def.domainStyle
+      || (domain.def.id === 'sukuna-malevolent-shrine' ? 'slash' : 'void');
+    // Guaranteed hit: every living enemy, allies untouched.
+    for (const defender of this.enemiesOf(owner)) {
+      if (defender.hp <= 0 || defender.fsm.state === 'down') continue;
+      if (defender.skillInvuln || defender.invulnTicks > 0) continue;
+      if (style === 'slash') {
+        const blocked = defender.grounded && defender.input.down
+          && ['guard', 'blockstun', 'idle', 'run'].includes(defender.fsm.state);
+        this.#applyDamage(owner, defender, {
+          id: domain.def.id, damage: domain.def.tickDamage,
+          hitstun: 16, blockstun: 10, knockback: 1.5, launch: 0,
+        }, blocked, {
+          source: 'domain',
+          dir: defender.x > owner.x ? 1 : -1,
+          x: defender.x, y: defender.y - 92,
+        });
+        this.events.push({
+          type: 'domain-slash', slot: owner.slot, x: defender.x, y: defender.y,
+        });
+      } else {
+        if (['launched', 'down', 'ko'].includes(defender.fsm.state)) continue;
+        this.#applyDamage(owner, defender, {
+          id: domain.def.id, damage: domain.def.tickDamage,
+          hitstun: domain.def.tickStun, blockstun: domain.def.tickStun,
+          knockback: 0, launch: 0,
+        }, false, {
+          source: 'domain',
+          dir: defender.x > owner.x ? 1 : -1,
+          x: defender.x, y: defender.y - 110,
+        });
+        this.events.push({
+          type: 'domain-void', slot: owner.slot, x: defender.x, y: defender.y,
+        });
+      }
+      if (this.phase !== 'fight') return; // wipe ended the round mid-tick
     }
   }
 
   #updateCombos() {
     for (const fighter of this.fighters) {
-      const opponent = this.fighters.find((f) => f !== fighter);
-      const opponentStunned = ['hitstun', 'launched'].includes(opponent.fsm.state);
-      if (!opponentStunned && fighter.combo.count > 0) {
-        fighter.combo.reset();
-      }
+      if (fighter.combo.count === 0) continue;
+      const anyStunned = this.enemiesOf(fighter)
+        .some((f) => ['hitstun', 'launched'].includes(f.fsm.state));
+      if (!anyStunned) fighter.combo.reset();
     }
   }
 
-  #endRound(winnerSlot, reason) {
-    if (this.phase === 'end' || this.phase === 'team-swap') return;
-    if (this.teamMode) {
-      const loserSlots = winnerSlot ? [winnerSlot === 1 ? 2 : 1] : [1, 2];
-      const hasNext = (slot) => this.teams[slot - 1].index + 1 < this.teams[slot - 1].roster.length;
-      if (winnerSlot && !hasNext(loserSlots[0])) {
-        // whole team down -> match end below
-      } else if (!winnerSlot && !hasNext(1) && !hasNext(2)) {
-        // both teams exhausted on a draw -> match end below
-      } else if (!winnerSlot && hasNext(1) !== hasNext(2)) {
-        winnerSlot = hasNext(1) ? 1 : 2; // draw, but only one side has a next fighter
-      } else {
-        // Wheel swap: loser(s) send the next fighter, winner keeps HP.
-        const fallen = loserSlots.map((slot) => ({
-          slot,
-          characterId: this.fighters[slot - 1].characterId,
-          nextId: this.teams[slot - 1].roster[this.teams[slot - 1].index + 1],
-          side: this.teams[slot - 1].side,
-        }));
-        this.teamSwap = { fallen, reason, winnerSlot };
-        this.phase = 'team-swap';
-        this.phaseTick = 0;
-        this.projectiles = [];
-        this.domain = null;
-        for (const f of this.fighters) {
-          f.buffer = []; f.input = emptyInput(); f.combo.reset();
-          f.rikaTicks = 0; f.infinityTicks = 0; f.awakeningTicks = 0;
-          if (loserSlots.includes(f.slot)) {
-            f.hp = Math.min(f.hp, 0); // timeout loser counts as down
-            f.fsm.state = 'ko'; f.fsm.stateTick = 0;
-          }
-        }
-        this.events.push({ type: 'team-swap', fallen, reason, winnerSlot,
-          text: fallen.map((x) => x.characterId).join('+') });
-        return;
-      }
+  /**
+   * A fighter's HP hit zero. 1v1: round ends. Team modes: they stay
+   * down spectating, brief slow-mo + mourning announcement event, and
+   * the round ends only when a whole team is down.
+   */
+  #onFighterDown(attacker, defender) {
+    if (defender.fsm.state === 'ko' && defender.downAnnounced) return;
+    defender.downAnnounced = true;
+    defender.skillId = null;
+    defender.skillDef = null;
+    defender.attackId = null;
+    defender.buffer = [];
+    defender.input = emptyInput();
+    defender.rikaTicks = 0;
+    defender.fsm.transition('ko');
+    if (this.domain && this.domain.ownerSlot === defender.slot) {
+      this.#clearDomainStatuses();
+      this.domain = null;
+      this.events.push({ type: 'domain-end', slot: defender.slot });
     }
+    if (!this.teamMode) {
+      this.#endRound(attacker ? attacker.slot : null, 'ko');
+      return;
+    }
+    this.slowmoTicks = Math.max(this.slowmoTicks, 45);
+    this.events.push({
+      type: 'fighter-down',
+      slot: defender.slot,
+      characterId: defender.characterId,
+      name: defender.name,
+      side: defender.side,
+      killerSlot: attacker ? attacker.slot : null,
+      x: defender.x, y: defender.y,
+      remaining: {
+        school: this.sideAlive('school').length,
+        curse: this.sideAlive('curse').length,
+      },
+    });
+    const schoolAlive = this.sideAlive('school').length;
+    const curseAlive = this.sideAlive('curse').length;
+    if (schoolAlive === 0 && curseAlive === 0) {
+      this.#endRound(null, 'ko', null);
+    } else if (schoolAlive === 0) {
+      this.#endRound(null, 'ko', 'curse');
+    } else if (curseAlive === 0) {
+      this.#endRound(null, 'ko', 'school');
+    }
+  }
+
+  #endRound(winnerSlot, reason, winnerSide = null) {
+    if (this.phase === 'end') return;
     this.phase = 'end';
     this.phaseTick = 0;
-    this.winnerSlot = winnerSlot;
+    this.slowmoTicks = 0;
     this.endReason = reason;
-    this.events.push({ type: 'round-end', winnerSlot, reason });
-  }
-
-  #initMeta(fighter) {
-    const mech = CHARACTER_MECHANICS[fighter.characterId];
-    if (mech && !fighter.status.has(mech.passiveMechanic)) {
-      fighter.status.add(mech.passiveMechanic, { durationTicks: 999999 });
+    if (this.teamMode) {
+      this.winnerSide = winnerSide;
+      // Representative winner for victory演出/settlement: highest-HP
+      // survivor of the winning side.
+      const survivors = winnerSide ? this.sideAlive(winnerSide) : [];
+      const rep = survivors.reduce((a, b) => (!a || b.hp > a.hp ? b : a), null);
+      this.winnerSlot = rep ? rep.slot : null;
+    } else {
+      this.winnerSlot = winnerSlot;
+      const winner = this.fighters.find((f) => f.slot === winnerSlot);
+      this.winnerSide = winner ? winner.side : null;
     }
-    fighter.freeDomainAvailable = false;
-    fighter.freeDomainUsed = false;
-  }
-
-  #finishTeamSwap() {
-    if (!this.teamSwap) return;
-    const { fallen } = this.teamSwap;
-    for (const entry of fallen) {
-      const team = this.teams[entry.slot - 1];
-      const old = this.fighters[entry.slot - 1];
-      team.records[old.characterId] = { ...old.record };
-      team.index += 1;
-      const fresh = new Fighter(entry.slot,
-        { name: old.name, characterId: team.roster[team.index] });
-      this.#initMeta(fresh);
-      fresh.invulnTicks = 45;
-      this.fighters[entry.slot - 1] = fresh;
-    }
-    // Winner keeps HP/energy/cooldowns; clear continuous effects and
-    // reset both to opening positions for the next sub-round.
-    this.projectiles = [];
-    this.domain = null;
-    for (const f of this.fighters) {
-      f.x = f.slot === 1 ? ARENA.width * 0.32 : ARENA.width * 0.68;
-      f.y = ARENA.groundY; f.vx = 0; f.vy = 0;
-      f.facing = f.slot === 1 ? 1 : -1;
-      f.buffer = []; f.input = emptyInput(); f.combo.reset();
-      f.rikaTicks = 0; f.infinityTicks = 0; f.awakeningTicks = 0;
-      f.skillId = null; f.skillDef = null; f.attackId = null;
-      f.stunTicks = 0;
-      f.status.remove('technique-burnout');
-      f.fsm.state = 'idle'; f.fsm.stateTick = 0;
-      this.#initMeta(f);
-    }
-    this.teamSwap = null;
-    this.timeLeftTicks = ROUND.timeLimitTicks; // fresh 99s per sub-round
-    this.phase = 'countdown';
-    this.phaseTick = Math.max(0, ROUND.countdownTicks - 60); // short 1s count-in
-    this.events.push({ type: 'team-swap-done',
-      fighters: this.fighters.map((f) => ({ slot: f.slot, characterId: f.characterId })) });
+    this.events.push({
+      type: 'round-end', winnerSlot: this.winnerSlot,
+      winnerSide: this.winnerSide, reason,
+    });
   }
 
   #teamSnapshot() {
@@ -1731,21 +1821,24 @@ class BattleSimulation {
     return {
       mode: this.mode,
       teamSize: this.teamSize,
-      swap: this.teamSwap ? { ...this.teamSwap, tick: this.phaseTick, totalTicks: 300 } : null,
-      sides: this.teams.map((team) => {
-        const activeHp = this.fighters[team.slot - 1].hp;
-        const roster = team.roster.map((characterId, i) => ({
-          characterId,
-          state: i < team.index || (i === team.index && activeHp <= 0)
-            ? 'down' : i === team.index ? 'active' : 'waiting',
-          hp: i === team.index ? Math.round(activeHp) : null,
-        }));
+      winnerSide: this.winnerSide,
+      sides: ['school', 'curse'].map((side) => {
+        const members = this.fighters.filter((f) => f.side === side)
+          .map((f) => ({
+            slot: f.slot,
+            name: f.name,
+            characterId: f.characterId,
+            state: f.hp > 0 ? 'alive' : 'down',
+            hp: Math.max(0, Math.round(f.hp)),
+            maxHp: f.maxHp,
+            disconnected: f.disconnected,
+          }));
         return {
-          slot: team.slot,
-          side: team.side,
-          index: team.index,
-          remaining: roster.filter((entry) => entry.state !== 'down').length,
-          roster,
+          side,
+          remaining: members.filter((m) => m.state === 'alive').length,
+          members,
+          // Back-compat alias for older client code paths.
+          roster: members,
         };
       }),
     };
@@ -1761,10 +1854,12 @@ class BattleSimulation {
 
   #result() {
     const winner = this.fighters.find((f) => f.slot === this.winnerSlot) || null;
-    const loser = winner
+    const loser = !this.teamMode && winner
       ? this.fighters.find((f) => f !== winner) : null;
     const brief = (f) => (f ? {
       slot: f.slot, name: f.name, characterId: f.characterId,
+      side: f.side, state: f.hp > 0 ? 'alive' : 'down',
+      disconnected: f.disconnected,
       hp: Math.round(f.hp), maxHp: f.maxHp,
       damageDealt: Math.round(f.record.damageDealt),
       damageTaken: Math.round(f.record.damageTaken),
@@ -1775,6 +1870,9 @@ class BattleSimulation {
     } : null);
     return {
       winnerSlot: this.winnerSlot,
+      winnerSide: this.winnerSide,
+      survivors: this.winnerSide
+        ? this.sideAlive(this.winnerSide).map((f) => f.slot) : [],
       reason: this.endReason,
       winner: brief(winner),
       loser: brief(loser),
@@ -1795,6 +1893,7 @@ class BattleSimulation {
       countdownTicks: ROUND.countdownTicks,
       timeLeft: Math.max(0, Math.ceil(this.timeLeftTicks / 60)),
       winnerSlot: this.winnerSlot,
+      winnerSide: this.winnerSide,
       endReason: this.endReason,
       mode: this.mode,
       team: this.#teamSnapshot(),
@@ -1803,6 +1902,8 @@ class BattleSimulation {
         slot: f.slot,
         name: f.name,
         characterId: f.characterId,
+        side: f.side,
+        disconnected: f.disconnected,
         x: Math.round(f.x * 10) / 10,
         y: Math.round(f.y * 10) / 10,
         vx: Math.round(f.vx * 100) / 100,

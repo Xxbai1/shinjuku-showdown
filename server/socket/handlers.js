@@ -55,11 +55,34 @@ function registerSocketHandlers(io, roomManager) {
     broadcastRoom(room);
   }
 
-  function endBattleToLobby(room) {
+  function endBattleToLobby(room, reason) {
     battleManager.stop(room.id);
-    roomManager.resetToLobby(room);
-    emitToRoom(room, 'battle:closed', { roomId: room.id });
+    roomManager.resetToLobby(room); // purges disconnected placeholders
+    emitToRoom(room, 'battle:closed', { roomId: room.id, reason });
     broadcastRoom(room);
+  }
+
+  /**
+   * A player dropped/left mid-battle. Their fighter stands still and
+   * can be hit; the match continues. Only when a whole side is gone
+   * (1v1: the opponent) does the battle close back to the lobby.
+   * Returns true if the battle was closed.
+   */
+  function handleBattleDrop(room, socketId, reason) {
+    if (!room || !battleManager.isActive(room.id)) return false;
+    const slot = roomManager.slotOf(socketId);
+    roomManager.markDisconnected(socketId);
+    if (slot) battleManager.markDisconnected(room.id, slot);
+    const teamMode = room.mode !== '1v1';
+    const sideGone = (side) => room.players
+      .filter((p) => p.side === side)
+      .every((p) => !p.connected);
+    if (!teamMode || sideGone('school') || sideGone('curse')) {
+      endBattleToLobby(room, reason || 'opponent-disconnected');
+      return true;
+    }
+    broadcastRoom(room);
+    return false;
   }
 
   io.on('connection', (socket) => {
@@ -68,7 +91,7 @@ function registerSocketHandlers(io, roomManager) {
     };
 
     socket.on('room:create', (payload = {}, ack) => {
-      const room = roomManager.createRoom(socket.id, payload.playerName);
+      const room = roomManager.createRoom(socket.id, payload.playerName, payload.mode);
       socket.join(room.id);
       broadcastRoom(room);
       reply(ack, { ok: true, room: roomManager.snapshot(room, socket.id) });
@@ -88,10 +111,20 @@ function registerSocketHandlers(io, roomManager) {
 
     socket.on('room:leave', (_payload = {}, ack) => {
       const roomBefore = roomManager.roomOfSocket(socket.id);
+      if (roomBefore && battleManager.isActive(roomBefore.id)
+        && !battleManager.isEnded(roomBefore.id)) {
+        // Mid-battle leave = drop: fighter stands, match continues
+        // unless the whole side is gone. Placeholder purged at lobby.
+        const closed = handleBattleDrop(roomBefore, socket.id, 'opponent-disconnected');
+        socket.leave(roomBefore.id);
+        if (!closed) {
+          io.to(socket.id).emit('battle:closed', { roomId: roomBefore.id });
+          broadcastRoom(roomBefore);
+        }
+        return reply(ack, { ok: true, room: null });
+      }
       if (roomBefore && battleManager.isActive(roomBefore.id)) {
-        battleManager.stop(roomBefore.id);
-        roomManager.resetToLobby(roomBefore);
-        emitToRoom(roomBefore, 'battle:closed', { roomId: roomBefore.id });
+        endBattleToLobby(roomBefore);
       }
       const result = roomManager.leaveRoom(socket.id);
       if (result) {
@@ -111,8 +144,8 @@ function registerSocketHandlers(io, roomManager) {
       reply(ack, { ok: true, room: roomManager.snapshot(room, socket.id) });
     });
 
-    socket.on('player:team', (payload = {}, ack) => {
-      const { room, error } = roomManager.selectTeam(socket.id, payload.team);
+    socket.on('player:select-side', (payload = {}, ack) => {
+      const { room, error } = roomManager.selectSide(socket.id, payload.side);
       if (error) return reply(ack, { ok: false, error });
       broadcastRoom(room);
       reply(ack, { ok: true, room: roomManager.snapshot(room, socket.id) });
@@ -120,13 +153,6 @@ function registerSocketHandlers(io, roomManager) {
 
     socket.on('room:select-mode', (payload = {}, ack) => {
       const { room, error } = roomManager.selectMode(socket.id, payload.mode);
-      if (error) return reply(ack, { ok: false, error });
-      broadcastRoom(room);
-      reply(ack, { ok: true, room: roomManager.snapshot(room, socket.id) });
-    });
-
-    socket.on('room:swap-sides', (_payload = {}, ack) => {
-      const { room, error } = roomManager.swapSides(socket.id);
       if (error) return reply(ack, { ok: false, error });
       broadcastRoom(room);
       reply(ack, { ok: true, room: roomManager.snapshot(room, socket.id) });
@@ -163,6 +189,10 @@ function registerSocketHandlers(io, roomManager) {
       if (!room || !slot) return reply(ack, { ok: false, error: '不在战斗中。' });
       const restarted = battleManager.voteRematch(room, slot);
       if (restarted) {
+        // Everyone connected agreed: purge dropped placeholders,
+        // keep sides + characters, fresh battle with new slots.
+        battleManager.stop(room.id);
+        roomManager.resetToLobby(room);
         startBattle(room);
       } else {
         emitToRoom(room, 'battle:rematch-votes', {
@@ -174,24 +204,35 @@ function registerSocketHandlers(io, roomManager) {
 
     socket.on('battle:leave', (_payload = {}, ack) => {
       const room = roomManager.roomOfSocket(socket.id);
-      if (room && battleManager.isActive(room.id)) endBattleToLobby(room);
+      if (room && battleManager.isActive(room.id)) {
+        if (room.mode !== '1v1' && !battleManager.isEnded(room.id)) {
+          // Team mode: leaving mid-battle drops your fighter (stands,
+          // can be KO'd); teammates keep fighting.
+          const closed = handleBattleDrop(room, socket.id, 'opponent-disconnected');
+          if (!closed) {
+            io.to(socket.id).emit('battle:closed', { roomId: room.id });
+            broadcastRoom(room);
+          }
+        } else {
+          endBattleToLobby(room);
+        }
+      }
       reply(ack, { ok: true });
     });
 
     socket.on('disconnect', () => {
       const roomBefore = roomManager.roomOfSocket(socket.id);
+      if (roomBefore && battleManager.isActive(roomBefore.id)
+        && !battleManager.isEnded(roomBefore.id)) {
+        handleBattleDrop(roomBefore, socket.id, 'opponent-disconnected');
+        return; // placeholder keeps the slot until battle end/lobby
+      }
       if (roomBefore && battleManager.isActive(roomBefore.id)) {
-        battleManager.stop(roomBefore.id);
-        roomManager.resetToLobby(roomBefore);
-        // Notify the remaining player their opponent dropped.
-        for (const player of roomBefore.players) {
-          if (player.socketId !== socket.id) {
-            io.to(player.socketId).emit('battle:closed', {
-              roomId: roomBefore.id,
-              reason: 'opponent-disconnected',
-            });
-          }
-        }
+        // Battle already ended (settlement): mark dropped so rematch
+        // only needs the connected players' votes.
+        roomManager.markDisconnected(socket.id);
+        broadcastRoom(roomBefore);
+        return;
       }
       const result = roomManager.leaveRoom(socket.id);
       if (result) broadcastRoom(result.room);

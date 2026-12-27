@@ -94,15 +94,6 @@ export class BattleScene extends PhaserScene {
       target = winner
         ? { zoom: 1.38, cx: winner.x, cy: winner.y - 150 }
         : { zoom: 1, cx: 640, cy: 360 };
-    } else if (state.phase === 'team-swap') {
-      // Mourning slow-mo: push in on the fallen fighter, then ease out
-      // as the next fighter's close-up takes over (DOM overlay).
-      const fallenSlot = state.team?.swap?.fallen?.[0]?.slot;
-      const fallen = state.fighters.find((f) => f.slot === fallenSlot);
-      const k = Math.min(1, (state.phaseTick || 0) / 90);
-      target = fallen
-        ? { zoom: 1 + k * 0.34, cx: fallen.x, cy: fallen.y - 110 }
-        : { zoom: 1, cx: 640, cy: 360 };
     } else if (state.phase === 'fated-title') {
       target = { zoom: 0.86, cx: 640, cy: 360 };
     } else if (state.phase === 'fated-line') {
@@ -115,16 +106,23 @@ export class BattleScene extends PhaserScene {
       target = { zoom: 0.82 + Math.sin(k * Math.PI) * -0.06 + k * 0.18, cx: 640, cy: 350 };
     } else if (intro && this.introFx) {
       target = this.introFx.cameraTarget(intro, state.fighters);
-    } else if (state.fighters.length === 2) {
-      // Dynamic battle camera: zoom out when apart, push in when close,
-      // follow midpoint + jump height, always keeping both in frame.
-      const [a, b] = state.fighters;
-      const dist = Math.abs(a.x - b.x);
-      const zoom = Math.max(0.9, Math.min(1.1, 1.14 - dist / 2600));
-      const midX = (a.x + b.x) / 2;
-      const cx = Math.max(520, Math.min(760, 640 + (midX - 640) * 0.42));
-      const highest = Math.min(a.y, b.y);
-      const cy = 360 - Math.max(0, (ARENA.groundY - highest)) * 0.16;
+    } else if (state.fighters.length >= 2) {
+      // Dynamic battle camera framing ALL living fighters (1v1..3v3):
+      // zoom out as the pack spreads, follow the midpoint, keep the
+      // view inside the arena. Exponential smoothing is in the
+      // camera controller; targets here are pure functions of state.
+      const alive = state.fighters.filter((f) => f.hp > 0);
+      const framed = alive.length ? alive : state.fighters;
+      const minX = Math.min(...framed.map((f) => f.x));
+      const maxX = Math.max(...framed.map((f) => f.x));
+      const spread = maxX - minX;
+      const zoom = Math.max(0.68, Math.min(1.1, 1280 / (spread + 460)));
+      const halfView = 640 / zoom;
+      const midX = (minX + maxX) / 2;
+      const cx = halfView >= 640 ? 640
+        : Math.max(halfView, Math.min(1280 - halfView, midX));
+      const highest = Math.min(...framed.map((f) => f.y));
+      const cy = 360 - Math.max(0, (ARENA.groundY - highest)) * 0.14;
       target = { zoom, cx, cy };
     } else {
       target = { zoom: 1, cx: 640, cy: 360 };
@@ -678,6 +676,16 @@ export class BattleScene extends PhaserScene {
       case 'intro-damage':
         if (this.introFx) this.introFx.onEvent(event, this.camera);
         break;
+      case 'fighter-down': {
+        soundFX.ko();
+        this.cameras.main.flash(200, 255, 255, 255, false);
+        if (this.camera) this.camera.addImpact(0.7);
+        if (this.manga) {
+          this.manga.impactFrame(event.x, event.y - 90, { intensity: 1.4 });
+          this.manga.speedLines(event.x, event.y - 90, { intensity: 1.4 });
+        }
+        break;
+      }
       case 'round-end':
         if (event.reason === 'ko') soundFX.ko();
         break;
@@ -790,6 +798,58 @@ export class BattleScene extends PhaserScene {
     return true;
   }
 
+  /**
+   * Overhead name + HP plates for every fighter. Own plate is gold
+   * with a ▼ marker; teammates blue, enemies red (team modes).
+   * Text objects are pooled per slot; bars drawn on fxG in arena space.
+   */
+  #drawNameplates(state) {
+    if (!this.nameplates) this.nameplates = {};
+    const youSlot = this.network ? this.network.youSlot : null;
+    const me = state.fighters.find((f) => f.slot === youSlot);
+    const seen = new Set();
+    for (const f of state.fighters) {
+      seen.add(f.slot);
+      let plate = this.nameplates[f.slot];
+      if (!plate) {
+        plate = this.add.text(0, 0, '', {
+          fontFamily: 'Arial, sans-serif', fontSize: '17px',
+          color: '#ffffff', stroke: '#0a0c1c', strokeThickness: 4,
+        }).setOrigin(0.5, 1).setDepth(4);
+        this.nameplates[f.slot] = plate;
+      }
+      const isYou = f.slot === youSlot;
+      const relation = !state.team || !me ? 'foe'
+        : isYou ? 'you' : f.side === me.side ? 'ally' : 'foe';
+      const label = `${isYou ? '▼ ' : ''}${f.name}${f.disconnected ? '（断线）' : ''}`;
+      if (plate.text !== label) plate.setText(label);
+      plate.setColor(relation === 'you' ? '#ffd94d'
+        : relation === 'ally' ? '#7fd4ff' : '#ff8a9a');
+      const scale = this.camScale ?? this.viewScale;
+      plate.setPosition(
+        (this.camOx ?? this.offsetX) + f.x * scale,
+        (this.camOy ?? this.offsetY) + (f.y - 196) * scale,
+      );
+      plate.setScale(scale * (isYou ? 1.12 : 1));
+      plate.setAlpha(f.hp > 0 ? 1 : 0.45);
+      // HP bar under the name (arena space, camera-transformed layer).
+      const w = 74; const h = 7;
+      const x = f.x - w / 2; const y = f.y - 190;
+      const pct = Math.max(0, Math.min(1, f.hp / f.maxHp));
+      this.fxG.fillStyle(0x0a0c1c, 0.72);
+      this.fxG.fillRect(x - 1, y - 1, w + 2, h + 2);
+      this.fxG.fillStyle(relation === 'you' ? 0xffd94d
+        : relation === 'ally' ? 0x33aaff : 0xff3355, 0.95);
+      this.fxG.fillRect(x, y, w * pct, h);
+    }
+    for (const slot of Object.keys(this.nameplates)) {
+      if (!seen.has(Number(slot))) {
+        this.nameplates[slot].destroy();
+        delete this.nameplates[slot];
+      }
+    }
+  }
+
   update(time) {
     // Frame monitor + per-segment error isolation: one bad draw call
     // must never freeze the game or erase the fighters.
@@ -841,7 +901,10 @@ export class BattleScene extends PhaserScene {
           && fighter.slot === state.intro.sukunaSlot && this.introFx
           ? this.introFx.recoil : 0;
         const isWinner = state.phase === 'end' && state.phaseTick > 45
-          && fighter.slot === state.winnerSlot;
+          && fighter.hp > 0
+          && (state.team
+            ? fighter.side === state.winnerSide
+            : fighter.slot === state.winnerSlot);
         const drawFighter = isWinner
           ? { ...fighter, state: 'victory', stateTick: state.phaseTick }
           : recoil ? { ...fighter, x: fighter.x + recoil } : fighter;
@@ -868,6 +931,7 @@ export class BattleScene extends PhaserScene {
           time, this.domainVisual.cover);
       }
     });
+    guard('nameplates', () => this.#drawNameplates(state));
     this.effects = this.effects.filter((fx) => fx.life > 0);
     for (const fx of this.effects) {
       fx.life -= fx.decay;

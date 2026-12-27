@@ -29,8 +29,8 @@ export class SocketClient {
     });
   }
 
-  createRoom(playerName) {
-    return this.#request('room:create', { playerName });
+  createRoom(playerName, mode) {
+    return this.#request('room:create', { playerName, mode });
   }
 
   joinRoom(roomId, playerName) {
@@ -45,16 +45,12 @@ export class SocketClient {
     return this.#request('player:select', { characterId });
   }
 
-  selectTeam(team) {
-    return this.#request('player:team', { team });
+  selectSide(side) {
+    return this.#request('player:select-side', { side });
   }
 
   selectMode(mode) {
     return this.#request('room:select-mode', { mode });
-  }
-
-  swapSides() {
-    return this.#request('room:swap-sides', {});
   }
 
   selectMap(mapId) {

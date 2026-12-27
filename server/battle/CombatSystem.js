@@ -35,11 +35,19 @@ function detectHits(fighters) {
   const hits = [];
   for (const attacker of fighters) {
     if (!isAttackActive(attacker)) continue;
-    const defender = fighters.find((f) => f !== attacker);
-    if (isInvulnerable(defender)) continue;
     const attack = ATTACKS[attacker.attackId];
     const box = HitboxSystem.hitbox(attacker, attack);
-    if (!HitboxSystem.overlaps(box, HitboxSystem.hurtbox(defender))) continue;
+    // Enemies only (never teammates); a normal connects with the
+    // closest enemy in the box. 1v1: teamKey is per-slot, same result.
+    let defender = null; let bestDist = Infinity;
+    for (const foe of fighters) {
+      if (foe.teamKey === attacker.teamKey || foe.hp <= 0) continue;
+      if (isInvulnerable(foe)) continue;
+      if (!HitboxSystem.overlaps(box, HitboxSystem.hurtbox(foe))) continue;
+      const d = Math.abs(foe.x - attacker.x);
+      if (d < bestDist) { bestDist = d; defender = foe; }
+    }
+    if (!defender) continue;
     hits.push({ attacker, defender, attack, blocked: isBlocking(defender, attacker) });
   }
   return hits;
