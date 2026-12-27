@@ -751,7 +751,7 @@ body.in-battle main { max-width: none; padding: 0; }
 }
 .skill-slot.is-passive .skill-cost { color: #aebadd; }
 
-/* ---- Team multiplayer modes (2v2 / 3v3, real humans) ---- */
+/* ---- Modes: 车轮战 relay + 团战 multiplayer ---- */
 .mode-grid { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px; }
 .mode-card { flex:1 1 150px; text-align:left; padding:12px 14px; border-radius:12px;
   border:1px solid rgba(255,255,255,.18); background:rgba(10,14,28,.72); color:inherit; cursor:pointer; }
@@ -770,7 +770,7 @@ body.in-battle main { max-width: none; padding: 0; }
   border:2px solid var(--accent,#888); background:rgba(0,0,0,.45); display:inline-block; }
 .team-pip svg { width:100%; height:100%; }
 .team-pip.is-active { box-shadow:0 0 12px var(--accent,#888); transform:scale(1.12); }
-.team-pip.is-waiting { opacity:.75; }
+.team-pip.is-waiting { opacity:.55; }
 .team-pip.is-down { filter:grayscale(1); opacity:.45; }
 .team-pip i { position:absolute; inset:0; display:grid; place-items:center; color:#ff4455;
   font-style:normal; font-weight:900; text-shadow:0 1px 4px #000; }
@@ -830,3 +830,38 @@ button.player-slot { text-align:left; font:inherit; color:inherit; width:100%; }
 .team-member.is-down { opacity:.45; }
 .team-member.is-down .tm-name { text-decoration:line-through; }
 .result-team .rt-alive { color:#ffe9a8; font-weight:800; }
+
+/* ---- 车轮战 relay: order strip, swap演出 ---- */
+.mode-card.is-swap { border-style:dashed; }
+.team-order { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:-4px 0 14px;
+  padding:10px 12px; border-radius:12px; background:rgba(10,14,28,.66); border:1px solid rgba(255,255,255,.14); }
+.team-order[hidden] { display:none; }
+.team-chip { display:inline-flex; gap:4px; align-items:center; padding:4px 8px; border-radius:99px;
+  background:rgba(255,255,255,.1); font-weight:700; }
+.team-chip button { border:0; border-radius:99px; width:22px; height:22px; cursor:pointer; }
+.team-chip button:disabled { opacity:.3; cursor:default; }
+.order-badge { position:absolute; top:10px; left:10px; z-index:2; width:34px; height:34px;
+  display:grid; place-items:center; border-radius:50%; background:#ffd23f; color:#1a1200;
+  font-weight:900; font-size:18px; box-shadow:0 4px 16px rgba(0,0,0,.45); }
+.team-swap-overlay { position:absolute; inset:0; z-index:31; pointer-events:none;
+  background:radial-gradient(ellipse at center, rgba(0,0,0,.18), rgba(0,0,0,.72));
+  display:flex; flex-direction:column; align-items:center; justify-content:flex-end;
+  padding-bottom:12vh; }
+.team-swap-overlay[hidden] { display:none; }
+.team-swap-overlay::before { content:''; position:absolute; inset:0; opacity:.35;
+  background:repeating-conic-gradient(from 0deg at 50% 55%, transparent 0 6deg, rgba(255,255,255,.16) 6deg 7deg); }
+.swap-subtitle { position:relative; max-width:92vw; text-align:center; font-size:clamp(22px,4.2vw,44px);
+  font-weight:900; font-style:italic; color:#fff; letter-spacing:.02em;
+  text-shadow:0 3px 0 #000, 0 0 26px rgba(120,180,255,.65);
+  animation:swap-subtitle-in .5s cubic-bezier(.2,1.4,.3,1) both; }
+@keyframes swap-subtitle-in { from { transform:translateY(26px) scale(.92); opacity:0; } }
+.swap-closeup { position:relative; margin-top:18px; text-align:center; }
+.swap-closeup[hidden] { display:none; }
+.swap-closeup.is-pop { animation:swap-pop .55s cubic-bezier(.2,1.6,.3,1) both; }
+@keyframes swap-pop { from { transform:translateX(90px) scale(.8); opacity:0; } }
+.swap-portrait { width:min(240px,34vw); margin:0 auto; filter:drop-shadow(0 0 26px var(--swap-accent,#fff)); }
+.swap-portrait svg { width:100%; height:auto; }
+.swap-name { font-size:clamp(34px,6vw,64px); font-weight:900; font-style:italic; color:#fff;
+  text-shadow:0 3px 0 #000, 0 0 30px var(--swap-accent,#57c8ff); }
+.swap-side { font-weight:800; letter-spacing:.3em; color:#ffe9a8; text-shadow:0 2px 6px #000; }
+.result-team .rt-waiting { opacity:.65; }

@@ -140,8 +140,20 @@ class BattleSimulation {
     this.projectileSeq = 0;
     this.domain = null; // { ownerSlot, def, remainingTicks, nextTickIn }
     this.mode = options.mode || '1v1';
-    this.teamSize = this.mode === '3v3' ? 3 : this.mode === '2v2' ? 2 : 1;
-    this.teamMode = this.teamSize > 1;
+    this.teamSize = ['relay3', 'team3'].includes(this.mode) ? 3
+      : ['relay2', 'team2'].includes(this.mode) ? 2 : 1;
+    this.teamMode = this.mode === 'team2' || this.mode === 'team3'; // 团战
+    this.relayMode = this.mode === 'relay2' || this.mode === 'relay3'; // 车轮战
+    // 车轮战 state per player slot: ordered roster + cursor.
+    this.teams = this.relayMode ? players.map((player, i) => ({
+      slot: i + 1,
+      side: player.side || (i === 0 ? 'school' : 'curse'),
+      roster: (player.team && player.team.length ? [...player.team] : [player.characterId])
+        .slice(0, this.teamSize),
+      index: 0,
+      records: {}, // characterId -> record of finished fighters
+    })) : null;
+    this.teamSwap = null; // { fallen:[{slot,characterId,nextId,side}], reason, winnerSlot }
     this.winnerSide = null;
     this.slowmoTicks = 0; // brief slow-mo when a teammate falls (team modes)
     // Spawn: teams line up on opposite sides, staggered by side order.
@@ -158,6 +170,7 @@ class BattleSimulation {
         : (i === 0 ? 0.32 : 0.68);
       return new Fighter(i + 1, {
         ...player,
+        characterId: this.relayMode ? this.teams[i].roster[0] : player.characterId,
         side,
         teamKey: this.teamMode ? side : `slot-${i + 1}`,
         spawnX: ARENA.width * frac,
@@ -179,11 +192,11 @@ class BattleSimulation {
     // MatchupIntroSystem: only a registered special matchup (Gojo vs
     // Sukuna) gets the fated intro/QTE/free domains; normal matches go
     // straight to countdown. Server decides, order-insensitive.
-    this.matchup = this.teamMode ? null : matchupFor(this.fighters.map((f) => f.characterId)); // team mode: no fated QTE, keeps wheel rhythm
+    this.matchup = (this.teamMode || this.relayMode) ? null : matchupFor(this.fighters.map((f) => f.characterId)); // 车轮/团战: no fated QTE/free domains
     this.fated = Boolean(this.matchup);
     // Hidden easter egg: Yuji vs Sukuna — 「宿命的黑闪」.
     const ids = this.fighters.map((f) => f.characterId);
-    this.yujiFated = !this.teamMode && ids.includes('yuji') && ids.includes('sukuna');
+    this.yujiFated = !this.teamMode && !this.relayMode && ids.includes('yuji') && ids.includes('sukuna');
     for (const f of this.fighters) {
       if (this.yujiFated && f.characterId === 'yuji') {
         f.bfWindowBonus = 3; // GREAT window +3 ticks, PERFECT +1
@@ -304,7 +317,7 @@ class BattleSimulation {
         }
         continue;
       }
-      if (['intro', 'transition', 'fated-title', 'fated-line'].includes(this.phase)) continue; // locked
+      if (['intro', 'transition', 'fated-title', 'fated-line', 'team-swap'].includes(this.phase)) continue; // locked
       if (action === 'blackflash' && this.phase === 'fight') {
         const defender = this.fighters[(fighter.blackFlash.window?.defenderSlot || 0) - 1]
           || this.nearestEnemy(fighter);
@@ -340,11 +353,12 @@ class BattleSimulation {
 
   tick() {
     // Watchdog: cinematic phases must never soft-lock the match.
-    const caps = { 'fated-title': 400, intro: 2400, 'fated-line': 400, transition: 400, countdown: 400 };
+    const caps = { 'fated-title': 400, intro: 2400, 'fated-line': 400, transition: 400, countdown: 400, 'team-swap': 600 };
     if (caps[this.phase] && this.phaseTick > caps[this.phase]) {
       console.error(`[shinjuku] watchdog force-advance from ${this.phase} tick ${this.phaseTick}`);
       this.transition = null;
       this.intro = null;
+      if (this.phase === 'team-swap') this.#finishTeamSwap();
       for (const f of this.fighters) { f.buffer = []; f.input = emptyInput(); }
       this.phase = 'fight';
       this.phaseTick = 0;
@@ -445,6 +459,15 @@ class BattleSimulation {
         this.phaseTick = 0;
         this.events.push({ type: 'fight-start' });
       }
+      return this.events;
+    }
+    if (this.phase === 'team-swap') {
+      // 车轮换人演出: 5s slow-mo mourning + announcement + entrance
+      // close-up. Nobody can act or take damage; fallen body settles.
+      for (const fighter of this.fighters) {
+        if (this.phaseTick % 3 === 0) this.#integrate(fighter, true);
+      }
+      if (this.phaseTick >= 300) this.#finishTeamSwap();
       return this.events;
     }
     if (this.phase === 'countdown') {
@@ -1793,7 +1816,42 @@ class BattleSimulation {
   }
 
   #endRound(winnerSlot, reason, winnerSide = null) {
-    if (this.phase === 'end') return;
+    if (this.phase === 'end' || this.phase === 'team-swap') return;
+    if (this.relayMode) {
+      const loserSlots = winnerSlot ? [winnerSlot === 1 ? 2 : 1] : [1, 2];
+      const hasNext = (slot) => this.teams[slot - 1].index + 1 < this.teams[slot - 1].roster.length;
+      if (winnerSlot && !hasNext(loserSlots[0])) {
+        // whole roster down -> match end below
+      } else if (!winnerSlot && !hasNext(1) && !hasNext(2)) {
+        // both rosters exhausted on a draw -> match end below
+      } else if (!winnerSlot && hasNext(1) !== hasNext(2)) {
+        winnerSlot = hasNext(1) ? 1 : 2; // draw, only one side has a next fighter
+      } else {
+        // 车轮换人: loser(s) send the next fighter, winner keeps HP.
+        const fallen = loserSlots.map((slot) => ({
+          slot,
+          characterId: this.fighters[slot - 1].characterId,
+          nextId: this.teams[slot - 1].roster[this.teams[slot - 1].index + 1],
+          side: this.teams[slot - 1].side,
+        }));
+        this.teamSwap = { fallen, reason, winnerSlot };
+        this.phase = 'team-swap';
+        this.phaseTick = 0;
+        this.projectiles = [];
+        this.domain = null;
+        for (const f of this.fighters) {
+          f.buffer = []; f.input = emptyInput(); f.combo.reset();
+          f.rikaTicks = 0; f.infinityTicks = 0; f.awakeningTicks = 0;
+          if (loserSlots.includes(f.slot)) {
+            f.hp = Math.min(f.hp, 0); // timeout loser counts as down
+            f.fsm.state = 'ko'; f.fsm.stateTick = 0;
+          }
+        }
+        this.events.push({ type: 'team-swap', fallen, reason, winnerSlot,
+          text: fallen.map((x) => x.characterId).join('+') });
+        return;
+      }
+    }
     this.phase = 'end';
     this.phaseTick = 0;
     this.slowmoTicks = 0;
@@ -1816,10 +1874,96 @@ class BattleSimulation {
     });
   }
 
+  #initMeta(fighter) {
+    const mech = CHARACTER_MECHANICS[fighter.characterId];
+    if (mech && !fighter.status.has(mech.passiveMechanic)) {
+      fighter.status.add(mech.passiveMechanic, { durationTicks: 999999 });
+    }
+    fighter.freeDomainAvailable = false; // 车轮战无免费领域
+    fighter.freeDomainUsed = false;
+  }
+
+  #finishTeamSwap() {
+    if (!this.teamSwap) return;
+    const { fallen } = this.teamSwap;
+    for (const entry of fallen) {
+      const team = this.teams[entry.slot - 1];
+      const old = this.fighters[entry.slot - 1];
+      team.records[old.characterId] = { ...old.record };
+      team.index += 1;
+      const fresh = new Fighter(entry.slot, {
+        name: old.name,
+        characterId: team.roster[team.index],
+        side: old.side,
+        teamKey: old.teamKey,
+        spawnX: old.spawnX,
+        spawnFacing: old.spawnFacing,
+      });
+      this.#initMeta(fresh);
+      fresh.invulnTicks = 45;
+      this.fighters[entry.slot - 1] = fresh;
+    }
+    // Winner keeps HP/energy/cooldowns/stacks; clear continuous
+    // effects (domain/projectiles/Rika/...) and reset both to opening
+    // positions. Map destruction stage is preserved.
+    this.projectiles = [];
+    this.domain = null;
+    for (const f of this.fighters) {
+      f.x = f.spawnX;
+      f.y = ARENA.groundY; f.vx = 0; f.vy = 0;
+      f.facing = f.spawnFacing;
+      f.buffer = []; f.input = emptyInput(); f.combo.reset();
+      f.rikaTicks = 0; f.infinityTicks = 0; f.awakeningTicks = 0;
+      f.skillId = null; f.skillDef = null; f.attackId = null;
+      f.stunTicks = 0;
+      f.status.remove('technique-burnout');
+      f.status.remove('guaranteed-hit');
+      f.status.remove('domain');
+      f.fsm.state = 'idle'; f.fsm.stateTick = 0;
+      this.#initMeta(f);
+    }
+    this.teamSwap = null;
+    this.timeLeftTicks = ROUND.timeLimitTicks; // fresh 99s per sub-round
+    this.phase = 'countdown';
+    this.phaseTick = Math.max(0, ROUND.countdownTicks - 60); // short 1s count-in
+    this.events.push({ type: 'team-swap-done',
+      fighters: this.fighters.map((f) => ({ slot: f.slot, characterId: f.characterId })) });
+  }
+
   #teamSnapshot() {
+    if (this.relayMode) {
+      return {
+        mode: this.mode,
+        kind: 'relay',
+        teamSize: this.teamSize,
+        winnerSide: this.winnerSide,
+        swap: this.teamSwap ? { ...this.teamSwap, tick: this.phaseTick, totalTicks: 300 } : null,
+        sides: this.teams.map((team) => {
+          const active = this.fighters[team.slot - 1];
+          const roster = team.roster.map((characterId, i) => ({
+            characterId,
+            name: active.name,
+            slot: team.slot,
+            state: i < team.index || (i === team.index && active.hp <= 0)
+              ? 'down' : i === team.index ? 'active' : 'waiting',
+            hp: i === team.index ? Math.max(0, Math.round(active.hp)) : null,
+            maxHp: i === team.index ? active.maxHp : null,
+          }));
+          return {
+            slot: team.slot,
+            side: team.side,
+            index: team.index,
+            remaining: roster.filter((entry) => entry.state !== 'down').length,
+            roster,
+            members: roster,
+          };
+        }),
+      };
+    }
     if (!this.teamMode) return null;
     return {
       mode: this.mode,
+      kind: 'team',
       teamSize: this.teamSize,
       winnerSide: this.winnerSide,
       sides: ['school', 'curse'].map((side) => {

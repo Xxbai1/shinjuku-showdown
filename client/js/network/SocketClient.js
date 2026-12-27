@@ -49,6 +49,14 @@ export class SocketClient {
     return this.#request('player:select-side', { side });
   }
 
+  selectTeam(team) {
+    return this.#request('player:team', { team });
+  }
+
+  swapSides() {
+    return this.#request('room:swap-sides', {});
+  }
+
   selectMode(mode) {
     return this.#request('room:select-mode', { mode });
   }

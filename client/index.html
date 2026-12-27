@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Jujutsu Kaisen: Shinjuku Showdown</title>
-  <meta name="description" content="浏览器在线格斗：1v1 单挑 / 2v2 / 3v3 真人多人团战，8 名咒术师与咒灵，新宿决战。" />
+  <meta name="description" content="浏览器在线格斗：1v1 单挑 / 车轮 2v2·3v3，8 名咒术师与咒灵，新宿决战。" />
   <link rel="stylesheet" href="/css/style.css" />
 </head>
 <body>
@@ -25,7 +25,7 @@
     <section id="screen-home" class="screen is-active">
       <p class="eyebrow">JUJUTSU KAISEN · ONLINE 1V1 / 2V2 / 3V3</p>
       <h1 class="title">新宿决战</h1>
-      <p class="subtitle">8 名角色 · 领域展开 · 黑闪时机<br />创建房间，把邀请链接发给朋友：1v1 单挑，或 2v2 / 3v3 真人多人同场团战。</p>
+      <p class="subtitle">8 名角色 · 领域展开 · 黑闪时机<br />创建房间，把邀请链接发给朋友：1v1 单挑，或车轮战排队轮换。</p>
 
       <div class="panel home-panel">
         <label class="field">
@@ -35,8 +35,8 @@
 
         <div class="home-mode" id="home-mode" role="group" aria-label="对战模式">
           <button type="button" class="mode-card is-selected" data-home-mode="1v1"><strong>1v1 单挑</strong><small>经典单挑 · 含宿命对决 QTE</small></button>
-          <button type="button" class="mode-card" data-home-mode="2v2"><strong>2v2 多人</strong><small>4 名真人同场团战</small></button>
-          <button type="button" class="mode-card" data-home-mode="3v3"><strong>3v3 多人</strong><small>6 名真人同场团战</small></button>
+          <button type="button" class="mode-card" data-home-mode="relay2"><strong>车轮 2v2</strong><small>2 名真人 · 各选 2 人排队轮换</small></button>
+          <button type="button" class="mode-card" data-home-mode="relay3"><strong>车轮 3v3</strong><small>2 名真人 · 各选 3 人排队轮换</small></button>
         </div>
         <button id="btn-create" class="btn btn-primary btn-block" type="button">创建房间</button>
 
@@ -70,6 +70,7 @@
 
       <h3 class="section-title">对战模式 <span class="map-host-hint" id="mode-host-hint"></span></h3>
       <div id="mode-grid" class="mode-grid"></div>
+      <div id="team-order" class="team-order" hidden></div>
 
       <h3 class="section-title">选择地图 <span class="map-host-hint" id="map-host-hint"></span></h3>
       <div id="map-grid" class="map-grid"></div>
@@ -118,6 +119,14 @@
       <div class="battle-banner" id="battle-banner"></div>
       <div class="fallen-overlay" id="fallen-overlay" hidden>
         <div class="fallen-subtitle" id="fallen-subtitle"></div>
+      </div>
+      <div class="team-swap-overlay" id="team-swap-overlay" hidden>
+        <div class="swap-subtitle" id="swap-subtitle"></div>
+        <div class="swap-closeup" id="swap-closeup" hidden>
+          <div class="swap-portrait" id="swap-portrait"></div>
+          <div class="swap-name" id="swap-name"></div>
+          <div class="swap-side" id="swap-side"></div>
+        </div>
       </div>
       <div class="blackflash-ui" id="blackflash-ui" hidden>
         <span class="bf-title">BLACK FLASH</span>

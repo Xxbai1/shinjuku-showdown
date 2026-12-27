@@ -94,6 +94,15 @@ export class BattleScene extends PhaserScene {
       target = winner
         ? { zoom: 1.38, cx: winner.x, cy: winner.y - 150 }
         : { zoom: 1, cx: 640, cy: 360 };
+    } else if (state.phase === 'team-swap') {
+      // 车轮换人哀悼缓速: push in on the fallen fighter, then ease
+      // out as the next fighter's close-up takes over (DOM overlay).
+      const fallenSlot = state.team?.swap?.fallen?.[0]?.slot;
+      const fallen = state.fighters.find((f) => f.slot === fallenSlot);
+      const k = Math.min(1, (state.phaseTick || 0) / 90);
+      target = fallen
+        ? { zoom: 1 + k * 0.34, cx: fallen.x, cy: fallen.y - 110 }
+        : { zoom: 1, cx: 640, cy: 360 };
     } else if (state.phase === 'fated-title') {
       target = { zoom: 0.86, cx: 640, cy: 360 };
     } else if (state.phase === 'fated-line') {

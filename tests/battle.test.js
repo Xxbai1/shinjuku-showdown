@@ -1239,15 +1239,15 @@ function teamTests() {
   const RoomManager = require('../server/rooms/RoomManager');
   // Lobby: 2v2 = 4 humans, auto-balanced sides, capacity enforced.
   const rooms = new RoomManager();
-  const room = rooms.createRoom('host', '高专1', '2v2');
-  assert.equal(room.mode, '2v2');
+  const room = rooms.createRoom('host', '高专1', 'team2');
+  assert.equal(room.mode, 'team2');
   rooms.joinRoom('p2', room.id, '诅咒1');
   rooms.joinRoom('p3', room.id, '高专2');
   rooms.joinRoom('p4', room.id, '诅咒2');
   assert.deepEqual(room.players.map((p) => p.side),
     ['school', 'curse', 'school', 'curse'], 'auto-balanced sides');
   assert.match(rooms.joinRoom('p5', room.id, '多余').error, /房间已满（4\/4）/);
-  assert.equal(rooms.selectMode('p2', '3v3').error, '只有房主可以选择模式。');
+  assert.equal(rooms.selectMode('p2', 'team3').error, '只有房主可以选择模式。');
   // Faction + duplicate teammate picks rejected server-side.
   assert.match(rooms.selectCharacter('host', 'sukuna').error, /不属于咒术高专/);
   assert.match(rooms.selectCharacter('p2', 'gojo').error, /不属于诅咒方/);
@@ -1266,7 +1266,7 @@ function teamTests() {
 
   // Switch side in a 3v3 room with space; pick clears on switch.
   const rooms2 = new RoomManager();
-  const room2 = rooms2.createRoom('h', 'H', '3v3');
+  const room2 = rooms2.createRoom('h', 'H', 'team3');
   rooms2.joinRoom('g', room2.id, 'G'); // curse
   rooms2.selectCharacter('g', 'sukuna');
   const switched = rooms2.selectSide('g', 'school');
@@ -1277,8 +1277,8 @@ function teamTests() {
   assert.match(rooms2.joinRoom('x9', room2.id, 'X9').error, /房间已满（6\/6）/);
   console.log('✓ team lobby 3v3: side switch clears pick, 6-human capacity');
 
-  const makeTeamSim = (mode = '2v2') => {
-    const players = mode === '3v3'
+  const makeTeamSim = (mode = 'team2') => {
+    const players = mode === 'team3'
       ? [{ name: 'A', side: 'school', characterId: 'gojo' },
         { name: 'B', side: 'curse', characterId: 'sukuna' },
         { name: 'C', side: 'school', characterId: 'yuji' },
@@ -1297,7 +1297,7 @@ function teamTests() {
   };
 
   // Spawn: teams on opposite sides; snapshot team structure.
-  let sim = makeTeamSim('3v3');
+  let sim = makeTeamSim('team3');
   assert.equal(sim.fighters.length, 6);
   assert.ok(sim.fighters.filter((f) => f.side === 'school').every((f) => f.x < 640 && f.facing === 1));
   assert.ok(sim.fighters.filter((f) => f.side === 'curse').every((f) => f.x > 640 && f.facing === -1));
@@ -1328,7 +1328,7 @@ function teamTests() {
   assert.ok(sim.fighters[2].hp < yujiHp2, 'projectile hits enemy behind ally');
 
   // AoE hits all enemies in range, not allies.
-  sim = makeTeamSim('3v3');
+  sim = makeTeamSim('team3');
   const jogo = sim.fighters[5];
   jogo.x = 640; jogo.facing = -1;
   sim.fighters[0].x = 560; sim.fighters[2].x = 720; // school enemies
@@ -1423,6 +1423,155 @@ function teamTests() {
   console.log('✓ team disconnect: fighter stands, can be KO’d, battle continues');
 }
 
+function relayTests() {
+  const RoomManager = require('../server/rooms/RoomManager');
+  const rooms = new RoomManager();
+  const room = rooms.createRoom('host', '高专玩家');
+  rooms.joinRoom('guest', room.id, '诅咒玩家');
+  assert.deepEqual(room.players.map((p) => p.side), ['school', 'curse'],
+    'relay defaults: host school, joiner curse');
+  assert.equal(rooms.selectMode('guest', 'relay2').error, '只有房主可以选择模式。');
+  assert.equal(rooms.selectMode('host', 'team2').error, '未知模式。', '团战入口已删除');
+  assert.equal(new RoomManager().createRoom('x', 'X', 'team3').mode, '1v1', '团战不可达');
+  assert.ok(rooms.selectMode('host', 'relay2').room);
+  assert.match(rooms.joinRoom('third', room.id, '第三人').error, /房间已满（2\/2）/);
+  assert.match(rooms.selectCharacter('host', 'sukuna').error, /不属于咒术高专/);
+  assert.match(rooms.selectCharacter('guest', 'gojo').error, /不属于诅咒方/);
+  rooms.selectCharacter('host', 'yuji');
+  rooms.selectCharacter('host', 'gojo');
+  assert.deepEqual(rooms.snapshot(room, 'host').players[0].team, ['yuji', 'gojo']);
+  rooms.selectTeam('host', ['gojo', 'yuji']); // reorder
+  assert.match(rooms.selectTeam('host', ['gojo', 'gojo']).error, /不能重复/);
+  assert.match(rooms.setReady('guest', true).error, /选满 2 名/);
+  rooms.selectTeam('guest', ['sukuna', 'mahito']);
+  assert.ok(rooms.setReady('host', true).room);
+  assert.equal(rooms.setReady('guest', true).room.phase, 'ready-check');
+  console.log('✓ relay lobby: host-only mode, faction enforced, order kept, ready needs full roster');
+
+  // Swap sides: host only, picks cleared.
+  const rooms2 = new RoomManager();
+  const room2 = rooms2.createRoom('h', 'H', 'relay3');
+  rooms2.joinRoom('g', room2.id, 'G');
+  rooms2.selectTeam('h', ['gojo', 'yuji', 'yuta']);
+  assert.equal(rooms2.swapSides('g').error, '只有房主可以交换阵营。');
+  const swapped = rooms2.swapSides('h').room;
+  assert.deepEqual(swapped.players.map((p) => p.side), ['curse', 'school']);
+  assert.deepEqual(swapped.players[0].team, [], 'swap clears picks');
+  console.log('✓ relay lobby: swap sides host-only, clears picks');
+
+  const makeRelaySim = (mode = 'relay2') => {
+    const sim = new BattleSimulation([
+      { name: 'A', side: 'school', characterId: 'gojo',
+        team: mode === 'relay3' ? ['gojo', 'yuji', 'yuta'] : ['gojo', 'yuji'] },
+      { name: 'B', side: 'curse', characterId: 'sukuna',
+        team: mode === 'relay3' ? ['sukuna', 'mahito', 'jogo'] : ['sukuna', 'mahito'] },
+    ], { mode });
+    assert.equal(sim.fated, false, 'relay never triggers fated QTE');
+    assert.equal(sim.fighters.length, 2);
+    step(sim, 160);
+    assert.equal(sim.phase, 'fight');
+    return sim;
+  };
+
+  // relay2 full wheel: KO -> swap演出 (no damage) -> next full HP, winner keeps HP
+  let sim = makeRelaySim();
+  sim.fighters[0].hp = 1234;
+  sim.fighters[1].hp = 1;
+  sim.fighters[0].x = 580; sim.fighters[1].x = 660;
+  sim.setInput(1, {}, ['attack']);
+  let events = step(sim, 30);
+  assert.equal(sim.phase, 'team-swap');
+  assert.ok(events.some((e) => e.type === 'team-swap'
+    && e.fallen[0].characterId === 'sukuna' && e.fallen[0].nextId === 'mahito'));
+  const hpDuring = sim.fighters.map((f) => f.hp);
+  sim.setInput(1, { right: true }, ['attack', 'skill1']);
+  step(sim, 120);
+  assert.deepEqual(sim.fighters.map((f) => f.hp), hpDuring, 'no damage during swap演出');
+  step(sim, 260);
+  assert.equal(sim.fighters[1].characterId, 'mahito');
+  assert.equal(sim.fighters[1].hp, sim.fighters[1].maxHp, 'next fighter full HP');
+  assert.equal(Math.round(sim.fighters[0].hp), 1234, 'winner keeps HP');
+  assert.equal(sim.snapshot().team.kind, 'relay');
+  assert.equal(sim.snapshot().team.sides[1].remaining, 1);
+  assert.equal(sim.snapshot().team.sides[1].roster[0].state, 'down');
+  assert.equal(sim.snapshot().team.sides[1].roster[1].state, 'active');
+  step(sim, 80);
+  assert.equal(sim.phase, 'fight');
+  assert.equal(sim.timeLeftTicks > 95 * 60, true, 'fresh 99s sub-round');
+  sim.fighters[1].hp = 0;
+  sim.forceEnd(1, 'ko');
+  assert.equal(sim.phase, 'end');
+  const result = sim.snapshot().result;
+  assert.equal(result.winner.characterId, 'gojo');
+  assert.equal(result.winnerSide, 'school');
+  assert.equal(result.team.sides[1].remaining, 0);
+  console.log('✓ relay 2v2: KO swap, no damage in演出, winner HP kept, wipe ends match');
+
+  // relay3 + timeout: lower HP side swaps; equal HP both swap
+  sim = makeRelaySim('relay3');
+  sim.fighters[0].hp = 2000; sim.fighters[1].hp = 1000;
+  sim.timeLeftTicks = 1;
+  step(sim, 2);
+  assert.equal(sim.phase, 'team-swap');
+  assert.equal(sim.teamSwap.fallen[0].slot, 2, 'timeout loser swaps');
+  step(sim, 400);
+  assert.equal(sim.fighters[1].characterId, 'mahito');
+  assert.equal(Math.round(sim.fighters[0].hp), 2000);
+  sim.fighters[0].hp = 1500; sim.fighters[1].hp = 1500;
+  sim.forceEnd(null, 'timeout');
+  assert.equal(sim.teamSwap.fallen.length, 2, 'draw timeout: both swap');
+  step(sim, 400);
+  assert.deepEqual(sim.fighters.map((f) => f.characterId), ['yuji', 'jogo']);
+  console.log('✓ relay 3v3: timeout swap, draw double-swap, order respected');
+}
+
+async function relayNetTest() {
+  const port = PORT + 9;
+  const server = spawn('node', ['server/index.js'], {
+    cwd: path.join(__dirname, '..'),
+    env: { ...process.env, PORT: String(port) }, stdio: 'pipe',
+  });
+  const url = `http://127.0.0.1:${port}`;
+  const sockets = [];
+  try {
+    for (let i = 0; i < 50; i += 1) {
+      try { const res = await fetch(`${url}/health`); if (res.ok) break; } catch { /* retry */ }
+      await sleep(200);
+    }
+    const connectTo = () => new Promise((resolve, reject) => {
+      const socket = io(url, { transports: ['websocket'] });
+      sockets.push(socket);
+      socket.on('connect', () => resolve(socket));
+      socket.on('connect_error', reject);
+    });
+    const a = await connectTo(); const b = await connectTo();
+    const created = await request(a, 'room:create', { playerName: '高专', mode: 'relay3' });
+    assert.equal(created.room.mode, 'relay3');
+    assert.equal(created.room.maxPlayers, 2);
+    await request(b, 'room:join', { roomId: created.room.id, playerName: '诅咒' });
+    const bad = await request(a, 'player:select', { characterId: 'sukuna' });
+    assert.equal(bad.ok, false, 'server rejects wrong faction over the wire');
+    await request(a, 'player:team', { team: ['gojo', 'yuji', 'yuta'] });
+    await request(b, 'player:team', { team: ['sukuna', 'mahito', 'jogo'] });
+    const startA = waitFor(a, 'battle:start');
+    const startB = waitFor(b, 'battle:start');
+    await request(a, 'player:ready', { ready: true });
+    await request(b, 'player:ready', { ready: true });
+    const [ba, bb] = await Promise.all([startA, startB]);
+    assert.equal(ba.snapshot.mode, 'relay3');
+    assert.equal(ba.snapshot.team.kind, 'relay');
+    assert.equal(ba.snapshot.team.teamSize, 3);
+    assert.deepEqual(ba.snapshot.team.sides.map((x) => x.roster.map((r) => r.characterId)),
+      bb.snapshot.team.sides.map((x) => x.roster.map((r) => r.characterId)),
+      'both clients see identical relay rosters');
+    console.log('✓ relay net: mode sync, faction rejection, identical 3v3 rosters both clients');
+  } finally {
+    for (const sk of sockets) { try { sk.close(); } catch { /* already closed */ } }
+    server.kill();
+  }
+}
+
+
 async function teamNetTest() {
   const port = PORT + 7;
   const server = spawn('node', ['server/index.js'], {
@@ -1445,8 +1594,8 @@ async function teamNetTest() {
     // ---- 3v3: six real clients, lobby validation, start, movement ----
     const six = [];
     for (let i = 0; i < 6; i += 1) six.push(await connectTo());
-    const created3 = await request(six[0], 'room:create', { playerName: 'P1', mode: '3v3' });
-    assert.equal(created3.room.mode, '3v3');
+    const created3 = await request(six[0], 'room:create', { playerName: 'P1', mode: 'team3' });
+    assert.equal(created3.room.mode, 'team3');
     assert.equal(created3.room.maxPlayers, 6);
     for (let i = 1; i < 6; i += 1) {
       const ack = await request(six[i], 'room:join',
@@ -1490,7 +1639,7 @@ async function teamNetTest() {
     const four = [];
     for (let i = 0; i < 4; i += 1) four.push(await connectTo());
     const [a, b, c, d] = four; // school gojo, curse sukuna, school yuji, curse mahito
-    const created2 = await request(a, 'room:create', { playerName: 'A', mode: '2v2' });
+    const created2 = await request(a, 'room:create', { playerName: 'A', mode: 'team2' });
     for (let i = 1; i < 4; i += 1) {
       await request(four[i], 'room:join', { roomId: created2.room.id, playerName: 'BCD'[i - 1] });
     }
@@ -1561,8 +1710,8 @@ async function teamNetTest() {
   mapTransitionTests();
   skillTests();
   introTests();
-  teamTests();
-  await teamNetTest();
+  relayTests();
+  await relayNetTest();
   await integrationTest();
 })().catch((error) => {
   console.error('BATTLE TEST FAILED:', error);

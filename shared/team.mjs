@@ -1,12 +1,24 @@
-// Team mode definitions, shared by client + server.
-// 2v2 / 3v3 are REAL multiplayer: 4 / 6 humans fight at the same time,
-// one character each. 咒术高专 (school) vs 诅咒方 (curse), faction
-// rosters enforced server-side, no duplicate character within a team.
+// Mode definitions, shared by client + server.
+// Three modes are exposed (Le confirmed relay only, no 团战):
+//   1v1 / relay2 / relay3. team2/team3 code paths remain internal
+//   and unreachable: not in MODES, rooms reject them.
+//   1v1    — classic duel, any character.
+//   relay2 / relay3 — 车轮战: 2 humans, each queues 2/3 faction
+//             characters in entrance order; fallen fighter is replaced
+//             by the next at full HP, winner keeps HP.
+//   team2 / team3 — 团战: 4 / 6 humans fight at the same time,
+//             one character each, friendly fire off.
+// 咒术高专 (school) vs 诅咒方 (curse) faction rosters are enforced
+// server-side in both relay and team modes.
 export const MODES = {
-  '1v1': { id: '1v1', label: '1v1 单挑', teamSize: 1 },
-  '2v2': { id: '2v2', label: '2v2 多人', teamSize: 2 },
-  '3v3': { id: '3v3', label: '3v3 多人', teamSize: 3 },
+  '1v1': { id: '1v1', kind: 'solo', label: '1v1 单挑', teamSize: 1, capacity: 2,
+    desc: '经典单挑，任意选角 · 含宿命对决 QTE' },
+  relay2: { id: 'relay2', kind: 'relay', label: '车轮 2v2', teamSize: 2, capacity: 2,
+    desc: '2 名真人 · 各选 2 人排队，倒下换下一位满血登场' },
+  relay3: { id: 'relay3', kind: 'relay', label: '车轮 3v3', teamSize: 3, capacity: 2,
+    desc: '2 名真人 · 各选 3 人排队，倒下换下一位满血登场' },
 };
+const INTERNAL_KINDS = { team2: 'team', team3: 'team' };
 export const MODE_IDS = Object.keys(MODES);
 
 export const SIDES = {
@@ -21,18 +33,30 @@ export const SIDES = {
 };
 export const SIDE_IDS = Object.keys(SIDES);
 
+export function modeKind(mode) {
+  return MODES[mode]?.kind || INTERNAL_KINDS[mode] || 'solo';
+}
 export function teamSizeOf(mode) {
-  return MODES[mode]?.teamSize || 1;
+  return MODES[mode]?.teamSize || (mode === 'team3' ? 3 : mode === 'team2' ? 2 : 1);
 }
+/** 团战 (real multiplayer, everyone on the field at once). */
 export function isTeamMode(mode) {
-  return teamSizeOf(mode) > 1;
+  return modeKind(mode) === 'team';
 }
-/** Total humans in the room for a mode (2 / 4 / 6). */
+/** 车轮战 (2 humans, ordered roster queue per side). */
+export function isRelayMode(mode) {
+  return modeKind(mode) === 'relay';
+}
+/** Modes with 咒术高专 vs 诅咒方 faction-restricted picks. */
+export function isFactionMode(mode) {
+  return isTeamMode(mode) || isRelayMode(mode);
+}
+/** Total humans in the room for a mode (2 / 2 / 2 / 4 / 6). */
 export function capacityOf(mode) {
-  return teamSizeOf(mode) * 2;
+  return MODES[mode]?.capacity || (mode === 'team3' ? 6 : mode === 'team2' ? 4 : 2);
 }
 /**
- * Validate one player's character pick in team mode.
+ * Validate one player's character pick in 团战 mode.
  * `teammatePicks` = characterIds already picked by teammates (not self).
  * Returns error string or null.
  */
@@ -46,4 +70,23 @@ export function validatePick(mode, side, characterId, teammatePicks = []) {
     return '队友已经选了这个角色，同队不能重复。';
   }
   return null;
+}
+/** Validate a 车轮战 ordered roster for a side/mode. Error or null. */
+export function validateTeam(mode, side, team) {
+  if (!isRelayMode(mode)) return null;
+  const size = teamSizeOf(mode);
+  if (!Array.isArray(team)) return '队伍数据无效。';
+  if (team.length > size) return `队伍最多 ${size} 人。`;
+  if (new Set(team).size !== team.length) return '同队不能重复选择同一角色。';
+  const roster = SIDES[side]?.roster || [];
+  for (const id of team) {
+    if (!roster.includes(id)) {
+      return `该角色不属于${SIDES[side]?.label || '本阵营'}，不能选择。`;
+    }
+  }
+  return null;
+}
+export function teamComplete(mode, side, team) {
+  if (!isRelayMode(mode)) return Boolean(team?.length);
+  return !validateTeam(mode, side, team) && team.length === teamSizeOf(mode);
 }

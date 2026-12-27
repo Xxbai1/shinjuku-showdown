@@ -21,7 +21,7 @@ const socket = new SocketClient({
   onRoomState: (room) => setState({ room }),
 });
 
-subscribe(() => render({ onSelectCharacter, onSelectMap, onSelectMode, onSelectSide }));
+subscribe(() => render({ onSelectCharacter, onSelectMap, onSelectMode, onSelectSide, onSwapSides, onReorderTeam }));
 
 // ---- Battle wiring ----------------------------------------------------------
 
@@ -40,9 +40,7 @@ function showBanner(text, holdMs = 0) {
 
 let skillBarKit = null;
 
-// ---- Team modes: a fighter falls -> mourning subtitle + fallen voice ----
-// (No next fighter: everyone is already on the field. Brief slow-mo is
-// server-side; this is just the announcement.)
+// ---- 团战倒下播报 / 车轮换人演出（缓速字幕+分段音频+登场特写）----
 const VOICE_NAMES = { gojo: '五条悟', yuji: '虎杖悠仁', yuta: '乙骨忧太',
   sukuna: '宿傩', mahito: '真人', jogo: '漏瑚', kenjaku: '羂索', kashimo: '鹿紫云一' };
 const voiceCache = {};
@@ -71,8 +69,66 @@ function showFighterDown(event) {
   clearTimeout(overlay._hideTimer);
   overlay._hideTimer = setTimeout(() => { overlay.hidden = true; }, 2600);
 }
+let swapVoiceToken = 0;
+function playSwapVoice(fallen) {
+  const token = ++swapVoiceToken;
+  if (soundFX.muted) return;
+  // Segmented announcement: fallen segment(s) then next segment(s),
+  // chained on 'ended' so any fallen x next combo works (double swap
+  // plays two fallen + two next segments).
+  const queue = [
+    ...fallen.map((x) => voiceClip('fallen', x.characterId)),
+    ...fallen.map((x) => voiceClip('next', x.nextId)),
+  ];
+  const playNext = (i) => {
+    if (token !== swapVoiceToken || i >= queue.length) return;
+    const clip = queue[i];
+    clip.currentTime = 0;
+    clip.onended = () => playNext(i + 1);
+    clip.play().catch(() => playNext(i + 1));
+  };
+  playNext(0);
+}
+function showTeamSwap(event) {
+  const fallen = event.fallen || [];
+  if (!fallen.length) return;
+  const overlay = $('team-swap-overlay');
+  overlay.hidden = false;
+  overlay.classList.remove('is-closeup');
+  const names = fallen.map((x) => VOICE_NAMES[x.characterId] || x.characterId).join('与');
+  const nextNames = fallen.map((x) => VOICE_NAMES[x.nextId] || x.nextId).join('与');
+  $('swap-subtitle').textContent =
+    `没来得及为${names}大人哀悼，接下来上场的是——${nextNames}！`;
+  $('swap-closeup').hidden = true;
+  showBanner(event.reason === 'timeout' ? 'TIME UP' : 'K.O.', 900);
+  playSwapVoice(fallen);
+  // Entrance close-up for the incoming fighter(s) after the mourning beat.
+  clearTimeout(overlay._closeupTimer);
+  overlay._closeupTimer = setTimeout(() => {
+    const first = fallen[0];
+    const character = characterById(first.nextId);
+    overlay.classList.add('is-closeup');
+    overlay.style.setProperty('--swap-accent', character?.accent || '#fff');
+    $('swap-portrait').innerHTML = portraitSvg(first.nextId);
+    $('swap-name').textContent = fallen.map((x) => VOICE_NAMES[x.nextId]).join(' · ');
+    $('swap-side').textContent = fallen.length > 1
+      ? '双方下一位 · 登场！'
+      : `${first.side === 'school' ? '咒术高专' : '诅咒方'} · 下一位登场！`;
+    const closeup = $('swap-closeup');
+    closeup.hidden = false;
+    closeup.classList.remove('is-pop');
+    void closeup.offsetWidth;
+    closeup.classList.add('is-pop');
+    soundFX.gradeSting(true);
+  }, 2100);
+  clearTimeout(overlay._hideTimer);
+  overlay._hideTimer = setTimeout(() => { overlay.hidden = true; }, 4900);
+}
 function hideTeamSwap() {
-  const overlay = $('fallen-overlay');
+  swapVoiceToken += 1;
+  const fallen = $('fallen-overlay');
+  if (fallen) fallen.hidden = true;
+  const overlay = $('team-swap-overlay');
   if (overlay) overlay.hidden = true;
 }
 
@@ -211,9 +267,21 @@ function updateHud(snapshot) {
       }
     }
   });
-  // Team HUD: every member's name + HP bar, both sides.
+  // 车轮 HUD: roster pips under each HP bar (active/waiting/down).
+  // 团战 HUD: every member's name + HP bar, both sides.
   const teamHud = $('team-hud');
-  if (snapshot.team) {
+  if (snapshot.team?.kind === 'relay') {
+    teamHud.hidden = true;
+    for (const side of snapshot.team.sides) {
+      const row = $(`team-${side.slot}`);
+      const html = side.roster.map((entry) => {
+        const c = characterById(entry.characterId);
+        return `<span class="team-pip is-${entry.state}" title="${c?.nameZh || entry.characterId}"
+          style="--accent:${c?.accent || '#888'}">${portraitSvg(entry.characterId)}<i>${entry.state === 'down' ? '✕' : ''}</i></span>`;
+      }).join('');
+      if (row.innerHTML !== html) row.innerHTML = html;
+    }
+  } else if (snapshot.team) {
     teamHud.hidden = false;
     for (const side of snapshot.team.sides) {
       const row = $(`team-hud-${side.side}`);
@@ -317,7 +385,9 @@ function showSettlement(result) {
       .join('<span class="rv-vs">VS</span>')}</div>`;
   const teamLines = result.team ? `<div class="result-teams">${result.team.sides.map((side) =>
     `<div class="result-team"><b>${side.side === 'school' ? '咒术高专' : '诅咒方'}${result.winnerSide === side.side ? ' ★获胜' : ''}</b>`
-    + side.members.map((m) => `<span class="rt-${m.state}">${victoryName(m.characterId)}（${esc(m.name)}）${m.state === 'down' ? ' ✕倒下' : ` ★存活 HP ${m.hp}`}</span>`).join('')
+    + (result.team.kind === 'relay'
+      ? side.roster.map((entry) => `<span class="rt-${entry.state}">${victoryName(entry.characterId)}${entry.state === 'down' ? ' ✕' : entry.state === 'active' ? ' ★存活' : ' 未登场'}</span>`).join('')
+      : side.members.map((m) => `<span class="rt-${m.state}">${victoryName(m.characterId)}（${esc(m.name)}）${m.state === 'down' ? ' ✕倒下' : ` ★存活 HP ${m.hp}`}</span>`).join(''))
     + '</div>').join('')}</div>` : '';
   $('result-brief').innerHTML = versus + teamLines
     + '<div class="result-stats">'
@@ -358,13 +428,23 @@ const network = new NetworkSync(socket, {
     updateHud(snapshot);
     toast(snapshot.fated
       ? '宿命对决！五条玩家完成吟唱 QTE，宿傩玩家完成防御 QTE；双方各有一次免费领域（G）。J 普攻（命中后空格黑闪），U/I 技能，L 特殊，H 奥义，R 反转术式，T 为被动自动生效。'
-      : snapshot.team
-        ? `${snapshot.mode} 多人团战：友军无伤害，集火敌人！倒下后观战，全队倒下判负。J 普攻，U/I 技能，L 特殊，H 奥义，G 领域，R 反转术式。`
+      : snapshot.team?.kind === 'relay'
+        ? '车轮战：倒下换下一位满血登场，赢家保留血量，一方全灭结算。J 普攻，U/I 技能，L 特殊，H 奥义，G 领域，R 反转术式。'
+        : snapshot.team
+          ? '多人团战：友军无伤害，集火敌人！倒下后观战，全队倒下判负。J 普攻，U/I 技能，L 特殊，H 奥义，G 领域，R 反转术式。'
         : '普通对局直接开战：J 普攻（命中后空格黑闪），U/I 技能，L 特殊，H 奥义，G 领域，R 反转术式，T 为被动自动生效。');
   },
   onState: (snapshot) => updateHud(snapshot),
   onEvent: (event) => {
     if (battleScene) battleScene.handleEvent(event);
+    if (event.type === 'team-swap') {
+      showTeamSwap(event);
+    }
+    if (event.type === 'team-swap-done') {
+      hideTeamSwap();
+      const mine = event.fighters?.find((f) => f.slot === getState().youSlot);
+      if (mine) buildSkillBar(mine.characterId);
+    }
     if (event.type === 'fighter-down') {
       showFighterDown(event);
       if (event.slot === getState().youSlot) {
@@ -509,6 +589,14 @@ async function onSelectSide(side) {
   await handle(await socket.selectSide(side));
 }
 
+async function onSwapSides() {
+  await handle(await socket.swapSides());
+}
+
+async function onReorderTeam(team) {
+  await handle(await socket.selectTeam(team));
+}
+
 let homeMode = '1v1';
 for (const btn of document.querySelectorAll('[data-home-mode]')) {
   btn.addEventListener('click', () => {
@@ -576,7 +664,7 @@ if (inviteCode) {
   toast('已识别邀请房间码，输入名字后点「加入房间」。');
 }
 
-render({ onSelectCharacter, onSelectMap, onSelectMode, onSelectSide });
+render({ onSelectCharacter, onSelectMap, onSelectMode, onSelectSide, onSwapSides, onReorderTeam });
 
 // Version corner tag: reads the server's /health (which reports
 // package.json), so the deployed build is identifiable at a glance.

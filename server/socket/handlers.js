@@ -73,7 +73,9 @@ function registerSocketHandlers(io, roomManager) {
     const slot = roomManager.slotOf(socketId);
     roomManager.markDisconnected(socketId);
     if (slot) battleManager.markDisconnected(room.id, slot);
-    const teamMode = room.mode !== '1v1';
+    // 团战: match continues while a teammate remains. 1v1/车轮战:
+    // each side is one human, so a drop closes the battle (sideGone).
+    const teamMode = room.mode === 'team2' || room.mode === 'team3';
     const sideGone = (side) => room.players
       .filter((p) => p.side === side)
       .every((p) => !p.connected);
@@ -151,6 +153,20 @@ function registerSocketHandlers(io, roomManager) {
       reply(ack, { ok: true, room: roomManager.snapshot(room, socket.id) });
     });
 
+    socket.on('player:team', (payload = {}, ack) => {
+      const { room, error } = roomManager.selectTeam(socket.id, payload.team);
+      if (error) return reply(ack, { ok: false, error });
+      broadcastRoom(room);
+      reply(ack, { ok: true, room: roomManager.snapshot(room, socket.id) });
+    });
+
+    socket.on('room:swap-sides', (_payload = {}, ack) => {
+      const { room, error } = roomManager.swapSides(socket.id);
+      if (error) return reply(ack, { ok: false, error });
+      broadcastRoom(room);
+      reply(ack, { ok: true, room: roomManager.snapshot(room, socket.id) });
+    });
+
     socket.on('room:select-mode', (payload = {}, ack) => {
       const { room, error } = roomManager.selectMode(socket.id, payload.mode);
       if (error) return reply(ack, { ok: false, error });
@@ -205,8 +221,8 @@ function registerSocketHandlers(io, roomManager) {
     socket.on('battle:leave', (_payload = {}, ack) => {
       const room = roomManager.roomOfSocket(socket.id);
       if (room && battleManager.isActive(room.id)) {
-        if (room.mode !== '1v1' && !battleManager.isEnded(room.id)) {
-          // Team mode: leaving mid-battle drops your fighter (stands,
+        if ((room.mode === 'team2' || room.mode === 'team3') && !battleManager.isEnded(room.id)) {
+          // 团战: leaving mid-battle drops your fighter (stands,
           // can be KO'd); teammates keep fighting.
           const closed = handleBattleDrop(room, socket.id, 'opponent-disconnected');
           if (!closed) {

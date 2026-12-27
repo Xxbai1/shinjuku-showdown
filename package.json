@@ -3,7 +3,7 @@
     "express": "^4.21.2",
     "socket.io": "^4.8.1"
   },
-  "description": "Browser-based online fighting game — 1v1 + real multiplayer 2v2/3v3 team battles, kits on U/I/L/H/G/R with T passive (O unbound)",
+  "description": "Browser-based online fighting game — 1v1 + 车轮战 relay 2v2/3v3, kits on U/I/L/H/G/R with T passive (O unbound)",
   "devDependencies": {
     "socket.io-client": "^4.8.1"
   },
@@ -19,5 +19,5 @@
     "test": "node tests/smoke.test.js && node tests/battle.test.js"
   },
   "type": "commonjs",
-  "version": "2.15.0-multiplayer-team"
+  "version": "2.16.0-relay"
 }

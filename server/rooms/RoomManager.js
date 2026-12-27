@@ -2,7 +2,7 @@
 
 const crypto = require('node:crypto');
 const config = require('../config');
-const { MODE_IDS, SIDES, SIDE_IDS, teamSizeOf, isTeamMode, capacityOf, validatePick } = require('../../shared/team.mjs');
+const { MODES, MODE_IDS, SIDES, SIDE_IDS, teamSizeOf, isTeamMode, isRelayMode, capacityOf, validatePick, validateTeam, teamComplete } = require('../../shared/team.mjs');
 
 /**
  * In-memory room registry.
@@ -68,10 +68,17 @@ class RoomManager {
       return { error: `房间已满（${capacity}/${capacity}），无法加入。` };
     }
     this.leaveRoom(socketId);
-    // Auto-balance: join the side with fewer humans (school wins ties).
-    const counts = { school: 0, curse: 0 };
-    for (const p of room.players) counts[p.side] += 1;
-    const side = counts.school <= counts.curse ? 'school' : 'curse';
+    let side;
+    if (isTeamMode(room.mode)) {
+      // 团战 auto-balance: join the side with fewer humans.
+      const counts = { school: 0, curse: 0 };
+      for (const p of room.players) counts[p.side] += 1;
+      side = counts.school <= counts.curse ? 'school' : 'curse';
+    } else {
+      // 1v1 / 车轮战: joiner takes the opposite faction of the host
+      // (host defaults 咒术高专, joiner 诅咒方; host can swap).
+      side = room.players[0].side === 'school' ? 'curse' : 'school';
+    }
     room.players.push(this.#makePlayer(socketId, playerName, false, side));
     this.socketToRoom.set(socketId, room.id);
     this.#refreshPhase(room);
@@ -107,6 +114,19 @@ class RoomManager {
       return { error: '未知角色。' };
     }
     const player = room.players.find((p) => p.socketId === socketId);
+    if (isRelayMode(room.mode)) {
+      // 车轮战: toggle membership in the ordered roster; faction enforced.
+      const team = player.team.includes(characterId)
+        ? player.team.filter((id) => id !== characterId)
+        : [...player.team, characterId];
+      const error = validateTeam(room.mode, player.side, team);
+      if (error) return { error };
+      player.team = team;
+      player.characterId = team[0] || null;
+      player.ready = false;
+      this.#refreshPhase(room);
+      return { room };
+    }
     if (isTeamMode(room.mode)) {
       // One human, one character. Faction + no-duplicate enforced here.
       const teammatePicks = room.players
@@ -136,7 +156,7 @@ class RoomManager {
     const room = this.#roomOf(socketId);
     if (!room) return { error: '你不在任何房间中。' };
     if (room.phase === 'battle') return { error: '战斗中不能换边。' };
-    if (!isTeamMode(room.mode)) return { error: '1v1 不能换边。' };
+    if (!isTeamMode(room.mode)) return { error: '只有团战模式能点空位换边（车轮战请房主交换阵营）。' };
     if (!SIDE_IDS.includes(side)) return { error: '未知阵营。' };
     const player = room.players.find((p) => p.socketId === socketId);
     if (player.side === side) return { room };
@@ -152,7 +172,39 @@ class RoomManager {
     return { room };
   }
 
-  /** Host picks 1v1 / 2v2 / 3v3 multiplayer; clears picks so factions re-apply. */
+  /** 车轮战: set the full ordered roster (reorder buttons). */
+  selectTeam(socketId, team) {
+    const room = this.#roomOf(socketId);
+    if (!room) return { error: '你不在任何房间中。' };
+    if (room.phase === 'battle') return { error: '战斗中不能更换队伍。' };
+    const player = room.players.find((p) => p.socketId === socketId);
+    if (!isRelayMode(room.mode)) return { error: '当前不是车轮战模式。' };
+    const error = validateTeam(room.mode, player.side, team);
+    if (error) return { error };
+    player.team = [...team];
+    player.characterId = team[0] || null;
+    player.ready = false;
+    this.#refreshPhase(room);
+    return { room };
+  }
+
+  /** 车轮战: host swaps which player is 咒术高专 / 诅咒方; clears picks. */
+  swapSides(socketId) {
+    const room = this.#roomOf(socketId);
+    if (!room) return { error: '你不在任何房间中。' };
+    if (room.phase === 'battle') return { error: '战斗中不能交换阵营。' };
+    if (!isRelayMode(room.mode)) return { error: '只有车轮战可以交换阵营。' };
+    const player = room.players.find((p) => p.socketId === socketId);
+    if (!player.isHost) return { error: '只有房主可以交换阵营。' };
+    for (const p of room.players) {
+      p.side = p.side === 'school' ? 'curse' : 'school';
+      p.team = []; p.characterId = null; p.ready = false;
+    }
+    this.#refreshPhase(room);
+    return { room };
+  }
+
+  /** Host picks mode (1v1 / 车轮 / 团战); clears picks so factions re-apply. */
   selectMode(socketId, mode) {
     const room = this.#roomOf(socketId);
     if (!room) return { error: '你不在任何房间中。' };
@@ -164,14 +216,20 @@ class RoomManager {
       return { error: `房间里有 ${room.players.length} 人，${mode} 最多 ${capacityOf(mode)} 人，请多余玩家先离开。` };
     }
     room.mode = mode;
-    // Rebalance sides to the new team size (move latest joiners over).
-    for (const side of SIDE_IDS) {
-      const other = side === 'school' ? 'curse' : 'school';
-      let members = room.players.filter((p) => p.side === side);
-      while (members.length > teamSizeOf(mode)) {
-        members[members.length - 1].side = other;
-        members = room.players.filter((p) => p.side === side);
+    if (isTeamMode(mode)) {
+      // Rebalance sides to the new team size (move latest joiners over).
+      for (const side of SIDE_IDS) {
+        const other = side === 'school' ? 'curse' : 'school';
+        let members = room.players.filter((p) => p.side === side);
+        while (members.length > teamSizeOf(mode)) {
+          members[members.length - 1].side = other;
+          members = room.players.filter((p) => p.side === side);
+        }
       }
+    } else if (room.players.length === 2
+      && room.players[0].side === room.players[1].side) {
+      // 1v1 / 车轮战: the two humans must be opposite factions.
+      room.players[1].side = room.players[0].side === 'school' ? 'curse' : 'school';
     }
     for (const p of room.players) {
       p.team = []; p.characterId = null; p.ready = false;
@@ -199,6 +257,9 @@ class RoomManager {
     if (!room) return { error: '你不在任何房间中。' };
     if (room.phase === 'battle') return { error: '战斗进行中。' };
     const player = room.players.find((p) => p.socketId === socketId);
+    if (ready && isRelayMode(room.mode) && !teamComplete(room.mode, player.side, player.team)) {
+      return { error: `请先选满 ${teamSizeOf(room.mode)} 名${SIDES[player.side].label}角色并排好出场顺序。` };
+    }
     if (ready && !player.characterId) {
       return { error: '请先选择角色再准备。' };
     }
@@ -263,6 +324,8 @@ class RoomManager {
       maxPlayers: capacityOf(room.mode),
       mapId: room.mapId || config.defaultMapId,
       mode: room.mode || '1v1',
+      modeLabel: MODES[room.mode]?.label || '1v1 单挑',
+      modeKind: MODES[room.mode]?.kind || 'solo',
       teamSize: teamSizeOf(room.mode),
       players: room.players.map((p, index) => ({
         slot: index + 1, // Player 1 / Player 2
@@ -300,11 +363,19 @@ class RoomManager {
 
   #refreshPhase(room) {
     if (room.phase === 'battle') return;
-    const size = teamSizeOf(room.mode);
-    const counts = { school: 0, curse: 0 };
-    for (const p of room.players) if (p.connected) counts[p.side] += 1;
-    const full = counts.school === size && counts.curse === size;
-    const allReady = full && room.players.every((p) => p.connected && p.ready && p.characterId);
+    let full; let allReady;
+    if (isTeamMode(room.mode)) {
+      const size = teamSizeOf(room.mode);
+      const counts = { school: 0, curse: 0 };
+      for (const p of room.players) if (p.connected) counts[p.side] += 1;
+      full = counts.school === size && counts.curse === size;
+      allReady = full && room.players.every((p) => p.connected && p.ready && p.characterId);
+    } else {
+      // 1v1 / 车轮战: two humans; relay needs a complete ordered roster.
+      full = room.players.length === 2;
+      allReady = full && room.players.every((p) => p.connected && p.ready
+        && (isRelayMode(room.mode) ? teamComplete(room.mode, p.side, p.team) : p.characterId));
+    }
     room.phase = allReady ? 'ready-check' : 'lobby';
   }
 }
