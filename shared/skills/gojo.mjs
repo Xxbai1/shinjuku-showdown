@@ -8,7 +8,7 @@ export const GOJO_SKILLS = {
   skill1: {
     id: 'gojo-blue', kind: 'skill1', key: 'U',
     name: '术式顺转・苍', nameEn: 'Blue', icon: '苍',
-    description: '吸引之力：苍球留场6秒，大范围持续吸附并造成持续伤害。与赫同时在场时可按H融合虚式・茈。',
+    description: '吸引之力：苍球留场6秒，大范围持续吸附并造成持续伤害。与赫同时在场时可按奥义键融合虚式・茈。',
     type: 'projectile', cost: 15, cooldownTicks: 126,
     startup: 11, active: 2, recovery: 14, airAllowed: true,
     damage: 62, hitstun: 26, blockstun: 13, knockback: -3.5, launch: -3,
@@ -22,7 +22,7 @@ export const GOJO_SKILLS = {
   skill2: {
     id: 'gojo-red', kind: 'skill2', key: 'I',
     name: '术式反转・赫', nameEn: 'Red', icon: '赫',
-    description: '排斥之力：赫球留场6秒，大范围持续排斥并造成高于苍的持续伤害。与苍同时在场时可按H融合虚式・茈。',
+    description: '排斥之力：赫球留场6秒，大范围持续排斥并造成高于苍的持续伤害。与苍同时在场时可按奥义键融合虚式・茈。',
     type: 'projectile', cost: 20, cooldownTicks: 203,
     startup: 13, active: 2, recovery: 18, airAllowed: true,
     damage: 88, hitstun: 30, blockstun: 16, knockback: 13.5, launch: -6.5,

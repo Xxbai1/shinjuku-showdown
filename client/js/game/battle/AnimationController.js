@@ -1,4 +1,4 @@
-import { ATTACKS } from '/shared/combat.mjs';
+import { ATTACKS, attackFor } from '/shared/combat.mjs';
 import { poseForSkill, drawExtraArms } from './SkillAnimation.js';
 import { amberForm, amberParts } from './AmberForm.js';
 
@@ -244,7 +244,7 @@ export class AnimationController {
       lean = -16 - recoil * 16; crouch = 7 + recoil * 5; bob = 0;
     }
     if (state === 'attack' && fighter.attackId) {
-      const atk = ATTACKS[fighter.attackId];
+      const atk = attackFor(fighter.characterId, fighter.attackId);
       if (atk) {
         if (stateTick < atk.startup) { // anticipation: coil back
           lean = -12 * (stateTick / Math.max(1, atk.startup));
@@ -349,7 +349,7 @@ export class AnimationController {
     this.#signatureHead(g, fighter, p, headX, headY, alpha, t);
 
     if (state === 'attack' && fighter.attackId && fighter.characterId !== 'yuta') {
-      const attack = ATTACKS[fighter.attackId];
+      const attack = attackFor(fighter.characterId, fighter.attackId);
       if (stateTick >= attack.startup && stateTick < attack.startup + attack.active + 3) {
         const progress = (stateTick - attack.startup) / (attack.active + 3);
         const stageNo = { ground1: 1, ground2: 2, ground3: 3, ground4: 4,
@@ -820,7 +820,7 @@ export class AnimationController {
       const tipY = handY + dy * bladeLen;
       // Slash crescent during the active frames, swept along the blade's
       // own travel direction (different shape per move, never Yuji's).
-      const atk = fighter.state === 'attack' ? ATTACKS[fighter.attackId] : null;
+      const atk = fighter.state === 'attack' ? attackFor(fighter.characterId, fighter.attackId) : null;
       if (atk && fighter.stateTick >= atk.startup
         && fighter.stateTick < atk.startup + atk.active + 3) {
         const prog = (fighter.stateTick - atk.startup) / (atk.active + 3);
@@ -3060,7 +3060,7 @@ export class AnimationController {
           frontFoot: [22, 0], backFoot: [-25, 0], blade: 154,
         };
       case 'attack': {
-        const attack = ATTACKS[fighter.attackId];
+        const attack = attackFor(fighter.characterId, fighter.attackId);
         if (!attack) return idle;
         const wind = Math.min(1, stateTick / Math.max(1, attack.startup));
         const strike = stateTick >= attack.startup
@@ -3172,7 +3172,7 @@ export class AnimationController {
           frontFoot: [32, 0], backFoot: [-34, 0],
         };
       case 'attack': {
-        const attack = ATTACKS[fighter.attackId];
+        const attack = attackFor(fighter.characterId, fighter.attackId);
         if (!attack) return idle;
         const wind = Math.min(1, stateTick / Math.max(1, attack.startup));
         const strike = stateTick >= attack.startup
@@ -3288,7 +3288,7 @@ export class AnimationController {
           frontFoot: [32, 0], backFoot: [-30, 0], staff: -96 + sway * 6,
         };
       case 'attack': {
-        const attack = ATTACKS[fighter.attackId];
+        const attack = attackFor(fighter.characterId, fighter.attackId);
         if (!attack) return idle;
         const wind = Math.min(1, stateTick / Math.max(1, attack.startup));
         const strike = stateTick >= attack.startup
@@ -3417,7 +3417,7 @@ export class AnimationController {
           morphFront: 0, morphExtra: 0.4, morphTorso: 0, morphHammer: 0,
         };
       case 'attack': {
-        const attack = ATTACKS[fighter.attackId];
+        const attack = attackFor(fighter.characterId, fighter.attackId);
         if (!attack) return idle;
         const wind = Math.min(1, stateTick / Math.max(1, attack.startup));
         const strike = stateTick >= attack.startup
@@ -3543,7 +3543,7 @@ export class AnimationController {
           frontFoot: [23, 0], backFoot: [-24, 0],
         };
       case 'attack': {
-        const attack = ATTACKS[fighter.attackId];
+        const attack = attackFor(fighter.characterId, fighter.attackId);
         if (!attack) return idle;
         const wind = Math.min(1, stateTick / Math.max(1, attack.startup));
         const strike = stateTick >= attack.startup
@@ -3650,7 +3650,7 @@ export class AnimationController {
           frontFoot: [17, -9], backFoot: [-23, -19],
         };
       case 'attack': {
-        const attack = ATTACKS[fighter.attackId];
+        const attack = attackFor(fighter.characterId, fighter.attackId);
         if (!attack) return idle;
         const windup = Math.min(1, stateTick / Math.max(1, attack.startup));
         const strike = stateTick >= attack.startup

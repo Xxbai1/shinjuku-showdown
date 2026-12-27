@@ -15,6 +15,7 @@
 
   <header class="topbar">
     <div class="brand">SHINJUKU <span>SHOWDOWN</span></div>
+    <button id="btn-settings-home" class="btn btn-ghost btn-small" type="button">⚙ 设置</button>
     <div id="connection-status" class="connection-status is-connecting">
       <span class="dot"></span><span id="connection-label">连接服务器中…</span>
     </div>
@@ -49,6 +50,7 @@
         </div>
         <p class="hint">收到邀请链接时，房间码会自动填好，输入名字后点「加入房间」即可。</p>
         <p class="hint">首次打开可能要等几十秒唤醒服务器；战斗需要电脑键盘，手机只能看不能打。</p>
+        <p class="hint home-controls" id="home-controls"></p>
       </div>
     </section>
 
@@ -60,6 +62,7 @@
           <h2 class="room-code" id="room-code">------</h2>
         </div>
         <div class="lobby-actions">
+          <button id="btn-settings-lobby" class="btn btn-ghost" type="button">⚙ 设置</button>
           <button id="btn-copy-invite" class="btn btn-ghost" type="button">复制邀请链接</button>
           <button id="btn-leave" class="btn btn-danger-ghost" type="button">离开房间</button>
         </div>
@@ -158,21 +161,15 @@
         </div>
       </div>
 
+      <div class="battle-hint" id="battle-hint" hidden></div>
       <div class="skill-bar" id="skill-bar"></div>
 
-      <div class="battle-controls">
-        <span><b>A/D</b> 或 <b>←/→</b> 移动</span><span><b>W</b> 或 <b>↑</b> 跳</span><span><b>S</b> 或 <b>↓</b> 防御</span>
-        <span><b>J</b> 普攻连招</span><span><b>空格</b> 黑闪时机（第三击命中后）</span>
-        <span><b>K</b> / 双击 A/D 冲刺</span><span><b>Shift</b> 瞬步（耗8蓝）</span>
-        <span><b>W</b> 空中再按二段跳</span><span>空中 <b>S</b> 防御</span><span>落地按住 A/D 受身翻滚</span>
-        <span><b>U/I</b> 技能</span><span><b>L</b> 特殊</span><span><b>H</b> 奥义</span>
-        <span><b>G</b> 领域</span><span><b>T</b> 被动（自动生效）</span><span><b>R</b> 反转术式</span>
-        <button id="btn-mute" class="btn btn-ghost btn-small" type="button">音效：开</button>
-      </div>
+      <div class="battle-controls" id="battle-controls"></div>
     </section>
   </main>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <div id="settings-overlay" class="settings-overlay" hidden></div>
   <div id="version-tag" class="version-tag" title="游戏版本（来自服务器 /health）"></div>
   <div id="phaser-fail" class="phaser-fail" hidden>
     游戏引擎（Phaser）加载失败，可能是网络拦截了 CDN。请换个网络或刷新重试；大厅功能仍可使用，但战斗画面无法显示。

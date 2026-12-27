@@ -12,7 +12,7 @@ export const KENJAKU_SKILLS = {
   skill2: {
     id: 'kenjaku-cursed-spirit', kind: 'skill2', key: 'I',
     name: '咒灵操术・集火', nameEn: 'Cursed Spirit Manipulation: Focus', icon: '集',
-    description: '指挥场上咒灵同时扑向敌人集火；再按I引爆全部咒灵范围伤害并返还储备。',
+    description: '指挥场上咒灵同时扑向敌人集火；再按此键引爆全部咒灵范围伤害并返还储备。',
     type: 'mechanic', cost: 20, cooldownTicks: 217,
     startup: 12, active: 2, recovery: 17, airAllowed: true,
     damage: 220, hitstun: 30, blockstun: 15, knockback: 6, launch: -5,

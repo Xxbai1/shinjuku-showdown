@@ -8,6 +8,9 @@ import { characterById } from './data/characters.js';
 import { portraitSvg } from './ui/portraits.js';
 import { settlementText, victoryName } from './ui/victory.js';
 import { skillsFor, SKILL_KINDS } from '/shared/CharacterSkills.mjs';
+import { settings, SKILL_KIND_ACTION } from './settings/keybinds.js';
+import { HintEngine, hintText } from './settings/hints.js';
+import { initSettings, openSettings, isSettingsOpen } from './ui/settings.js';
 import { CHARACTER_MECHANICS, STATUS_EFFECTS } from '/shared/status.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -39,6 +42,8 @@ function showBanner(text, holdMs = 0) {
 }
 
 let skillBarKit = null;
+let skillBarCharacterId = null;
+const keyName = (actionId) => settings.label(actionId);
 
 // ---- 团战倒下播报 / 车轮换人演出（缓速字幕+分段音频+登场特写）----
 const VOICE_NAMES = { gojo: '五条悟', yuji: '虎杖悠仁', yuta: '乙骨忧太',
@@ -161,6 +166,7 @@ function stopGojoHalfBgm() {
   gojoHalfBgm.currentTime = 0;
 }
 function buildSkillBar(characterId) {
+  skillBarCharacterId = characterId;
   skillBarKit = skillsFor(characterId);
   // T passive slot first: display only (automatic, cannot be pressed).
   const passiveId = CHARACTER_MECHANICS[characterId]?.passiveMechanic;
@@ -174,7 +180,7 @@ function buildSkillBar(characterId) {
   $('skill-bar').innerHTML = passiveSlot + SKILL_KINDS.map((kind) => {
     const skill = skillBarKit[kind];
     return `<div class="skill-slot is-${kind}" id="skill-${kind}" title="${skill.name}：${skill.description}">
-      <span class="skill-key">${skill.key}</span>
+      <span class="skill-key">${keyName(SKILL_KIND_ACTION[kind])}</span>
       <span class="skill-icon">${skill.icon}</span>
       <span class="skill-cost">${skill.cost > 0 ? skill.cost : '1次'}</span>
       <div class="skill-cd" id="skill-cd-${kind}"></div>
@@ -405,6 +411,122 @@ function showSettlement(result) {
   soundFX.gradeSting(true);
 }
 
+
+// ---- Settings: dynamic key labels everywhere + contextual hints ----
+const hintEngine = new HintEngine();
+hintEngine.enabled = settings.hintsEnabled;
+let hintHideTimer = null;
+function showHint(text) {
+  const el = $('battle-hint');
+  if (!el || !settings.hintsEnabled) return;
+  el.textContent = text;
+  el.hidden = false;
+  requestAnimationFrame(() => el.classList.add('is-visible'));
+  clearTimeout(hintHideTimer);
+  hintHideTimer = setTimeout(() => {
+    el.classList.remove('is-visible');
+    setTimeout(() => { el.hidden = true; }, 380);
+  }, 2600);
+}
+function hideHint() {
+  const el = $('battle-hint');
+  if (!el) return;
+  clearTimeout(hintHideTimer);
+  el.classList.remove('is-visible');
+  el.hidden = true;
+}
+function controlsHtml() {
+  const k = keyName;
+  return `<span><b>${k('left')}/${k('right')}</b> 移动</span><span><b>${k('jump')}</b> 跳（空中再按二段跳）</span>`
+    + `<span><b>${k('guard')}</b> 防御</span><span><b>${k('attack')}</b> 普攻连招</span>`
+    + `<span><b>${k('blackflash')}</b> 黑闪时机</span><span><b>${k('dash')}</b>/双击方向 冲刺</span>`
+    + `<span><b>${k('shunpo')}</b> 瞬步（耗8蓝）</span><span>落地按住方向 受身</span>`
+    + `<span><b>${k('skill1')}/${k('skill2')}</b> 技能</span><span><b>${k('special')}</b> 特殊</span>`
+    + `<span><b>${k('ultimate')}</b> 奥义</span><span><b>${k('domain')}</b> 领域</span>`
+    + `<span><b>T</b> 被动</span><span><b>${k('rct')}</b> 反转术式</span>`
+    + `<button id="btn-mute" class="btn btn-ghost btn-small" type="button">音效：${soundFX.muted ? '关' : '开'}</button>`
+    + `<button id="btn-settings-battle" class="btn btn-ghost btn-small" type="button">⚙ 设置（Esc）</button>`;
+}
+function renderControls() {
+  const bar = $('battle-controls');
+  if (bar) {
+    bar.innerHTML = controlsHtml();
+    $('btn-mute').addEventListener('click', (event) => {
+      const muted = soundFX.toggleMute();
+      gojoHalfBgm.muted = muted;
+      event.currentTarget.textContent = muted ? '音效：关' : '音效：开';
+    });
+    $('btn-settings-battle').addEventListener('click', openSettingsPanel);
+  }
+  const home = $('home-controls');
+  if (home) {
+    const k = keyName;
+    home.innerHTML = `操作：<b>${k('left')}/${k('right')}</b> 移动 · <b>${k('jump')}</b> 跳跃 · `
+      + `<b>${k('guard')}</b> 防御 · <b>${k('attack')}</b> 普攻 · <b>${k('dash')}</b> 冲刺 · `
+      + `<b>${k('shunpo')}</b> 瞬步 · <b>${k('skill1')}/${k('skill2')}/${k('special')}</b> 技能 · `
+      + `<b>${k('ultimate')}</b> 奥义 · <b>${k('domain')}</b> 领域 · <b>${k('blackflash')}</b> 黑闪 · `
+      + `<b>${k('rct')}</b> 反转术式（可在⚙设置里改键）`;
+  }
+}
+function openSettingsPanel() {
+  // Battle keeps running online; drop held keys so the fighter stops.
+  if (network.controller) network.controller.onBlur();
+  openSettings();
+}
+initSettings(() => {
+  hintEngine.enabled = settings.hintsEnabled;
+  if (!settings.hintsEnabled) hideHint();
+  renderControls();
+  if (skillBarCharacterId) buildSkillBar(skillBarCharacterId);
+});
+renderControls();
+$('btn-settings-home').addEventListener('click', openSettingsPanel);
+$('btn-settings-lobby').addEventListener('click', openSettingsPanel);
+window.addEventListener('keydown', (event) => {
+  if (event.code === 'Escape' && getState().inBattle && !isSettingsOpen()
+      && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName || '')) {
+    openSettingsPanel();
+  }
+});
+
+// Hint context from each snapshot: only at the relevant moment.
+let fightStartedAt = null;
+let wasActive = false;
+function evaluateHints(snapshot) {
+  if (!settings.hintsEnabled) return;
+  const meFighter = snapshot.fighters.find((f) => f.slot === getState().youSlot);
+  if (!meFighter) return;
+  if (snapshot.phase === 'fight' && fightStartedAt === null) {
+    fightStartedAt = performance.now();
+  }
+  if (snapshot.phase !== 'fight') fightStartedAt = null;
+  const active = meFighter.active !== false && meFighter.hp > 0;
+  const justBecameActive = active && !wasActive && snapshot.phase === 'fight'
+    && fightStartedAt !== null && performance.now() - fightStartedAt > 6000;
+  wasActive = active;
+  const kit = skillBarKit;
+  const domainWarning = Boolean(snapshot.domain
+    && snapshot.domain.ownerSlot !== meFighter.slot
+    && (snapshot.pendingAttacks || []).some((a) =>
+      Math.abs(a.x - meFighter.x) < (a.radius || 60) + 50));
+  const hintId = hintEngine.evaluate({
+    phase: snapshot.phase,
+    active,
+    fightAgeMs: fightStartedAt === null ? null : performance.now() - fightStartedAt,
+    energy: meFighter.energy,
+    skillCost: kit ? Math.min(kit.skill1.cost, kit.skill2.cost) : null,
+    ultimateCost: kit ? kit.ultimate.cost : null,
+    blackFlashWindow: meFighter.buffs?.blackFlashInTicks != null,
+    posture: meFighter.posture || 0,
+    guardBroken: Boolean(meFighter.guardBroken),
+    domainWarning,
+    justBecameActive,
+  }, performance.now());
+  if (hintId) {
+    showHint(hintText(hintId, keyName, { ultimateName: kit?.ultimate?.name }));
+  }
+}
+
 const network = new NetworkSync(socket, {
   onStart: ({ youSlot, snapshot }) => {
     setState({ inBattle: true, youSlot });
@@ -432,17 +554,20 @@ const network = new NetworkSync(socket, {
     const meFighter = snapshot.fighters.find((f) => f.slot === youSlot);
     if (meFighter) buildSkillBar(meFighter.characterId);
     updateHud(snapshot);
-    toast(snapshot.fated
-      ? '宿命对决！五条玩家完成吟唱 QTE，宿傩玩家完成防御 QTE；双方各有一次免费领域（G）。J 普攻（命中后空格黑闪），U/I 技能，L 特殊，H 奥义，R 反转术式，T 为被动自动生效。'
-      : snapshot.team?.kind === 'relay'
-        ? (snapshot.fighters.find((f) => f.slot === youSlot)?.active === false
-          ? '真人车轮战：你排队等待登场，先观战队友；队友倒下后你满血接替。'
-          : '真人车轮战：你是首发！倒下后队友满血接替，赢家保留血量。J 普攻，U/I 技能，L 特殊，H 奥义，G 领域，R 反转术式。')
-        : snapshot.team
-          ? '多人团战：友军无伤害，集火敌人！倒下后观战，全队倒下判负。J 普攻，U/I 技能，L 特殊，H 奥义，G 领域，R 反转术式。'
-        : '普通对局直接开战：J 普攻（命中后空格黑闪），U/I 技能，L 特殊，H 奥义，G 领域，R 反转术式，T 为被动自动生效。');
+    hintEngine.reset();
+    fightStartedAt = null;
+    wasActive = false;
+    if (settings.hintsEnabled) {
+      toast(snapshot.fated
+        ? `宿命对决！完成 QTE 吟唱/防御，双方各有一次免费领域（${keyName('domain')}）。${keyName('attack')} 普攻（第三击后 ${keyName('blackflash')} 黑闪），${keyName('skill1')}/${keyName('skill2')} 技能，${keyName('special')} 特殊，${keyName('ultimate')} 奥义，${keyName('rct')} 反转术式。`
+        : snapshot.team?.kind === 'relay'
+          ? (snapshot.fighters.find((f) => f.slot === youSlot)?.active === false
+            ? '真人车轮战：你排队等待登场，先观战队友；队友倒下后你满血接替。'
+            : `真人车轮战：你是首发！${keyName('attack')} 普攻，${keyName('skill1')}/${keyName('skill2')} 技能，${keyName('ultimate')} 奥义，${keyName('domain')} 领域。`)
+          : `开战：${keyName('attack')} 普攻（第三击后 ${keyName('blackflash')} 黑闪），${keyName('skill1')}/${keyName('skill2')} 技能，${keyName('special')} 特殊，${keyName('ultimate')} 奥义，${keyName('domain')} 领域，${keyName('rct')} 反转术式，T 被动自动生效。`);
+    }
   },
-  onState: (snapshot) => updateHud(snapshot),
+  onState: (snapshot) => { updateHud(snapshot); evaluateHints(snapshot); },
   onEvent: (event) => {
     if (battleScene) battleScene.handleEvent(event);
     if (event.type === 'team-swap') {
@@ -451,7 +576,7 @@ const network = new NetworkSync(socket, {
     if (event.type === 'team-swap-done') {
       hideTeamSwap();
       if (event.fighters?.some((f) => f.slot === getState().youSlot)) {
-        toast('轮到你登场了！满血接替队友，赢家保留血量。');
+        showHint(hintText('your-turn', keyName));
       }
       const mine = event.fighters?.find((f) => f.slot === getState().youSlot);
       if (mine) buildSkillBar(mine.characterId);
@@ -512,7 +637,7 @@ const network = new NetworkSync(socket, {
       const reasons = {
         energy: '咒力不足', cooldown: '技能冷却中',
         'ground-only': '该技能只能地面释放', 'already-used': '该技能每局只能用一次',
-        'fusion-missing': '虚式・茈需要苍（U）与赫（I）同时在场才能融合',
+        'fusion-missing': `虚式・茈需要苍（${keyName('skill1')}）与赫（${keyName('skill2')}）同时在场才能融合`,
         'rct-used': '反转术式本局已经用过了', 'rct-full': 'HP 已满，不需要反转术式',
         'rct-state': '反转术式只能在地面自由行动时使用', 'rct-dead': '已倒下，无法使用反转术式', burnout: '术式熔断中，暂时无法使用术式',
       };
@@ -549,12 +674,6 @@ $('btn-rematch').addEventListener('click', async () => {
 
 $('btn-battle-leave').addEventListener('click', async () => {
   await handle(await socket.leaveBattle());
-});
-
-$('btn-mute').addEventListener('click', (event) => {
-  const muted = soundFX.toggleMute();
-  gojoHalfBgm.muted = muted;
-  event.currentTarget.textContent = muted ? '音效：关' : '音效：开';
 });
 
 // ---- Lobby wiring -------------------------------------------------------------

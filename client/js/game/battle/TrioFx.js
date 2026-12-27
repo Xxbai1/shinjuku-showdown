@@ -140,6 +140,22 @@ export function drawFighterMarks(g, fighters, time) {
         g.beginPath(); g.moveTo(x + 2, y - 5); g.lineTo(x + 4, y + 2); g.strokePath();
       }
     }
+    if (f.soulErosionTicks > 0) {
+      // 灵魂侵蚀: stitch line across the torso + rising soul bubbles.
+      const pulse = 0.55 + 0.35 * Math.sin(time * 0.02);
+      g.lineStyle(3, 0xb8c4d8, pulse);
+      g.beginPath(); g.moveTo(f.x - 30, f.y - 104); g.lineTo(f.x + 30, f.y - 88); g.strokePath();
+      for (let i = -2; i <= 2; i += 1) {
+        const sx = f.x + i * 13;
+        const sy = f.y - 96 + i * 3.2;
+        g.beginPath(); g.moveTo(sx - 4, sy - 6); g.lineTo(sx + 2, sy + 5); g.strokePath();
+      }
+      for (let i = 0; i < 4; i += 1) {
+        const rise = ((time * 0.05 + i * 37) % 90);
+        g.fillStyle(0xdfe9ff, 0.5 * (1 - rise / 90));
+        g.fillCircle(f.x + Math.sin(time * 0.01 + i * 2.1) * 26, f.y - 40 - rise, 4 + i);
+      }
+    }
     if (f.gravityState) {
       const up = f.gravityState === 'float';
       const color = up ? 0x9b30ff : 0xff2244;

@@ -150,3 +150,42 @@ export const COMBATANTS = {
   kenjaku: { id: 'kenjaku', accent: '#c792ff', walkScale: 1.0, damageScale: 1.01, maxHp: 2600, faction: '反派阵营', passiveRegenHpPerSecond: 0, energyRegenPerSecond: 14 },
 
 };
+
+/**
+ * Per-character normal-attack modifiers (v2.19 balance):
+ * Mahito / Jogo / Kenjaku normals are ~15% slower (startup+recovery
+ * stretched x1.18) and ~20% weaker; Mahito compensates with a soul
+ * erosion DoT on normal hits (server-side). Everyone else is 1.0.
+ * Hitstun/blockstun are NOT stretched, but cancel windows scale with
+ * the frames so chains still connect (stun >> cancel+next startup).
+ */
+export const NORMAL_MODIFIERS = {
+  mahito: { frameScale: 1.18, damageScale: 0.8 },
+  jogo: { frameScale: 1.18, damageScale: 0.8 },
+  kenjaku: { frameScale: 1.18, damageScale: 0.8 },
+};
+
+const attackCache = new Map();
+
+/** Frame data for a character's normal attack (scaled clone, cached). */
+export function attackFor(characterId, attackId) {
+  const base = ATTACKS[attackId];
+  if (!base) return base;
+  const mod = NORMAL_MODIFIERS[characterId];
+  if (!mod) return base;
+  const key = `${characterId}:${attackId}`;
+  if (!attackCache.has(key)) {
+    const f = mod.frameScale;
+    attackCache.set(key, {
+      ...base,
+      startup: Math.round(base.startup * f),
+      recovery: Math.round(base.recovery * f),
+      damage: Math.round(base.damage * mod.damageScale),
+      cancelFrom: Number.isFinite(base.cancelFrom)
+        ? Math.round(base.cancelFrom * f) : base.cancelFrom,
+      whiffCancelFrom: Number.isFinite(base.whiffCancelFrom)
+        ? Math.round(base.whiffCancelFrom * f) : base.whiffCancelFrom,
+    });
+  }
+  return attackCache.get(key);
+}

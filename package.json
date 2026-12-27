@@ -16,8 +16,8 @@
   "scripts": {
     "dev": "node --watch server/index.js",
     "start": "node server/index.js",
-    "test": "node tests/smoke.test.js && node tests/battle.test.js"
+    "test": "node tests/keybinds.test.mjs && node tests/smoke.test.js && node tests/battle.test.js"
   },
   "type": "commonjs",
-  "version": "2.18.0-combat-rework"
+  "version": "2.19.0-keybinds"
 }

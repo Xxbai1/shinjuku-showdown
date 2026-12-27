@@ -13,7 +13,7 @@ export const MAHITO_SKILLS = {
   skill2: {
     id: 'mahito-transfigured-human', kind: 'skill2', key: 'I',
     name: '多重魂・拔体', nameEn: 'Soul Multiplicity: Body Repel', icon: '分',
-    description: '放出真人分身假身停留场上（可被打爆，爆裂灵魂冲击）；再按I与分身瞬间换位。',
+    description: '放出真人分身假身停留场上（可被打爆，爆裂灵魂冲击）；再按此键与分身瞬间换位。',
     type: 'mechanic', cost: 20, cooldownTicks: 217,
     startup: 13, active: 2, recovery: 18, airAllowed: true,
     damage: 180, hitstun: 30, blockstun: 15, knockback: 7, launch: -6,
@@ -22,7 +22,7 @@ export const MAHITO_SKILLS = {
   special: {
     id: 'mahito-soul-multiplicity', kind: 'special', key: 'L',
     name: '改造人放出', nameEn: 'Transfigured Human Release', icon: '改',
-    description: '召唤改造人自走追踪扑咬（可被打掉）；再按L提前引爆范围灵魂冲击。',
+    description: '召唤改造人自走追踪扑咬（可被打掉）；再按此键提前引爆范围灵魂冲击。',
     type: 'mechanic', cost: 35, cooldownTicks: 392,
     startup: 15, active: 8, recovery: 21, airAllowed: true,
     damage: 260, hitstun: 30, blockstun: 15, knockback: 7, launch: -11,
@@ -31,7 +31,7 @@ export const MAHITO_SKILLS = {
   ultimate: {
     id: 'mahito-instant-spirit', kind: 'ultimate', key: 'H',
     name: '遍杀即灵体', nameEn: 'Instant Spirit Body', icon: '灵',
-    description: '变身8秒：普攻判定扩大、移速提升、刻印积累翻倍；结束或再按H引爆敌人全部刻印（每层140）。',
+    description: '变身8秒：普攻判定扩大、移速提升、刻印积累翻倍；结束或再按此键引爆敌人全部刻印（每层140）。',
     type: 'mechanic', cost: 60, cooldownTicks: 336,
     startup: 29, active: 2, recovery: 28, airAllowed: true,
     damage: 140, hitstun: 30, blockstun: 15, knockback: 7, launch: -6,

@@ -1,5 +1,6 @@
 import { ARENA } from '/shared/combat.mjs';
 import { CinematicEffects } from './CinematicEffects.js';
+import { settings, qteLabel } from '../../settings/keybinds.js';
 
 /**
  * Intro cinematic presentation v2 (client only): film-style shots,
@@ -517,7 +518,7 @@ export class IntroCinematic {
       ui.arc(x, y, radius + 22, 0, Math.PI * 2, false);
       ui.strokePath();
     }
-    this.keyText.setText(intro.promptKey);
+    this.keyText.setText(qteLabel(settings.bindings, intro.promptKey));
     this.keyText.setColor(mine ? '#ffffff' : '#8b93b8');
     this.#place(this.keyText, x, y, pop * successPop);
   }
@@ -535,7 +536,7 @@ export class IntroCinematic {
       ui.strokeRoundedRect(x - 29, 224, 58, 58, 11);
       const label = this.seqTexts[i];
       if (label) {
-        label.setText(done ? '✓' : key);
+        label.setText(done ? '✓' : qteLabel(settings.bindings, key));
         label.setColor(done ? '#b8ffd2' : current && mine ? '#ffffff' : '#8b93b8');
         this.#place(label, x, 253, current ? 1.12 : 1);
       }

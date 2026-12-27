@@ -84,6 +84,55 @@ function unitTests() {
   assert.ok(sim.fighters[1].hp >= 2490, `chip only, hp=${sim.fighters[1].hp}`);
   console.log('✓ sim: guard blocks with chip damage + blockstun');
 
+  // v2.19: Mahito/Jogo/Kenjaku normals ~15% slower, ~20% weaker;
+  // Mahito normal hits apply soul-erosion DoT (3s, refresh, no stack,
+  // blocked hits do not trigger it). Chains still connect.
+  {
+    const { attackFor, ATTACKS } = require('../shared/combat.mjs');
+    for (const id of ['mahito', 'jogo', 'kenjaku']) {
+      const g1 = attackFor(id, 'ground1');
+      assert.equal(g1.startup, 7, `${id} ground1 startup 6->7`);
+      assert.equal(g1.recovery, 17, `${id} ground1 recovery 14->17`);
+      assert.equal(g1.damage, 44, `${id} ground1 damage 55->44`);
+      assert.equal(attackFor(id, 'ground4').damage, 90, `${id} ground4 damage 112->90`);
+    }
+    assert.equal(attackFor('gojo', 'ground1'), ATTACKS.ground1, 'others unscaled');
+
+    // Chain still connects at the slower speed (combo 4 + launch).
+    sim = makeSim('mahito', 'gojo');
+    sim.fighters[0].x = 580; sim.fighters[1].x = 660;
+    for (let k = 0; k < 4; k += 1) {
+      sim.setInput(1, {}, ['attack']);
+      step(sim, 16);
+    }
+    assert.equal(sim.fighters[0].combo.count, 4, 'mahito chain x4 still connects');
+    assert.equal(sim.fighters[1].fsm.state, 'launched', 'mahito 4th hit launches');
+
+    // DoT: one clean hit -> 6 ticks of 6 over 3s, then ends.
+    sim = makeSim('mahito', 'gojo');
+    sim.fighters[0].x = 580; sim.fighters[1].x = 660;
+    sim.setInput(1, {}, ['attack']);
+    step(sim, 12);
+    assert.ok(sim.fighters[1].soulErosionTicks > 0, 'erosion applied on hit');
+    assert.equal(sim.snapshot().fighters[1].soulErosionTicks > 0, true, 'erosion in snapshot');
+    const hpAfterHit = sim.fighters[1].hp;
+    const dotEvents = step(sim, 200).filter((e) => e.type === 'soul-erosion');
+    assert.equal(dotEvents.length, 6, `erosion ticks 6 times, got ${dotEvents.length}`);
+    assert.ok(Math.abs((hpAfterHit - sim.fighters[1].hp) - 36) < 0.6,
+      `erosion total 36, got ${hpAfterHit - sim.fighters[1].hp}`);
+    assert.equal(sim.fighters[1].soulErosionTicks, 0, 'erosion ends after 3s');
+
+    // Blocked normal: chip only, no erosion.
+    sim = makeSim('mahito', 'gojo');
+    sim.fighters[0].x = 560; sim.fighters[1].x = 660;
+    sim.setInput(2, { down: true }, []);
+    step(sim, 3);
+    sim.setInput(1, {}, ['attack']);
+    step(sim, 16);
+    assert.equal(sim.fighters[1].soulErosionTicks, 0, 'blocked hit: no erosion');
+    console.log('✓ trio normals slower/weaker, chain connects, mahito soul-erosion DoT');
+  }
+
   // Dash covers ground, jump leaves ground, no auto-attack from holding
   sim = makeSim();
   const x0 = sim.fighters[0].x;

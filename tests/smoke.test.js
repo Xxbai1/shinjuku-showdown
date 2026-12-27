@@ -62,9 +62,15 @@ async function main() {
     const health = await (await fetch(`${URL}/health`)).json();
     const pkg = require('../package.json');
     assert.equal(health.version, pkg.version, '/health version matches package.json');
-    assert.match(home, /被动（自动生效）/, 'controls: T is passive');
-    assert.match(home, /空格.*黑闪时机/, 'controls: Space Black Flash listed');
+    // v2.19: controls bar is rendered dynamically from key bindings,
+    // so the page ships the containers + settings entry points.
+    assert.match(home, /id="battle-controls"/, 'dynamic controls bar container');
+    assert.match(home, /id="settings-overlay"/, 'settings panel overlay');
+    assert.match(home, /id="btn-settings-home"/, 'home settings entry');
+    assert.match(home, /id="battle-hint"/, 'battle hint overlay');
     assert.doesNotMatch(home, /T<\/b> 觉醒/, 'controls: no stale T awakening');
+    const keybindsJs = await (await fetch(`${URL}/js/settings/keybinds.js`)).text();
+    assert.match(keybindsJs, /黑闪时机/, 'keybinds module served with Black Flash action');
     console.log(`✓ home page served, /health version ${health.version}, controls text current`);
 
     const a = await connect();

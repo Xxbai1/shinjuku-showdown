@@ -1,7 +1,7 @@
 'use strict';
 
 const {
-  ARENA, FIGHTER, ATTACKS, ROUND, COMBATANTS, TICK_RATE, attackTotalTicks,
+  ARENA, FIGHTER, ATTACKS, ROUND, COMBATANTS, TICK_RATE, attackTotalTicks, attackFor,
 } = require('../../shared/combat.mjs');
 const CharacterStateMachine = require('./CharacterStateMachine');
 const ComboSystem = require('./ComboSystem');
@@ -91,6 +91,8 @@ class Fighter {
     this.guardBreakTicks = 0;
     this.passiveRegenActive = false;
     this.soulMarks = 0; // 真人灵魂刻印 0-5 (on the victim)
+    this.soulErosionTicks = 0; // 真人平A灵魂侵蚀 DoT remaining ticks
+    this.soulErosionFrom = null; // attacker slot (damage credit)
     this.mahitoFormTicks = 0; // 遍杀即灵体变身
     this.gravityState = null; // 羂索重力: 'float' | 'press'
     this.gravityTicks = 0;
@@ -614,6 +616,21 @@ class BattleSimulation {
       && !['hitstun', 'blockstun', 'launched'].includes(fighter.fsm.state)) {
       fighter.posture = Math.max(0, fighter.posture - (55 / TICK_RATE) / (1 + fighter.soulMarks * 0.5));
     }
+    // 真人灵魂侵蚀: 6 dmg per 0.5s for 3s, refresh-not-stack,
+    // non-lethal (floor 1 HP, same rule as lava pools).
+    if (fighter.soulErosionTicks > 0 && this.phase === 'fight' && fighter.hp > 0) {
+      fighter.soulErosionTicks -= 1;
+      if (fighter.soulErosionTicks % 30 === 0 && fighter.hp > 1) {
+        const dmg = Math.min(6, fighter.hp - 1);
+        fighter.hp -= dmg;
+        fighter.record.damageTaken += dmg;
+        const from = this.fighters[fighter.soulErosionFrom - 1];
+        if (from) from.record.damageDealt += dmg;
+        this.events.push({ type: 'soul-erosion', slot: fighter.slot,
+          x: fighter.x, y: fighter.y - 96, damage: dmg });
+      }
+      if (fighter.soulErosionTicks <= 0) fighter.status.remove('soul-erosion');
+    }
     if (fighter.infinityTicks > 0) fighter.infinityTicks -= 1;
     if (fighter.focusTicks > 0) fighter.focusTicks -= 1;
     if (fighter.gravityTicks > 0) { fighter.gravityTicks -= 1; if (!fighter.gravityTicks) fighter.gravityState = null; }
@@ -681,7 +698,7 @@ class BattleSimulation {
   #expireStates(fighter) {
     const { state, stateTick } = fighter.fsm;
     if (state === 'attack' && fighter.attackId) {
-      if (stateTick >= attackTotalTicks(ATTACKS[fighter.attackId])) {
+      if (stateTick >= attackTotalTicks(attackFor(fighter.characterId, fighter.attackId))) {
         fighter.attackId = null;
         fighter.fsm.transition(fighter.grounded ? 'idle' : 'jump');
       }
@@ -738,7 +755,7 @@ class BattleSimulation {
 
     // --- Cancels out of an attack ---
     if (state === 'attack' && fighter.attackId) {
-      const attack = ATTACKS[fighter.attackId];
+      const attack = attackFor(fighter.characterId, fighter.attackId);
       const t = fighter.fsm.stateTick;
       const cancelOpen = fighter.hitConfirmed
         ? t >= attack.cancelFrom
@@ -881,7 +898,7 @@ class BattleSimulation {
   }
 
   #startAttack(fighter, attackId) {
-    const attack = ATTACKS[attackId];
+    const attack = attackFor(fighter.characterId, attackId);
     fighter.attackId = attackId;
     fighter.hasHit = false;
     fighter.hitConfirmed = false;
@@ -919,7 +936,7 @@ class BattleSimulation {
         fighter.vx = fighter.dashDir * FIGHTER.dashSpeed;
         if (!fighter.grounded) fighter.vy = Math.min(fighter.vy, 0.6);
       } else if (state === 'attack') {
-        const attack = ATTACKS[fighter.attackId];
+        const attack = attackFor(fighter.characterId, fighter.attackId);
         const t = fighter.fsm.stateTick;
         if (fighter.grounded) {
           fighter.vx = t < attack.startup + attack.active
@@ -1005,7 +1022,7 @@ class BattleSimulation {
       this.events.push({ type: 'knockdown', slot: fighter.slot, x: fighter.x, y: fighter.y });
     } else if (state === 'jump' || state === 'dash') {
       fighter.fsm.transition('idle');
-    } else if (state === 'attack' && fighter.attackId && ATTACKS[fighter.attackId].air) {
+    } else if (state === 'attack' && fighter.attackId && attackFor(fighter.characterId, fighter.attackId).air) {
       fighter.attackId = null;
       fighter.fsm.transition('idle');
     } else if (state === 'skill') {
@@ -1063,7 +1080,7 @@ class BattleSimulation {
     // Normals can beat down summons.
     for (const attacker of this.fighters) {
       if (attacker.fsm.state !== 'attack' || !attacker.attackId) continue;
-      const atk = ATTACKS[attacker.attackId];
+      const atk = attackFor(attacker.characterId, attacker.attackId);
       const t = attacker.fsm.stateTick;
       const reach = attacker.characterId === 'mahito' && attacker.mahitoFormTicks > 0 ? 150 : 105;
       if (t < atk.startup || t > atk.startup + atk.active) continue;
@@ -1291,6 +1308,13 @@ class BattleSimulation {
         defender.x += Math.sign(attacker.x - defender.x) * Math.min(120, Math.abs(attacker.x - defender.x) * 0.55);
         this.events.push({ type: 'soul-grab', slot: attacker.slot, x: defender.x, y: defender.y - 90, marks: defender.soulMarks });
       }
+    }
+    // 真人平A灵魂侵蚀: unblocked normal hits only (blocked = no DoT).
+    if (source === 'normal' && attacker.characterId === 'mahito'
+      && defender.hp > 0 && this.phase === 'fight') {
+      defender.soulErosionTicks = 180; // 3s, refresh, never stacks
+      defender.soulErosionFrom = attacker.slot;
+      defender.status.add('soul-erosion', { durationTicks: 180 });
     }
     if (source === 'normal' && defender.hp > 0 && this.phase === 'fight') {
       const bfEvent = BlackFlashSystem.registerNormalHit(
@@ -2530,7 +2554,7 @@ class BattleSimulation {
       f.rikaTicks = 0; f.infinityTicks = 0; f.awakeningTicks = 0;
       f.skillId = null; f.skillDef = null; f.attackId = null;
       f.stunTicks = 0;
-      f.posture = 0; f.guardBreakTicks = 0;
+      f.posture = 0; f.guardBreakTicks = 0; f.soulErosionTicks = 0; f.soulMarks = 0;
       f.status.remove('technique-burnout');
       f.status.remove('guaranteed-hit');
       f.status.remove('domain');
@@ -2699,6 +2723,7 @@ class BattleSimulation {
         posture: Math.round(f.posture),
         guardBroken: f.guardBreakTicks > 0,
         soulMarks: f.soulMarks,
+        soulErosionTicks: f.soulErosionTicks,
         mahitoForm: f.mahitoFormTicks > 0,
         gravityState: f.gravityState,
         comboDamage: f.combo.totalDamage,
