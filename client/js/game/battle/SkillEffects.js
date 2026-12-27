@@ -2030,7 +2030,7 @@ export class SkillEffects {
   }
 
   /**
-   * Yuji I 凝血 (1s): blood seeps from the palm, threads of blood link
+   * Yuji I 凝血 (0.45s): blood seeps from the palm, threads of blood link
    * hand to blade, droplets stream in and the crescent grows at his
    * hand while spinning faster — interruptible, no armor. Anchored to
    * the same hand keyframes as the body pose.
@@ -2039,14 +2039,16 @@ export class SkillEffects {
     const t = timeMs / 1000;
     for (const fighter of fighters || []) {
       if (fighter.characterId !== 'yuji' || fighter.state !== 'skill'
-        || fighter.skillId !== 'yuji-blood-edge' || fighter.stateTick >= 60) {
+        || fighter.skillId !== 'yuji-blood-edge' || fighter.stateTick >= 27) {
         continue;
       }
       const f = fighter.facing;
       const tick = fighter.stateTick;
-      const p = tick / 60;
+      const p = tick / 27;
       const hand = yujiBloodHand(tick);
-      const lean = tick < 52 ? -13 : -13 + ((tick - 52) / 8) * 37;
+      const flingAt = 52 * (27 / 60); // authored fling key, compressed
+      const lean = tick < flingAt ? -13
+        : -13 + ((tick - flingAt) / (27 - flingAt)) * 37;
       const shoulderX = fighter.x + f * (lean + 6);
       const shoulderY = fighter.y - 96;
       const hx = shoulderX + f * hand[0] * 0.95;

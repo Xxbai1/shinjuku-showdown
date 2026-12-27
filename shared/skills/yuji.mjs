@@ -12,9 +12,9 @@ export const YUJI_SKILLS = {
   skill2: {
     id: 'yuji-blood-edge', kind: 'skill2', key: 'I',
     name: '血刃', nameEn: 'Blood Edge', icon: '血',
-    description: '赤血操术：凝血1秒在掌边凝成旋转血刃后甩出（凝血期间可被打断）。',
+    description: '赤血操术：凝血0.45秒在掌边凝成旋转血刃后甩出（凝血期间可被打断）。',
     type: 'projectile', cost: 20, cooldownTicks: 210,
-    startup: 60, active: 2, recovery: 16, airAllowed: true,
+    startup: 27, active: 2, recovery: 16, airAllowed: true,
     damage: 260, hitstun: 30, blockstun: 15, knockback: 7, launch: -6,
     projectile: { speed: 15, radius: 28, lifeTicks: 85, gravity: 0, spawnHeight: 100 },
     animation: 'blood-edge-cast', effect: 'yuji-blood-edge', sound: 'skill',

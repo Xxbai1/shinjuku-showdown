@@ -2,13 +2,21 @@ import { skillById } from '/shared/CharacterSkills.mjs';
 
 /**
  * Yuji I 血刃凝血: throwing-hand (back hand) keyframes in forward-positive
- * local space across the full 1s startup. Shared by the body pose and the
- * condensing-blade effect so the blade forms exactly at his palm, sweeps
- * with the arm, and leaves the hand on the release frame.
+ * local space, authored on a 60-tick condensation timeline and played
+ * back compressed into the real 27-tick (0.45s) startup via
+ * bloodAnimTick(). Shared by the body pose and the condensing-blade
+ * effect so the blade forms exactly at his palm, sweeps with the arm,
+ * and leaves the hand on the release frame.
  * 0 guard -> 14 twisted pull-back (other hand grips the wrist)
  * -> 34 blood gathering at the palm -> 52 blade formed, cocked high
  * -> 60 fling across the body (projectile spawns) -> 82 recovered guard.
  */
+export const BLOOD_STARTUP_TICKS = 27; // 0.45s condensation
+/** Map a real skill stateTick onto the authored 60-tick keyframe line. */
+export function bloodAnimTick(tick) {
+  if (tick <= BLOOD_STARTUP_TICKS) return tick * (60 / BLOOD_STARTUP_TICKS);
+  return 60 + (tick - BLOOD_STARTUP_TICKS) * (22 / 18); // recovery 18t -> 22
+}
 const BLOOD_HAND_KEYS = [
   [0, -16, 22], [14, -46, 20], [34, -42, -14], [52, -38, -32],
   [60, 52, -12], [67, 58, 16], [82, 10, 20],
@@ -32,7 +40,7 @@ function keyAt(keys, tick) {
   return [last[1], last[2]];
 }
 export function yujiBloodHand(tick) {
-  return keyAt(BLOOD_HAND_KEYS, tick);
+  return keyAt(BLOOD_HAND_KEYS, bloodAnimTick(tick));
 }
 
 /**
@@ -145,7 +153,7 @@ export function poseForSkill(fighter) {
     }
   }
 
-  // ---- Yuji: dedicated cast poses (U fist-clash ignition, I 1s blood
+  // ---- Yuji: dedicated cast poses (U fist-clash ignition, I 0.45s blood
   // condensation, G clasped soul-domain sign). L/H/R keep their poses
   // in the generic switch below.
   if (fighter.characterId === 'yuji') {
@@ -164,12 +172,13 @@ export function poseForSkill(fighter) {
           backFoot: mixPt([-30, 0], [-32, 0], clash),
         };
       }
-      case 'yuji-blood-edge': { // I: 1s condensation — twist back, grip
+      case 'yuji-blood-edge': { // I: 0.45s condensation — twist back, grip
         // the throwing wrist while blood gathers, then fling across.
-        const fling = Math.max(0, Math.min(1, (t - 52) / 8));
+        const at = bloodAnimTick(t);
+        const fling = Math.max(0, Math.min(1, (at - 52) / 8));
         return {
           backHand: yujiBloodHand(t),
-          frontHand: keyAt(BLOOD_FRONT_KEYS, t),
+          frontHand: keyAt(BLOOD_FRONT_KEYS, at),
           frontFoot: fighter.grounded
             ? mixPt([18, 0], [38, 0], fling) : feet.frontFoot,
           backFoot: fighter.grounded

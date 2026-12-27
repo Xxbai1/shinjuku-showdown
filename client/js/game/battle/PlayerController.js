@@ -2,7 +2,8 @@
  * Keyboard input for one local player, driven by rebindable actions
  * (client/js/settings/keybinds.js). Defaults:
  *   A / D or ← / →   move        W or ↑        jump (again in air: double jump)
- *   S or ↓           guard       J             normal attack (mash to chain)
+ *   S or ↓           guard (double-tap on a platform: drop through)
+ *   J                normal attack (mash to chain)
  *   K / double-tap   dash        Shift  瞬步 teleport (260px, 8 energy)
  *   U / I            skill 1/2         L   special skill
  *   H                ultimate          G   domain expansion
@@ -22,7 +23,7 @@ export class PlayerController {
     this.keys = { left: false, right: false, up: false, down: false };
     this.pressedQueue = [];
     this.enabled = false;
-    this.lastTap = { left: 0, right: 0 };
+    this.lastTap = { left: 0, right: 0, down: 0 };
     this.onKeyDown = (event) => this.#down(event);
     this.onKeyUp = (event) => this.#up(event);
     this.onBlur = () => {
@@ -67,6 +68,13 @@ export class PlayerController {
           const now = performance.now();
           if (now - this.lastTap[action.held] < 260) this.pressedQueue.push('dash');
           this.lastTap[action.held] = now;
+        }
+        if (action.held === 'down') {
+          // 双击防御键: drop through the platform you stand on (server
+          // validates grounded+platform; a single tap is just guard).
+          const now = performance.now();
+          if (now - this.lastTap.down < 300) this.pressedQueue.push('platformDrop');
+          this.lastTap.down = now;
         }
       }
       if (action.press) this.pressedQueue.push(action.press);

@@ -436,7 +436,7 @@ class BattleSimulation {
         }
         continue;
       }
-      if (['attack', 'dash', 'jump', 'shunpo', 'substitution', ...SKILL_KINDS].includes(action)) {
+      if (['attack', 'dash', 'jump', 'shunpo', 'substitution', 'platformDrop', ...SKILL_KINDS].includes(action)) {
         fighter.bufferPress(action, this.tickCount);
       }
     }
@@ -920,16 +920,17 @@ class BattleSimulation {
       this.#startDash(fighter);
       return;
     }
+    // 双击防御键 on a platform: drop through it (single tap stays guard;
+    // server only honors it grounded on a platform in a neutral state).
+    if (fighter.consumePress('platformDrop', tick)
+        && fighter.grounded && fighter.platformId) {
+      this.#dropThroughPlatform(fighter);
+      return;
+    }
     if (fighter.consumePress('jump', tick)) {
       // 下+跳 on a platform: drop through it instead of jumping.
       if (fighter.grounded && fighter.platformId && fighter.input.down) {
-        fighter.dropTicks = 20;
-        fighter.platformId = null;
-        fighter.floorY = ARENA.groundY;
-        fighter.y += 4;
-        fighter.vy = 2;
-        fighter.fsm.transition('jump');
-        this.events.push({ type: 'platform-drop', slot: fighter.slot, x: fighter.x, y: fighter.y });
+        this.#dropThroughPlatform(fighter);
         return;
       }
       if (fighter.grounded && fighter.gravityState !== 'press') { this.#startJump(fighter); return; }
@@ -962,6 +963,16 @@ class BattleSimulation {
       }
     }
     void opponent;
+  }
+
+  #dropThroughPlatform(fighter) {
+    fighter.dropTicks = 20;
+    fighter.platformId = null;
+    fighter.floorY = ARENA.groundY;
+    fighter.y += 4;
+    fighter.vy = 2;
+    fighter.fsm.transition('jump');
+    this.events.push({ type: 'platform-drop', slot: fighter.slot, x: fighter.x, y: fighter.y });
   }
 
   #canDash(fighter) {

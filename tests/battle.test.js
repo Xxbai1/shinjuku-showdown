@@ -322,7 +322,7 @@ function skillTests() {
   assert.equal(yujiHp - sim.fighters[1].hp, 800, 'H removes 800 HP');
   console.log('✓ yuta H: 2.5s rooted super-armor charge -> 800 orb');
 
-  // Yuji I 血刃: 1s condensation (60 ticks) before the blade flies,
+  // Yuji I 血刃: 0.45s condensation (27 ticks) before the blade flies,
   // interruptible (no armor), damage unchanged at 260.
   sim = makeSim('yuji', 'sukuna');
   sim.fighters[0].x = 400; sim.fighters[1].x = 780;
@@ -339,15 +339,15 @@ function skillTests() {
       && e.skillId === 'yuji-blood-edge')) {
       bloodSpawnTick = sim.fighters[0].fsm.stateTick;
     }
-    if (i < 58) {
+    if (i < 25) {
       assert.ok(!evs.some((e) => e.type === 'projectile-spawn'),
-        'no blood blade before the 1s condensation completes');
+        'no blood blade before the 0.45s condensation completes');
     }
     bloodHit = evs.find((e) => e.type === 'hit'
       && e.skillId === 'yuji-blood-edge') || null;
   }
-  assert.ok(bloodSpawnTick >= 60,
-    `blood blade fires only after 1s (stateTick=${bloodSpawnTick})`);
+  assert.ok(bloodSpawnTick >= 27 && bloodSpawnTick <= 32,
+    `blood blade fires right after 0.45s (stateTick=${bloodSpawnTick})`);
   assert.ok(bloodHit, 'blood blade connects');
   assert.ok(bloodHit.damage >= 260 && bloodHit.damage <= 270,
     `blood blade base damage stays 260 (dealt ${bloodHit.damage} with modifiers)`);
@@ -356,8 +356,8 @@ function skillTests() {
   sim = makeSim('yuji', 'sukuna');
   sim.fighters[0].x = 500; sim.fighters[1].x = 592;
   sim.setInput(1, {}, ['skill2']);
-  step(sim, 20);
-  assert.equal(sim.fighters[0].skillId, 'yuji-blood-edge', 'still condensing at 20 ticks');
+  step(sim, 12);
+  assert.equal(sim.fighters[0].skillId, 'yuji-blood-edge', 'still condensing at 12 ticks');
   const yujiHpBefore = sim.fighters[0].hp;
   sim.setInput(2, {}, ['attack']);
   const interruptEvents = step(sim, 90);
@@ -366,7 +366,7 @@ function skillTests() {
     && e.skillId === 'yuji-blood-edge'), 'interrupted condensation never fires');
   assert.notEqual(sim.fighters[0].skillId, 'yuji-blood-edge',
     'condensation cancelled by the hit');
-  console.log('✓ yuji I: 1s interruptible blood condensation -> 260 blade');
+  console.log('✓ yuji I: 0.45s interruptible blood condensation -> 260 blade');
 
   // Reverse Cursed Technique: once per round, full heal, server-validated
   sim = makeSim();
@@ -2246,6 +2246,21 @@ function stagePlatformTests() {
   sim.setInput(1, { down: true }, ['jump']);
   step(sim, 30);
   assert.equal(f.y, 620, 'down+jump drops through to ground');
+  // 双击防御键 (platformDrop press) also drops; on ground it does nothing
+  // and a single guard tap never drops.
+  sim = makeSim('yuji', 'gojo');
+  const f2 = sim.fighters[0];
+  f2.x = 960; f2.y = 408; f2.floorY = 408; f2.platformId = 'sign-scaffold';
+  sim.setInput(1, { down: true }, []);
+  step(sim, 10);
+  assert.equal(f2.platformId, 'sign-scaffold', 'single guard tap stays on platform');
+  assert.equal(f2.fsm.state, 'guard', 'single tap is guard');
+  sim.setInput(1, { down: true }, ['platformDrop']);
+  step(sim, 30);
+  assert.equal(f2.y, 620, 'double-tap guard drops through to ground');
+  sim.setInput(1, { down: true }, ['platformDrop']);
+  step(sim, 10);
+  assert.equal(f2.y, 620, 'platformDrop on ground is a no-op');
   // Launched landing on platform
   sim = makeSim('yuji', 'gojo');
   sim.fighters[1].x = 960; sim.fighters[1].y = 380; sim.fighters[1].vy = 4;

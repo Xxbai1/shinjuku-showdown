@@ -273,7 +273,7 @@ export class AnimationController {
     if (fighter.characterId === 'yuji' && state === 'skill') {
       if (fighter.skillId === 'yuji-blood-edge') {
         // Twist away while the blood gathers, whip through on the fling.
-        const fling = Math.max(0, Math.min(1, (stateTick - 52) / 8));
+        const fling = Math.max(0, Math.min(1, (stateTick - 23.4) / 3.6));
         lean = -13 + fling * 37; crouch = 9 - fling * 5;
       } else if (fighter.skillId === 'yuji-cursed-fist') {
         lean = stateTick < 14 ? 3 : 12; crouch = stateTick < 14 ? 13 : 6;

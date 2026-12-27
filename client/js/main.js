@@ -462,7 +462,7 @@ function fullControlsHtml() {
     + `<span><b>${k('blackflash')}</b> 黑闪时机</span><span><b>${k('dash')}</b>/双击方向 冲刺</span>`
     + `<span><b>${k('shunpo')}</b> 瞬步（耗8蓝）</span><span><b>${k('substitution')}</b> 替身术（硬直中脱身耗30蓝）</span>`
     + `<span>击飞后朝敌方向+<b>${k('attack')}</b> 追击</span><span>防住瞬间<b>${k('attack')}</b> 弹反</span>`
-    + `<span>防御中<b>${k('dash')}</b> 格挡推开</span><span>平台上<b>${k('guard')}</b>+<b>${k('jump')}</b> 下落</span>`
+    + `<span>防御中<b>${k('dash')}</b> 格挡推开</span><span>平台上双击<b>${k('guard')}</b> 或 <b>${k('guard')}</b>+<b>${k('jump')}</b> 下落</span>`
     + `<span>被击飞方向+<b>${k('jump')}</b> 空中受身</span>`
     + `<span><b>${k('skill1')}/${k('skill2')}</b> 技能</span><span><b>${k('special')}</b> 特殊</span>`
     + `<span><b>${k('ultimate')}</b> 奥义</span><span><b>${k('domain')}</b> 领域</span>`
