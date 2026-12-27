@@ -3,7 +3,7 @@ export const YUTA_SKILLS = {
   skill1: {
     id: 'yuta-rika-summon', kind: 'skill1', key: 'U',
     name: '里香降临', nameEn: 'Rika Manifestation', icon: '里',
-    description: '里香降临冲击波震飞近身敌人，实体化协助战斗12秒：跟随乙骨，巨爪自动攻击附近敌人（68伤/0.77秒）。',
+    description: '里香降临冲击波震飞近身敌人，实体化协助战斗12秒：跟随乙骨，巨爪自动攻击附近敌人（78伤/0.77秒）。',
     type: 'buff', cost: 30, cooldownTicks: 680,
     startup: 16, active: 2, recovery: 16, airAllowed: true,
     statusId: 'rika-summoned', durationTicks: 720,
@@ -12,10 +12,10 @@ export const YUTA_SKILLS = {
   skill2: {
     id: 'yuta-cursed-wave', kind: 'skill2', key: 'I',
     name: '咒力冲击', nameEn: 'Cursed Energy Wave', icon: '波',
-    description: '咒力集中于刀身，劈出巨型蓝白月牙剑气波：245伤害，贯穿敌人，分层拖尾。',
+    description: '咒力集中于刀身，劈出巨型蓝白月牙剑气波：282伤害，贯穿敌人，分层拖尾。',
     type: 'projectile', cost: 20, cooldownTicks: 227,
     startup: 13, active: 2, recovery: 18, airAllowed: true,
-    damage: 245, hitstun: 32, blockstun: 16, knockback: 8, launch: -7,
+    damage: 282, hitstun: 32, blockstun: 16, knockback: 8, launch: -7,
     projectile: { speed: 16.5, radius: 52, lifeTicks: 90, gravity: 0, spawnHeight: 100, piercing: true },
     animation: 'cleave', effect: 'yuta-cursed-wave', sound: 'skill',
   },

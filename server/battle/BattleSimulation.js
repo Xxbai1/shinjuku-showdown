@@ -456,10 +456,8 @@ class BattleSimulation {
         continue;
       }
       if (this.phase === 'domain-cinematic') {
-        // 日车领域长动画: any player, any key skips for everyone
-        // (server phase, spectators included); domain then activates.
-        this.pendingIntroEvents.push({ type: 'domain-cinematic-skip', slot });
-        this.#finishDomainCinematic(true);
+        // 日车领域长动画 (v2.32.3): UNSKIPPABLE fullscreen cinematic.
+        // Inputs swallowed; timer + domain duration frozen until end.
         continue;
       }
       if (this.phase === 'entrance') {
@@ -697,19 +695,22 @@ class BattleSimulation {
     }
     for (const fighter of this.fighters) this.#stepFighter(fighter);
     this.#separateBodies();
-    this.#updateProjectiles();
-    this.#updateVoidZones();
-    this.#updatePendingSlashes();
-    this.#updatePendingResonance();
-    this.#updateBlackHole();
-    this.#updateWebZones();
-    this.#updateSummons();
-    this.#updateLavaPools();
-    this.#updatePending();
-    this.#updateDomain();
-    this.#updateStageProps();
-    this.#resolveHits();
-    this.#updateCombos();
+    // v2.32.3 double-KO guard: once a stage settles the round
+    // (end/team-swap), later stages this tick deal no more damage.
+    const combatStages = [
+      () => this.#updateProjectiles(), () => this.#updateVoidZones(),
+      () => this.#updatePendingSlashes(),
+      () => this.#updatePendingResonance(),
+      () => this.#updateBlackHole(), () => this.#updateWebZones(),
+      () => this.#updateSummons(), () => this.#updateLavaPools(),
+      () => this.#updatePending(), () => this.#updateDomain(),
+      () => this.#updateStageProps(), () => this.#resolveHits(),
+      () => this.#updateCombos(),
+    ];
+    for (const stage of combatStages) {
+      if (this.phase !== 'fight') break;
+      stage();
+    }
 
     if (this.timeLeftTicks <= 0 && this.phase === 'fight') {
       if (this.teamMode) {
@@ -877,7 +878,7 @@ class BattleSimulation {
         && Math.abs(rikaTarget.y - fighter.rikaY) < 200) {
         fighter.rikaCd = 46;
         this.#applyDamage(fighter, rikaTarget,
-          { damage: 68, hitstun: 20, blockstun: 11, knockback: 5.5, launch: -4 },
+          { damage: 78, hitstun: 20, blockstun: 11, knockback: 5.5, launch: -4 }, // v2.32.3 U/I +15%
           rikaTarget.fsm.state === 'guard',
           { source: 'melee-skill', skillId: 'rika-claw' });
         this.events.push({ type: 'rika-attack', slot: fighter.slot,
@@ -2489,11 +2490,17 @@ class BattleSimulation {
       && ['skill1', 'skill2'].includes(kind)) ? 'dive' : null;
     if (fighter.skillVariant === 'dive') { fighter.vx = fighter.facing * 8; fighter.vy = 9; }
     fighter.hitConfirmed = false;
-    if (def.superArmorTicks) {
-      // Timed super armor from the cast frame (Yuji H: 1s). HUD chip
-      // 霸 + snapshot buffs.superArmor drive the client aura.
-      fighter.armorTicks = def.superArmorTicks;
-      fighter.status.add('super-armor', { durationTicks: def.superArmorTicks });
+    // v2.32.3: true domains expand with super armor whole expansion
+    // (Higuruma incl. cinematic). Damage lands, interrupt does not.
+    // 天逆鉾 forcibly breaks it. Buff-type G excluded.
+    const armorTicks = def.superArmorTicks
+      || (kind === 'domain' && def.type === 'domain'
+        ? (def.id === 'higuruma-deadly-sentencing' ? 330
+          : (def.startup || 0) + (def.active || 0) + (def.recovery || 0))
+        : 0);
+    if (armorTicks) {
+      fighter.armorTicks = armorTicks;
+      fighter.status.add('super-armor', { durationTicks: armorTicks });
     }
     if (fighter.grounded) fighter.vx = 0;
     else { fighter.vx *= 0.45; fighter.vy = Math.min(fighter.vy, 1.2); }
@@ -2527,7 +2534,7 @@ class BattleSimulation {
       type: 'skill-start', slot: fighter.slot, kind, skillId: def.id,
       name: def.name, nameEn: def.nameEn, effect: def.effect, sound: def.sound,
       x: fighter.x, y: fighter.y, facing: fighter.facing,
-      armorTicks: def.superArmorTicks || 0,
+      armorTicks: armorTicks || 0,
     });
     // 审判记录: using a skill in front of Higuruma is itself a crime.
     if (['skill1', 'skill2', 'special', 'ultimate', 'domain'].includes(kind)) {
@@ -2816,7 +2823,7 @@ class BattleSimulation {
               if (Math.hypot(foe.x - fighter.x, (foe.y - 70) - (fighter.y - 70)) > 275) continue;
               const blockedR = CombatSystem.isBlocking(foe, fighter);
               this.#applyDamage(fighter, foe, {
-                id: 'rika-arrival', kind: 'skill1', damage: 95,
+                id: 'rika-arrival', kind: 'skill1', damage: 109,
                 hitstun: 28, blockstun: 15, knockback: 11, launch: -9,
               }, blockedR, { source: 'melee-skill',
                 dir: foe.x >= fighter.x ? 1 : -1, x: foe.x, y: foe.y - 90 });
@@ -2886,7 +2893,7 @@ class BattleSimulation {
           // 诛伏赐死长动画: ~4.5s movie opening before the courtroom
           // domain activates. It NEVER clashes: an enemy domain
           // already up stays up and coexists with the court.
-          // Everyone freezes server-side; any press skips for all.
+          // Everyone freezes server-side; unskippable, timer frozen.
           if (existing && existingOwner
             && existingOwner.teamKey === fighter.teamKey) {
             this.#clearDomainStatuses();
@@ -3189,7 +3196,9 @@ class BattleSimulation {
       }
       const inBox = this.enemiesOf(attacker).filter((foe) => foe.hp > 0
         && !CombatSystem.isInvulnerable(foe) && !foe.dashInvuln
-        && !foe.skillInvuln
+        // 天逆鉾 pierces expansion invuln to break domain armor.
+        && (!foe.skillInvuln
+          || (def.id === 'toji-inverted-spear' && foe.armorTicks > 0))
         && HitboxSystem.overlaps(box, HitboxSystem.hurtbox(foe)));
       if (!inBox.length) continue;
       // AoE hits every enemy in range; melee hits the closest one.
@@ -3211,7 +3220,7 @@ class BattleSimulation {
           hitstun: webSt.hitstun ?? def.hitstun,
           blockstun: webSt.blockstun ?? def.blockstun }
         : def.id === 'maki-playful-cloud' && attacker.skillHits >= 3
-          ? { ...def, damage: 115, launch: -14, knockback: 10, hitstun: 38 }
+          ? { ...def, damage: 132, launch: -14, knockback: 10, hitstun: 38 }
           : def;
       for (const defender of targets) {
         const blocked = CombatSystem.isBlocking(defender, attacker);
@@ -3812,7 +3821,7 @@ class BattleSimulation {
     }
   }
 
-  /** 长动画结束/跳过: courtroom domain activates, fight resumes.
+  /** 长动画播完 (不可跳过): courtroom domain activates, fight resumes.
    *  15s domain duration starts here, not during the cinematic. */
   #finishDomainCinematic(skipped) {
     const cine = this.domainCinematic;
@@ -5069,6 +5078,85 @@ class BattleSimulation {
   #onFighterDown(attacker, defender) {
     if (this.#tryUndying(defender)) return; // 钉崎不屈意志
     if (defender.fsm.state === 'ko' && defender.downAnnounced) return;
+    // v2.32.3 double KO: opposing active fighter also at 0 HP this
+    // tick = draw / relay double swap, never a dead winner.
+    const deadActive = this.fighters.filter((f) => f.active !== false
+      && f.hp <= 0 && f.fsm.state !== 'ko');
+    const mutual = deadActive.length >= 2 && deadActive.some(
+      (f) => f !== defender && (this.teamMode || this.relayMode
+        ? f.side !== defender.side : true));
+    if (mutual && this.phase === 'fight') {
+      for (const f of deadActive) {
+        if (this.#tryUndying(f)) continue;
+        f.downAnnounced = true;
+        f.skillId = null; f.skillDef = null; f.attackId = null;
+        f.buffer = []; f.input = emptyInput(); f.rikaTicks = 0;
+        f.fsm.transition('ko');
+        for (const d of [this.domain, this.courtDomain].filter(Boolean)) {
+          if (d.ownerSlot === f.slot) this.#endDomain(d);
+        }
+        if (this.teamMode || this.relayMode) {
+          this.events.push({ type: 'fighter-down', slot: f.slot,
+            characterId: f.characterId, name: f.name, side: f.side,
+            killerSlot: null, x: f.x, y: f.y,
+            remaining: { school: this.sideAlive('school').length,
+              curse: this.sideAlive('curse').length } });
+        }
+      }
+      this.events.push({ type: 'double-ko',
+        slots: deadActive.map((f) => f.slot) });
+      if (this.teamMode) {
+        const schoolAlive = this.sideAlive('school').length;
+        const curseAlive = this.sideAlive('curse').length;
+        if (schoolAlive === 0 && curseAlive === 0) this.#endRound(null, 'ko', null);
+        else if (schoolAlive === 0) this.#endRound(null, 'ko', 'curse');
+        else if (curseAlive === 0) this.#endRound(null, 'ko', 'school');
+      } else {
+        this.#endRound(null, 'ko');
+      }
+      return;
+    }
+    if (this.phase === 'end' || this.phase === 'team-swap') {
+      defender.downAnnounced = true;
+      defender.fsm.transition('ko');
+      if (this.phase === 'team-swap' && this.teamSwap
+        && !this.teamSwap.fallen.some((x) => x.slot === defender.slot)) {
+        const next = this.relayNext(defender.side);
+        this.events.push({ type: 'double-ko',
+          slots: [...this.teamSwap.fallen.map((x) => x.slot),
+            defender.slot] });
+        if (next) {
+          defender.queueState = 'down';
+          this.teamSwap.fallen.push({
+            slot: defender.slot, name: defender.name,
+            characterId: defender.characterId,
+            nextSlot: next.fighter.slot, nextName: next.fighter.name,
+            nextId: next.fighter.characterId, nextIndex: next.index,
+            side: defender.side,
+          });
+          this.teamSwap.winnerSlot = null;
+          this.events.push({ type: 'team-swap',
+            fallen: this.teamSwap.fallen, reason: 'ko', winnerSlot: null,
+            text: this.teamSwap.fallen.map((x) => x.characterId).join('+') });
+        } else {
+          const other = this.teamSwap.fallen[0];
+          this.teamSwap = null;
+          this.phase = 'fight';
+          this.#endRound(other ? other.nextSlot : null, 'ko');
+        }
+      }
+      if (this.phase === 'end' && this.winnerSlot) {
+        const winner = this.fighters[this.winnerSlot - 1];
+        if (winner && winner.hp <= 0) {
+          this.winnerSlot = null; this.winnerSide = null;
+          this.events.push({ type: 'double-ko',
+            slots: [winner.slot, defender.slot] });
+          this.events.push({ type: 'round-end', winnerSlot: null,
+            winnerSide: null, reason: 'ko' });
+        }
+      }
+      return;
+    }
     defender.downAnnounced = true;
     defender.skillId = null;
     defender.skillDef = null;

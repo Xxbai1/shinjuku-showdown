@@ -11,19 +11,19 @@ export const MEGUMI_SKILLS = {
   skill1: {
     id: 'megumi-divine-dog', kind: 'skill1', key: 'U',
     name: '玉犬・浑', nameEn: 'Divine Dog: Totality', icon: '犬',
-    description: '召唤玉犬・浑（耗20咒力）：独立追踪撕咬（58伤/口），持续12秒，可被击杀（520HP）。本体可同时移动普攻。',
+    description: '召唤玉犬・浑（耗20咒力）：独立追踪撕咬（67伤/口），持续12秒，可被击杀（520HP）。本体可同时移动普攻。',
     type: 'mechanic', cost: 20, cooldownTicks: 420,
     startup: 14, active: 2, recovery: 16, airAllowed: true,
-    damage: 58, botRange: 760,
+    damage: 67, botRange: 760,
     animation: 'skill', effect: 'megumi-divine-dog', sound: 'skill',
   },
   skill2: {
     id: 'megumi-nue', kind: 'skill2', key: 'I',
     name: '鵺', nameEn: 'Nue', icon: '鵺',
-    description: '召唤鵺（耗25咒力）：空中盘旋放雷电（62伤+麻痹减速），持续11秒，可被击杀（460HP）。',
+    description: '召唤鵺（耗25咒力）：空中盘旋放雷电（71伤+麻痹减速），持续11秒，可被击杀（460HP）。',
     type: 'mechanic', cost: 25, cooldownTicks: 480,
     startup: 14, active: 2, recovery: 16, airAllowed: true,
-    damage: 62, botRange: 760,
+    damage: 71, botRange: 760,
     animation: 'skill', effect: 'megumi-nue', sound: 'skill',
   },
   special: {

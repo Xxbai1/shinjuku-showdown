@@ -6,7 +6,7 @@ export const JOGO_SKILLS = {
     description: '火砾虫追踪爆裂，落点留下熔岩池灼伤减速；漏瑚站入熔岩回热量强化。',
     type: 'projectile', cost: 15, cooldownTicks: 120,
     startup: 12, active: 2, recovery: 15, airAllowed: true,
-    damage: 170, hitstun: 30, blockstun: 15, knockback: 7, launch: -6,
+    damage: 195, hitstun: 30, blockstun: 15, knockback: 7, launch: -6,
     projectile: { speed: 12, radius: 32, lifeTicks: 95, gravity: 0, spawnHeight: 100, explosionRadius: 100, homing: true, homingTurn: 0.045 },
     animation: 'skill', effect: 'jogo-ember-insects', sound: 'skill',
   },
@@ -16,7 +16,7 @@ export const JOGO_SKILLS = {
     description: '敌人脚下裂纹预警，延迟喷发岩浆柱并留下熔岩池。',
     type: 'mechanic', cost: 20, cooldownTicks: 175,
     startup: 11, active: 2, recovery: 16, airAllowed: true,
-    damage: 275, hitstun: 30, blockstun: 15, knockback: 8, launch: -8,
+    damage: 316, hitstun: 30, blockstun: 15, knockback: 8, launch: -8,
     animation: 'skill', effect: 'jogo-magma-fist', sound: 'skill',
   },
   special: {

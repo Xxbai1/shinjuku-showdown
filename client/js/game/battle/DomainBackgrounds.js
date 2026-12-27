@@ -22,6 +22,9 @@
  */
 
 const W = 2560; // v2.31 wider arena
+// v2.32.3 overscan: camera zoom-out / ultrawide reveals beyond the
+// arena; sky+floor extend so no black bars ever show.
+const OX = -1800; const OW = W + 3600; const OY = -1000;
 const H = 720;
 const GY = 620;
 
@@ -74,25 +77,26 @@ function bands(g, stops, yEnd, A) {
     const [color, y0] = stops[i];
     const y1 = i + 1 < stops.length ? stops[i + 1][1] : yEnd;
     fill(g, color, A);
-    g.fillRect(0, y0, W, y1 - y0 + 1);
+    g.fillRect(OX, i === 0 ? OY : y0, OW,
+      (i === 0 ? y1 - OY : y1 - y0) + 1);
   }
 }
 
 /** Opaque floor below the fighting plane with a readable ground line. */
 function floor(g, top, bottom, lineColor, A) {
   fill(g, bottom, A);
-  g.fillRect(0, GY, W, H - GY);
+  g.fillRect(OX, GY, OW, H - GY + 900);
   fill(g, top, A);
-  g.fillRect(0, GY, W, 16);
+  g.fillRect(OX, GY, OW, 16);
   stroke(g, 2.6, lineColor, 0.75 * A);
-  g.lineBetween(0, GY, W, GY);
+  g.lineBetween(OX, GY, OX + OW, GY);
 }
 
 function vignette(g, color, A) {
-  fill(g, color, 0.20 * A); g.fillRect(0, 0, W, 46);
-  fill(g, color, 0.20 * A); g.fillRect(0, H - 40, W, 40);
-  fill(g, color, 0.16 * A); g.fillRect(0, 0, 54, H);
-  fill(g, color, 0.16 * A); g.fillRect(W - 54, 0, 54, H);
+  fill(g, color, 0.20 * A); g.fillRect(OX, OY, OW, 46 - OY);
+  fill(g, color, 0.20 * A); g.fillRect(OX, H - 40, OW, 940);
+  fill(g, color, 0.16 * A); g.fillRect(OX, OY, 54 - OX, H - OY + 900);
+  fill(g, color, 0.16 * A); g.fillRect(W - 54, OY, OW - W + 54, H - OY + 900);
 }
 
 /** Rotated ellipse as a polygon (Phaser ellipses are axis-aligned). */

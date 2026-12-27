@@ -37,9 +37,16 @@ function openCourt(sim, slot = 1, charges = 4) {
   sim.fighters[slot - 1].energy.value = 100;
   cast(sim, slot, 'domain', 40);
   assert.equal(sim.phase, 'domain-cinematic', 'court cinematic');
-  sim.setInput(slot === 1 ? 2 : 1, {}, ['attack']);
-  step(sim, 5);
-  assert.equal(sim.phase, 'fight', 'court active');
+  // v2.32.3: unskippable + timer frozen during the cinematic.
+  const timeFrozen = sim.timeLeftTicks;
+  sim.setInput(slot === 1 ? 2 : 1, {}, ['attack', 'skill1']);
+  step(sim, 60);
+  assert.equal(sim.phase, 'domain-cinematic', 'court cinematic unskippable');
+  assert.equal(sim.timeLeftTicks, timeFrozen, 'timer frozen in cinematic');
+  for (let i = 0; i < 300 && sim.phase === 'domain-cinematic'; i += 1) {
+    step(sim, 1);
+  }
+  assert.equal(sim.phase, 'fight', 'court active after full cinematic');
 }
 
 // 1) Enemy domain cast INTO the court: coexist, court not cancelled.

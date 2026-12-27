@@ -293,7 +293,7 @@ export class ShinjukuStage {
     const GY = ARENA.groundY;
     const rand = seededRand(4242);
     if (this.mapId === 'shinjuku-ruins') {
-      g.fillStyle(0x140a08, 0.38); g.fillRect(0, 0, ARENA.width, ARENA.height);
+      g.fillStyle(0x140a08, 0.38); g.fillRect(-1800, -1000, ARENA.width + 3600, ARENA.height + 1900);
       // Collapsed slabs + leaning towers silhouettes.
       poly(g, [[60, GY], [300, GY - 190], [420, GY]], 0x0d0f1e, 0.92);
       poly(g, [[880, GY], [1060, GY - 240], [1240, GY]], 0x0d0f1e, 0.92);
@@ -303,9 +303,9 @@ export class ShinjukuStage {
         const x = rand() * ARENA.width; const y = 260 + rand() * 320;
         line(g, [[x, y], [x + (rand() - .5) * 70, y + 60 + rand() * 80]], 3, 0x05060f, 0.9);
       }
-      g.fillStyle(0xff8a5c, 0.13); g.fillRect(0, GY - 160, ARENA.width, 160);
+      g.fillStyle(0xff8a5c, 0.13); g.fillRect(-1800, GY - 160, ARENA.width + 3600, 160);
     } else if (this.mapId === 'underground') {
-      g.fillStyle(0x04120c, 0.78); g.fillRect(0, 0, ARENA.width, ARENA.height);
+      g.fillStyle(0x04120c, 0.78); g.fillRect(-1800, -1000, ARENA.width + 3600, ARENA.height + 1900);
       // Tunnel arches + pillars + pipes + hanging lights.
       for (let i = 0; i < 5; i += 1) {
         const x = 90 + i * 275;
@@ -316,22 +316,22 @@ export class ShinjukuStage {
       }
       g.fillStyle(0x0b241a, 1);
       for (const x of [0, 300, 610, 920, 1210]) g.fillRect(x, 120, 58, GY - 120);
-      g.lineStyle(12, 0x1d4a36, 1); g.lineBetween(0, 92, ARENA.width, 92);
-      g.lineStyle(7, 0x2a6b4e, 1); g.lineBetween(0, 122, ARENA.width, 122);
+      g.lineStyle(12, 0x1d4a36, 1); g.lineBetween(-1800, 92, ARENA.width + 1800, 92);
+      g.lineStyle(7, 0x2a6b4e, 1); g.lineBetween(-1800, 122, ARENA.width + 1800, 122);
       for (let x = 160; x < ARENA.width; x += 240) {
         g.lineStyle(3, 0x51ff9e, 0.8); g.lineBetween(x, 92, x, 150);
         g.fillStyle(0xbfffe0, 0.95); g.fillCircle(x, 162, 13);
         g.fillStyle(0x51ff9e, 0.16); g.fillCircle(x, 162, 58);
       }
-      g.fillStyle(0x071a12, 1); g.fillRect(0, GY, ARENA.width, 100);
-      g.lineStyle(3, 0x51ff9e, 0.5); g.lineBetween(0, GY, ARENA.width, GY);
+      g.fillStyle(0x071a12, 1); g.fillRect(-1800, GY, ARENA.width + 3600, 1000);
+      g.lineStyle(3, 0x51ff9e, 0.5); g.lineBetween(-1800, GY, ARENA.width + 1800, GY);
       for (let x = 60; x < ARENA.width; x += 120) {
         g.lineStyle(2.5, 0x51ff9e, 0.3); g.lineBetween(x, GY + 16, x + 64, GY + 16);
       }
     } else if (this.mapId === 'rooftop') {
       // Dusk sky wash + distant skyline below roof level + roof props.
-      g.fillStyle(0x2a1440, 0.42); g.fillRect(0, 0, ARENA.width, GY);
-      g.fillStyle(0xff9a5c, 0.20); g.fillRect(0, GY - 260, ARENA.width, 260);
+      g.fillStyle(0x2a1440, 0.42); g.fillRect(-1800, -1000, ARENA.width + 3600, GY + 1000);
+      g.fillStyle(0xff9a5c, 0.20); g.fillRect(-1800, GY - 260, ARENA.width + 3600, 260);
       g.fillStyle(0xffe9b0, 0.9); g.fillCircle(1080, 150, 44);
       g.fillStyle(0x14102e, 0.95);
       let x = -20;
@@ -348,8 +348,8 @@ export class ShinjukuStage {
         x += w + 14;
       }
       // Roof floor + parapet + water tower + antenna.
-      g.fillStyle(0x1b1e33, 1); g.fillRect(0, GY, ARENA.width, 100);
-      g.lineStyle(4, 0xc792ff, 0.65); g.lineBetween(0, GY, ARENA.width, GY);
+      g.fillStyle(0x1b1e33, 1); g.fillRect(-1800, GY, ARENA.width + 3600, 1000);
+      g.lineStyle(4, 0xc792ff, 0.65); g.lineBetween(-1800, GY, ARENA.width + 1800, GY);
       g.fillStyle(0x232742, 1); g.fillRect(70, GY - 118, 130, 118);
       poly(g, [[60, GY - 118], [135, GY - 172], [210, GY - 118]], 0x2d3157, 1);
       g.lineStyle(6, 0x0d0f22, 1); g.lineBetween(1150, GY, 1150, GY - 270);
@@ -383,7 +383,7 @@ export class ShinjukuStage {
     const rand = seededRand(777 + stage * 131);
     // Overall oppressive tone grows with stage.
     g.fillStyle(0x0a0614, stage * 0.055);
-    g.fillRect(0, 0, ARENA.width, ARENA.height);
+    g.fillRect(-1800, -1000, ARENA.width + 3600, ARENA.height + 1900);
     // Facade cracks + broken windows multiply.
     for (let i = 0; i < stage * 14; i += 1) {
       const x = rand() * ARENA.width;
@@ -468,10 +468,13 @@ export class ShinjukuStage {
       [0x05060f, 0], [0x0a0d26, 120], [0x141038, 250],
       [0x241243, 380], [0x3a1738, 490], [0x54203a, 570],
     ];
+    // v2.32.3 overscan sky: extends past arena on every side so
+    // zoom-out/ultrawide never shows black bars.
     bands.forEach(([color, y], i) => {
       const next = i + 1 < bands.length ? bands[i + 1][1] : GY;
       g.fillStyle(color, 1);
-      g.fillRect(0, y, W, next - y + 1);
+      g.fillRect(-1800, i === 0 ? -1000 : y, W + 3600,
+        (i === 0 ? next + 1000 : next - y) + 1);
     });
     // Ember glow behind the skyline (fires across Shinjuku).
     g.fillStyle(0xff6a3c, 0.13);
@@ -567,12 +570,12 @@ export class ShinjukuStage {
 
     // ---- Ground: cracked asphalt ---------------------------------------
     g.fillStyle(0x14121f, 1);
-    g.fillRect(0, GY, W, ARENA.height - GY);
+    g.fillRect(-1800, GY, W + 3600, ARENA.height - GY + 900);
     g.fillStyle(0x1c1a2a, 1);
-    g.fillRect(0, GY, W, 26);
+    g.fillRect(-1800, GY, W + 3600, 26);
     // Sidewalk edge + worn lane markings.
     g.fillStyle(0x2a2838, 1);
-    g.fillRect(0, GY, W, 7);
+    g.fillRect(-1800, GY, W + 3600, 7);
     for (let x = 30; x < W; x += 118) {
       g.fillStyle(0xd8d2b8, 0.28);
       g.fillRect(x, GY + 44, 62, 5);

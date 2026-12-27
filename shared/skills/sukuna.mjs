@@ -8,11 +8,11 @@ export const SUKUNA_SKILLS = {
   skill1: {
     id: 'sukuna-dismantle', kind: 'skill1', key: 'U',
     name: '解', nameEn: 'Dismantle', icon: '解',
-    description: '四道斩击依次从上/下/左/右斩向锁定位置，十字围杀：每道28伤，四道全中112伤，命中流血3秒（每0.5秒7伤）。可空中释放，瞬步可躲、防御可挡（挡住不流血）。',
+    description: '四道斩击依次从上/下/左/右斩向锁定位置，十字围杀：每道32伤，四道全中128伤，命中流血3秒（每0.5秒7伤）。可空中释放，瞬步可躲、防御可挡（挡住不流血）。',
     type: 'projectile', cost: 15, cooldownTicks: 94,
     startup: 9, active: 2, recovery: 30, airAllowed: true,
     // damage = per-slash (4 slashes, see projectile.crossSlash)
-    damage: 28, hitstun: 16, blockstun: 9, knockback: 2.2, launch: 0,
+    damage: 32, hitstun: 16, blockstun: 9, knockback: 2.2, launch: 0,
     projectile: {
       speed: 17, radius: 34, lifeTicks: 30, gravity: 0, spawnHeight: 96,
       crossSlash: { offset: 300, staggerTicks: 9 },
@@ -22,14 +22,14 @@ export const SUKUNA_SKILLS = {
   skill2: {
     id: 'sukuna-cleave', kind: 'skill2', key: 'I',
     name: '捌', nameEn: 'Cleave', icon: '捌',
-    description: '五斩螺旋锁定：追踪斩击弧命中后五道斩击依次斩入（每道34伤），最后一斩引爆全部斩印（每层+24伤），命中流血3秒（每0.5秒7伤）。替身可断锁定，空中也能释放。',
+    description: '五斩螺旋锁定：追踪斩击弧命中后五道斩击依次斩入（每道39伤），最后一斩引爆全部斩印（每层+28伤），命中流血3秒（每0.5秒7伤）。替身可断锁定，空中也能释放。',
     type: 'projectile', cost: 20, cooldownTicks: 189,
     startup: 10, active: 2, recovery: 16, airAllowed: true,
-    damage: 170, hitstun: 26, blockstun: 12, knockback: 4.5, launch: 0,
+    damage: 195, hitstun: 26, blockstun: 12, knockback: 4.5, launch: 0,
     projectile: {
       speed: 11.5, radius: 48, lifeTicks: 140, gravity: 0,
       spawnHeight: 96, homing: true, homingTurn: 0.062,
-      cleaveSequence: { slashes: 5, perSlash: 34, intervalTicks: 8, markDetonatePer: 24 },
+      cleaveSequence: { slashes: 5, perSlash: 39, intervalTicks: 8, markDetonatePer: 28 },
     },
     animation: 'cleave', effect: 'homing-slash', sound: 'cleave',
   },

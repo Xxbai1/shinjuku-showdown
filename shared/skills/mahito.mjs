@@ -6,7 +6,7 @@ export const MAHITO_SKILLS = {
     description: '伸长手臂抓取拉近敌人，积2层灵魂刻印。刻印使敌人架势回复变慢、技能耗蓝增加（上限5层）。',
     type: 'melee', cost: 15, cooldownTicks: 113,
     startup: 11, active: 2, recovery: 14, airAllowed: true,
-    damage: 160, hitstun: 30, blockstun: 15, knockback: 5, launch: -3,
+    damage: 184, hitstun: 30, blockstun: 15, knockback: 5, launch: -3,
     hitbox: { x: 84, y: -100, w: 140, h: 100 },
     animation: 'skill', effect: 'mahito-soul-hand', sound: 'skill',
   },
@@ -16,7 +16,7 @@ export const MAHITO_SKILLS = {
     description: '放出真人分身假身停留场上（可被打爆，爆裂灵魂冲击）；再按此键与分身瞬间换位。',
     type: 'mechanic', cost: 20, cooldownTicks: 195,
     startup: 13, active: 2, recovery: 18, airAllowed: true,
-    damage: 180, hitstun: 30, blockstun: 15, knockback: 7, launch: -6,
+    damage: 207, hitstun: 30, blockstun: 15, knockback: 7, launch: -6,
     animation: 'skill', effect: 'mahito-transfigured-human', sound: 'skill',
   },
   special: {

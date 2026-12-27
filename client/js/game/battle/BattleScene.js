@@ -229,7 +229,11 @@ export class BattleScene extends PhaserScene {
   }
 
   resetFx() {
-    for (const fx of this.effects) if (fx.text) fx.text.destroy();
+    for (const fx of this.effects) {
+      if (fx.text) fx.text.destroy();
+      if (fx.shadow) fx.shadow.destroy();
+      for (const g of fx.ghosts || []) g.destroy();
+    }
     this.effects = [];
     this.freezeUntil = 0;
     this.domainVisual = null;
@@ -772,11 +776,13 @@ export class BattleScene extends PhaserScene {
                 'yuki-star-limit']
                 .includes(event.skillId);
               this.spawnDamageNumber(event.x, event.y - 190,
-                notDomain ? (event.name || '') : '领域展开', true);
+                notDomain ? (event.name || '') : '领域展开', true,
+                null, { tier: 'manga', dir: event.facing || 1 });
             } else if (ULTIMATES[event.skillId]) {
               // 奥义专属字幕台词 + 技能名特写
               const ult = ULTIMATES[event.skillId];
-              this.spawnDamageNumber(event.x, event.y - 226, ult.line, true);
+              this.spawnDamageNumber(event.x, event.y - 226, ult.line,
+                true, null, { tier: 'manga', dir: event.facing || 1 });
               this.manga.showCutIn(ult.characterId, event.name || '');
               this.manga.panelSplit(ult.colors[0]);
             } else {
@@ -1648,12 +1654,13 @@ export class BattleScene extends PhaserScene {
   }
 
   /**
-   * Manga damage numbers (v2.32.2): thick-stroke italic numerals with
-   * a pop-in scale, drifting along the knockback direction and
-   * spawning beside the defender so the body stays readable.
+   * Manga damage numbers (v2.32.3, shrunk per Le): thick-stroke
+   * italic numerals with a pop-in scale, spawning up-and-beside the
+   * defender (never on the body) and drifting away along the
+   * knockback direction so fighters stay readable.
    * Tiers: dot (持续伤害小字) < normal < heavy < crit < blackflash
-   * (红黑大字); label = skill/status callouts. opts: {tier, dir,
-   * launched}. Plain `-N` strings default to the dot tier.
+   * (红黑字, no longer oversized); label = skill/status callouts.
+   * opts: {tier, dir, launched}. Plain `-N` strings default to dot.
    */
   spawnDamageNumber(x, y, damage, heavy, color, opts = {}) {
     const label = String(damage);
@@ -1662,23 +1669,28 @@ export class BattleScene extends PhaserScene {
       || (!numeric ? 'label' : !heavy && label.startsWith('-') ? 'dot'
         : heavy ? 'heavy' : 'normal');
     const TIERS = {
-      dot: { size: 20, fill: ['#ffffff', '#b8c4d8'], stroke: 4, pop: 1.15, decay: 0.03, alpha: 0.88 },
-      normal: { size: 36, fill: ['#ffffff', '#ffd94d'], stroke: 7, pop: 1.4, decay: 0.02, alpha: 1 },
-      heavy: { size: 50, fill: ['#fff6d8', '#ff9a1f'], stroke: 9, pop: 1.55, decay: 0.016, alpha: 1 },
-      crit: { size: 60, fill: ['#ffe14d', '#ff2038'], stroke: 11, pop: 1.7, decay: 0.013, alpha: 1 },
-      blackflash: { size: 66, fill: ['#ff5a6e', '#c4001d'], stroke: 13, pop: 1.85, decay: 0.011, alpha: 1 },
-      label: { size: heavy ? 42 : 30, fill: ['#ffffff', '#ffd94d'], stroke: 8, pop: 1.35, decay: 0.016, alpha: 1 },
+      dot: { size: 16, fill: ['#ffffff', '#b8c4d8'], stroke: 3, pop: 1.1, decay: 0.034, alpha: 0.85 },
+      normal: { size: 28, fill: ['#ffffff', '#ffd94d'], stroke: 5, pop: 1.25, decay: 0.024, alpha: 1 },
+      heavy: { size: 38, fill: ['#fff6d8', '#ff9a1f'], stroke: 7, pop: 1.35, decay: 0.02, alpha: 1 },
+      crit: { size: 44, fill: ['#ffe14d', '#ff2038'], stroke: 8, pop: 1.45, decay: 0.017, alpha: 1 },
+      blackflash: { size: 46, fill: ['#ff5a6e', '#c4001d'], stroke: 9, pop: 1.5, decay: 0.015, alpha: 1 },
+      label: { size: heavy ? 32 : 24, fill: ['#ffffff', '#ffd94d'], stroke: 6, pop: 1.2, decay: 0.02, alpha: 1 },
+      // v2.32.3 manga big-text (奥义台词/领域展开/技能名): slanted
+      // thick-stroke, slam pop, red/blue chromatic offset ghosts.
+      manga: { size: 46, fill: ['#ffffff', '#ffd94d'], stroke: 10, pop: 1.9, decay: 0.013, alpha: 1 },
     };
     const st = TIERS[tier] || TIERS.normal;
     const dir = opts.dir || (Math.random() < 0.5 ? -1 : 1);
-    // Cap simultaneous numerals: oldest dot/normal goes first.
+    // Cap simultaneous numerals (v2.32.3: 26 -> 14, less clutter):
+    // oldest dot/normal goes first.
     const alive = this.effects.filter((fx) => fx.kind === 'damage');
-    if (alive.length >= 26) {
+    if (alive.length >= 14) {
       const victim = alive.find((fx) => fx.tier === 'dot' || fx.tier === 'normal')
         || alive[0];
       victim.life = 0;
       if (victim.text) victim.text.destroy();
       if (victim.shadow) victim.shadow.destroy();
+      for (const g of victim.ghosts || []) g.destroy();
     }
     const style = {
       fontFamily: '"Arial Black", "Microsoft YaHei", sans-serif',
@@ -1697,7 +1709,11 @@ export class BattleScene extends PhaserScene {
       strokeThickness: st.stroke + 5,
     }).setOrigin(0.5).setDepth(4);
     const text = this.add.text(0, 0, label, style)
-      .setOrigin(0.5).setDepth(4);
+      .setOrigin(0.5).setDepth(5);
+    // 红蓝错位: chromatic ghost layers behind manga big-text.
+    const ghosts = tier === 'manga' ? ['#ff2038', '#2e9bff'].map((c) =>
+      this.add.text(0, 0, label, { ...style, color: c, stroke: c,
+        strokeThickness: st.stroke + 2 }).setOrigin(0.5).setDepth(4)) : [];
     if (!color) {
       try {
         const grad = text.context.createLinearGradient(0, 0, 0, st.size);
@@ -1706,29 +1722,43 @@ export class BattleScene extends PhaserScene {
         text.setFill(grad);
       } catch { /* flat color fallback */ }
     }
-    const drift = tier === 'dot' ? 0.5
-      : (opts.launched ? 3.4 : heavy ? 2.4 : 1.5);
+    const drift = tier === 'dot' ? 0.9
+      : (opts.launched ? 4.2 : heavy ? 3.1 : 2.1);
+    // v2.32.3 placement: well clear of the body — numeric tiers sit
+    // up-and-beside the head and drift outward; labels lift clear too.
+    const sideX = tier === 'dot' ? 38 : tier === 'label' ? 56
+      : tier === 'manga' ? 0 : 74;
+    const liftY = tier === 'dot' ? 26 : tier === 'label' ? 34
+      : tier === 'manga' ? 18 : 52;
+    if (tier === 'manga' && this.manga) {
+      // 撕裂感: speed lines + ink shards burst as the text slams in.
+      this.manga.speedLines(x, y - liftY, { color: 0xffffff, intensity: 1.5, inward: true });
+      this.manga.inkBurst(x, y - liftY, { intensity: 1.3 });
+      if (this.camera) this.camera.addImpact(0.35); // 砸入震屏
+    }
     this.effects.push({
       kind: 'damage', tier,
-      x: x + dir * (tier === 'dot' ? 26 : 44), // beside the body, not on it
-      y, vx: dir * drift + (Math.random() - 0.5) * 0.8,
-      vy: tier === 'dot' ? -1.7 : -(3.1 + (heavy ? 0.9 : 0)),
-      life: 1, decay: st.decay, text, shadow,
+      x: x + dir * sideX,
+      y: y - liftY, vx: dir * drift + (Math.random() - 0.5) * 0.8,
+      vy: tier === 'dot' ? -2.1 : -(3.8 + (heavy ? 0.9 : 0)),
+      life: 1, decay: st.decay, text, shadow, ghosts,
       age: 0, pop: st.pop, baseAlpha: st.alpha,
-      tilt: dir * (0.05 + Math.random() * 0.06),
+      tilt: tier === 'manga' ? -0.055
+        : dir * (0.05 + Math.random() * 0.06),
     });
   }
 
   /**
    * Combo total: one aggregated numeral per attacker, updated in
-   * place as the combo grows (no per-hit spam), parked up-and-away
-   * from the defender so it never covers either fighter.
+   * place as the combo grows (no per-hit spam), parked far up-and-
+   * away toward the screen edge (v2.32.3) so it never covers
+   * either fighter.
    */
   spawnComboTotal(event) {
     if (!this.comboTotals) this.comboTotals = {};
     const dir = event.dir || 1;
-    const x = event.x + dir * 118;
-    const y = event.y - 168;
+    const x = event.x + dir * 186;
+    const y = event.y - 226;
     const label = `${event.comboCount}连 ${event.comboDamage}`;
     const existing = this.comboTotals[event.attackerSlot];
     if (existing && existing.life > 0 && existing.text) {
@@ -1736,7 +1766,7 @@ export class BattleScene extends PhaserScene {
       if (existing.shadow) existing.shadow.setText(label);
       existing.x = x; existing.y = y;
       existing.life = 1; existing.age = 0;
-      existing.pop = 1.3 + Math.min(0.5, event.comboCount * 0.05);
+      existing.pop = 1.15 + Math.min(0.3, event.comboCount * 0.03);
       return;
     }
     this.spawnDamageNumber(x, y, label, event.comboCount >= 5, '#ffe14d',
@@ -1939,8 +1969,9 @@ export class BattleScene extends PhaserScene {
    * courtroom rises (domain background), Judgeman scales tilt,
    * 「领域展开・诛伏赐死」 title, charge-reading + rules subtitles,
    * gavel-strike freeze. Driven purely by snapshot tick/charges so
-   * both players and spectators see the identical sequence; any
-   * press skips for everyone (server-side).
+   * both players and spectators see the identical sequence.
+   * v2.32.3: FULLSCREEN screen-space overlay, UNSKIPPABLE, battle
+   * timer + domain duration frozen server-side until it ends.
    */
   #drawDomainCinematic(state) {
     if (!this.cineTexts) this.cineTexts = {};
@@ -1959,9 +1990,12 @@ export class BattleScene extends PhaserScene {
     }
     const cine = state.domainCinematic;
     const k = Math.min(1, (state.phaseTick || 0) / (cine.totalTicks || 270));
-    const scale = this.camScale ?? this.viewScale;
-    const cx = (this.camOx ?? this.offsetX) + 640 * scale;
-    const top = (this.camOy ?? this.offsetY);
+    // Fullscreen: anchor to the viewport (1280x720 logical), NOT the
+    // world camera, so the courtroom presentation fills the screen
+    // while the camera keeps both fighters framed underneath.
+    const scale = this.viewScale;
+    const cx = this.offsetX + 640 * scale;
+    const top = this.offsetY;
     const fade = Math.min(1, k * 6) * (k > 0.93 ? (1 - k) / 0.07 : 1);
     // Letterbox bars (screen-space text bands).
     const barTop = mk('barTop', { fontFamily: 'Arial', fontSize: '10px',
@@ -1971,20 +2005,36 @@ export class BattleScene extends PhaserScene {
     for (const [bar, yy] of [[barTop, 26], [barBot, 694]]) {
       bar.setText(' '.repeat(220));
       bar.setPosition(cx, top + yy * scale);
-      bar.setScale(scale * 1.6, scale * 4.6);
+      bar.setScale(scale * 2.2, scale * 4.6); // full-width letterbox
       bar.setAlpha(0.92 * fade);
       bar.setVisible(true);
     }
     // Title beats.
     const title = mk('title', { fontFamily: 'Arial, sans-serif',
-      fontSize: '76px', fontStyle: 'bold', color: '#ffe89a',
+      fontSize: '88px', fontStyle: 'bold', color: '#ffe89a',
       stroke: '#1c1206', strokeThickness: 10, align: 'center' });
     const titleText = k < 0.16 ? '领 域 展 开'
       : '领域展开・诛伏赐死';
     if (title.text !== titleText) title.setText(titleText);
     const titleIn = Math.min(1, Math.max(0, (k - 0.1) / 0.12));
-    title.setPosition(cx, top + (150 - (1 - titleIn) * 46) * scale);
-    title.setScale(scale * (0.8 + titleIn * 0.34));
+    const titleY = top + (150 - (1 - titleIn) * 46) * scale;
+    const titleScale = scale * (0.8 + titleIn * 0.34);
+    // 红蓝错位 ghosts behind the fullscreen court title.
+    for (const [key, col, off] of [['titleR', '#ff2038', -6],
+      ['titleB', '#2e9bff', 6]]) {
+      const ghost = mk(key, { fontFamily: 'Arial, sans-serif',
+        fontSize: '88px', fontStyle: 'italic bold', color: col,
+        stroke: col, strokeThickness: 10, align: 'center' });
+      if (ghost.text !== titleText) ghost.setText(titleText);
+      ghost.setPosition(cx + off * scale, titleY);
+      ghost.setScale(titleScale);
+      ghost.setRotation(-0.03);
+      ghost.setAlpha(fade * Math.min(1, k * 8) * 0.7);
+      ghost.setVisible(true);
+    }
+    title.setPosition(cx, titleY);
+    title.setScale(titleScale);
+    title.setRotation(-0.03);
     title.setAlpha(fade * Math.min(1, k * 8));
     title.setVisible(true);
     // Subtitle beats: charge reading -> rules -> gavel freeze.
@@ -2021,12 +2071,12 @@ export class BattleScene extends PhaserScene {
     pips.setScale(scale);
     pips.setAlpha(fade * Math.min(1, Math.max(0, (k - 0.2) / 0.1)));
     pips.setVisible(true);
-    // Skip hint.
+    // Unskippable notice (v2.32.3): no skip hint anymore.
     const hint = mk('hint', { fontFamily: 'Arial, sans-serif',
       fontSize: '19px', color: '#cfd6ff',
       stroke: '#0a0c1c', strokeThickness: 4, align: 'center' });
-    if (hint.text !== '按任意键跳过长动画（全员同步）') {
-      hint.setText('按任意键跳过长动画（全员同步）');
+    if (hint.text !== '审判演出中 · 计时冻结') {
+      hint.setText('审判演出中 · 计时冻结');
     }
     hint.setPosition(cx, top + 664 * scale);
     hint.setScale(scale);
@@ -2305,19 +2355,30 @@ export class BattleScene extends PhaserScene {
         const scale = cam * popScale * fadeScale;
         const tilt = (fx.tilt || 0) * Math.max(0.35, 1 - fx.age / 26);
         fx.text.setPosition(sx, sy);
-        fx.text.setScale(scale * 1.12, scale); // slight horizontal stretch
+        fx.text.setScale(scale * 1.06, scale); // slight horizontal stretch
         fx.text.setRotation(tilt);
         fx.text.setAlpha(Math.max(0,
           Math.min(1, fx.life * 1.7)) * (fx.baseAlpha ?? 1));
         if (fx.shadow) {
-          fx.shadow.setPosition(sx + 3.5 * cam, sy + 4 * cam);
-          fx.shadow.setScale(scale * 1.12, scale);
+          fx.shadow.setPosition(sx + 2.5 * cam, sy + 3 * cam);
+          fx.shadow.setScale(scale * 1.06, scale);
           fx.shadow.setRotation(tilt);
           fx.shadow.setAlpha(fx.text.alpha * 0.9);
         }
+        // Chromatic ghosts: offset widens on slam, settles to a
+        // tight red/blue fringe (撕裂错位).
+        (fx.ghosts || []).forEach((ghost, gi) => {
+          const off = (gi === 0 ? -1 : 1)
+            * (3 + Math.max(0, 10 - fx.age) * 1.1) * cam;
+          ghost.setPosition(sx + off, sy + (gi === 0 ? -2 : 2) * cam);
+          ghost.setScale(scale * 1.06, scale);
+          ghost.setRotation(tilt);
+          ghost.setAlpha(fx.text.alpha * 0.75);
+        });
         if (fx.life <= 0) {
           fx.text.destroy();
           if (fx.shadow) fx.shadow.destroy();
+          for (const g of fx.ghosts || []) g.destroy();
         }
       }
     }
@@ -2390,6 +2451,27 @@ export class BattleScene extends PhaserScene {
       this.mangaG.clear();
       this.manga.update();
       this.manga.draw(this.mangaG, time);
+      // 奥义技能名特写字: slanted thick-stroke + red/blue offset.
+      const cl = this.manga.cutInLabel;
+      if (!this.cutInTexts) {
+        const mkT = (color, stroke, depth) => this.add.text(0, 0, '', {
+          fontFamily: '"Arial Black", "Microsoft YaHei", sans-serif',
+          fontStyle: 'italic bold', fontSize: '44px',
+          color, stroke, strokeThickness: 9, align: 'center',
+        }).setOrigin(0.5).setDepth(depth);
+        this.cutInTexts = [mkT('#ff2038', '#ff2038', 5),
+          mkT('#2e9bff', '#2e9bff', 5), mkT('#ffffff', '#0a0c1c', 6)];
+      }
+      const showLabel = Boolean(cl && cl.text && this.manga.cutIn);
+      this.cutInTexts.forEach((txt, i) => {
+        txt.setVisible(showLabel);
+        if (!showLabel) return;
+        if (txt.text !== cl.text) txt.setText(cl.text);
+        const off = (i - 1) * 5;
+        txt.setPosition(cl.x + off, cl.y + (i - 1) * 2);
+        txt.setRotation(-0.055);
+        txt.setAlpha((cl.alpha ?? 1) * (i === 2 ? 1 : 0.75));
+      });
       // Black Flash timing ring: shrinks onto the target moment.
       for (const f of state.fighters) {
         const inTicks = f.buffs?.blackFlashInTicks;

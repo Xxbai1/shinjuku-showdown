@@ -19,5 +19,5 @@
     "test": "node tests/keybinds.test.mjs && node tests/normals.test.mjs && node tests/court.test.js && node tests/smoke.test.js && node tests/battle.test.js && node tests/bots.test.js"
   },
   "type": "commonjs",
-  "version": "2.32.2-yuji-armor"
+  "version": "2.32.3-damage-ui"
 }

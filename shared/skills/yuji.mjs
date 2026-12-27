@@ -12,12 +12,12 @@ export const YUJI_SKILLS = {
   skill2: {
     id: 'yuji-blood-edge', kind: 'skill2', key: 'I',
     name: '血刃', nameEn: 'Blood Edge', icon: '血',
-    description: '赤血操术・穿血：凝血0.45秒甩出贯穿血刃（210伤，穿透敌人），飞行中再按I引爆血刃造成范围血爆（140伤）。凝血期间可被打断。',
+    description: '赤血操术・穿血：凝血0.45秒甩出贯穿血刃（241伤，穿透敌人），飞行中再按I引爆血刃造成范围血爆（161伤）。凝血期间可被打断。',
     type: 'projectile', cost: 20, cooldownTicks: 189,
     startup: 27, active: 2, recovery: 16, airAllowed: true,
-    damage: 210, hitstun: 30, blockstun: 15, knockback: 7, launch: -6,
+    damage: 241, hitstun: 30, blockstun: 15, knockback: 7, launch: -6,
     projectile: { speed: 16.5, radius: 34, lifeTicks: 95, gravity: 0, spawnHeight: 100,
-      piercing: true, bloodDetonate: { radius: 175, damage: 140 } },
+      piercing: true, bloodDetonate: { radius: 175, damage: 161 } },
     animation: 'blood-edge-cast', effect: 'yuji-blood-edge', sound: 'skill',
   },
   special: {

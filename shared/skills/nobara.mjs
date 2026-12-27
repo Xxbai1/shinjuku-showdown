@@ -9,19 +9,19 @@ export const NOBARA_SKILLS = {
   skill1: {
     id: 'nobara-nails', kind: 'skill1', key: 'U',
     name: '飞钉', nameEn: 'Flying Nails', icon: '钉',
-    description: '挥锤射出三枚咒钉（每枚55伤，耗15咒力，可空中）：每枚命中附加1层咒钉印记。',
+    description: '挥锤射出三枚咒钉（每枚63伤，耗15咒力，可空中）：每枚命中附加1层咒钉印记。',
     type: 'mechanic', cost: 15, cooldownTicks: 204,
     startup: 11, active: 2, recovery: 16, airAllowed: true,
-    damage: 55, botRange: 820,
+    damage: 63, botRange: 820,
     animation: 'skill', effect: 'nobara-nails', sound: 'skill',
   },
   skill2: {
     id: 'nobara-hairpin', kind: 'skill2', key: 'I',
     name: '簪', nameEn: 'Hairpin', icon: '簪',
-    description: '引爆场上全部咒钉印记（耗25咒力）：每枚独立65伤并击飞，消耗全部印记。无印记时空放。',
+    description: '引爆场上全部咒钉印记（耗25咒力）：每枚独立75伤并击飞，消耗全部印记。无印记时空放。',
     type: 'mechanic', cost: 25, cooldownTicks: 324,
     startup: 13, active: 2, recovery: 18, airAllowed: true,
-    damage: 65, botRange: 9999,
+    damage: 75, botRange: 9999,
     animation: 'skill', effect: 'nobara-hairpin', sound: 'skill',
   },
   special: {

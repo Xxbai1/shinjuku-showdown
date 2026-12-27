@@ -6,7 +6,7 @@ export const KENJAKU_SKILLS = {
     description: '轮换召唤咒灵：眼球射线/鳗鱼缠绕减速/面具扑咬/多眼自爆，最多同时2只独立行动。',
     type: 'mechanic', cost: 15, cooldownTicks: 120,
     startup: 12, active: 2, recovery: 15, airAllowed: true,
-    damage: 160, hitstun: 30, blockstun: 15, knockback: 7, launch: -6,
+    damage: 184, hitstun: 30, blockstun: 15, knockback: 7, launch: -6,
     animation: 'skill', effect: 'kenjaku-gravity-wave', sound: 'skill',
   },
   skill2: {
@@ -15,7 +15,7 @@ export const KENJAKU_SKILLS = {
     description: '指挥场上咒灵同时扑向敌人集火；再按此键引爆全部咒灵范围伤害并返还储备。',
     type: 'mechanic', cost: 20, cooldownTicks: 195,
     startup: 12, active: 2, recovery: 17, airAllowed: true,
-    damage: 220, hitstun: 30, blockstun: 15, knockback: 6, launch: -5,
+    damage: 253, hitstun: 30, blockstun: 15, knockback: 6, launch: -5,
     animation: 'skill', effect: 'kenjaku-cursed-spirit', sound: 'skill',
   },
   special: {

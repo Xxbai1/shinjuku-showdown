@@ -3389,7 +3389,9 @@ export class SkillEffects {
       const [color, y0] = skyBands[i];
       const y1 = i + 1 < skyBands.length ? skyBands[i + 1][1] : gy;
       g.fillStyle(color, a);
-      g.fillRect(0, y0, W, y1 - y0 + 1);
+      // v2.32.3 overscan: no black bars on zoom-out/ultrawide.
+      g.fillRect(-1800, i === 0 ? -1000 : y0, W + 3600,
+        (i === 0 ? y1 + 1000 : y1 - y0) + 1);
     }
     // Pale dawn-glow low on the horizon behind the sword plain.
     g.fillStyle(0xd9c8ff, 0.09 * a);
@@ -3476,9 +3478,9 @@ export class SkillEffects {
     g.fillEllipse(ARENA.width / 2, gy - 3, ARENA.width, 30);
     // --- Mirror ground below the fighting plane.
     g.fillStyle(0x0a0618, a);
-    g.fillRect(0, gy, W, H - gy);
+    g.fillRect(-1800, gy, W + 3600, H - gy + 900);
     g.fillStyle(0x2e1660, 0.55 * a);
-    g.fillRect(0, gy, W, 12);
+    g.fillRect(-1800, gy, W + 3600, 12);
     g.lineStyle(2.4, 0xd9c8ff, 0.65 * a);
     g.lineBetween(0, gy, W, gy);
     // Reflection streaks shimmering on the mirror.

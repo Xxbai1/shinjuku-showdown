@@ -441,7 +441,7 @@ function skillTests() {
   assert.ok(bloodSpawnTick >= 27 && bloodSpawnTick <= 32,
     `blood blade fires right after 0.45s (stateTick=${bloodSpawnTick})`);
   assert.ok(bloodHit, 'blood blade connects');
-  assert.ok(bloodHit.damage >= 205 && bloodHit.damage <= 225,
+  assert.ok(bloodHit.damage >= 235 && bloodHit.damage <= 260,
     `blood blade pierce damage 210 (dealt ${bloodHit.damage} with modifiers)`);
   assert.ok(sukunaHp - sim.fighters[1].hp >= 200, 'blood blade removes ~210 HP');
   // Interrupted mid-condensation: blade never forms.
@@ -1049,7 +1049,7 @@ async function jogoTests() {
   };
   let r = cast('skill1', 70); // U 火山弹 170 x1.06
   assert.ok(r.evs.some((e) => e.type === 'skill-start' && e.skillId === 'jogo-ember-insects'), 'jogo U casts');
-  assert.ok(r.dealt >= 170 && r.dealt <= 260, `jogo U homing+pool damage, got ${r.dealt}`);
+  assert.ok(r.dealt >= 195 && r.dealt <= 300, `jogo U homing+pool damage, got ${r.dealt}`);
   assert.ok(r.sim.lavaPools.length >= 1, 'jogo U leaves lava pool');
   r = cast('skill2', 90); // I 地底喷发延迟柱 240 x1.06
   assert.ok(r.evs.some((e) => e.type === 'skill-start' && e.skillId === 'jogo-magma-fist'), 'jogo I casts');
@@ -1097,13 +1097,13 @@ async function kashimoTests() {
   };
   let r = cast('skill1', 70); // U 电荷标记 150 x1.03
   assert.ok(r.evs.some((e) => e.type === 'skill-start' && e.skillId === 'kashimo-lightning-staff'), 'kashimo U casts');
-  assert.ok(r.dealt >= 145 && r.dealt <= 158, `kashimo U damage ~149, got ${r.dealt}`);
+  assert.ok(r.dealt >= 167 && r.dealt <= 182, `kashimo U damage ~172, got ${r.dealt}`);
   assert.ok(r.evs.some((e) => e.type === 'kashimo-charge-mark'), 'U brands charge mark');
   assert.ok((r.sim.fighters[0].status.get('charge')?.stackCount || 0) >= 2,
     'kashimo U hit builds charge');
   r = cast('skill2', 70); // I 雷电贯穿 230 x1.03
   assert.ok(r.evs.some((e) => e.type === 'skill-start' && e.skillId === 'kashimo-electric-discharge'), 'kashimo I casts');
-  assert.ok(r.dealt >= 225 && r.dealt <= 240, `kashimo I damage ~232, got ${r.dealt}`);
+  assert.ok(r.dealt >= 259 && r.dealt <= 276, `kashimo I damage ~267, got ${r.dealt}`);
   r = cast('special', 80); // L 电荷释放 320 x1.03 (no stacks banked)
   assert.ok(r.evs.some((e) => e.type === 'skill-start' && e.skillId === 'kashimo-thunder-dash'), 'kashimo L casts');
   assert.ok(r.dealt >= 320 && r.dealt <= 342, `kashimo L damage ~330, got ${r.dealt}`);
@@ -1213,7 +1213,7 @@ async function mahitoTests() {
   };
   let r = cast('skill1', 60); // U 延展之臂 160 x0.99
   assert.ok(r.evs.some((e) => e.type === 'skill-start' && e.skillId === 'mahito-soul-hand'), 'mahito U casts');
-  assert.ok(r.dealt >= 150 && r.dealt <= 168, `mahito U damage ~158, got ${r.dealt}`);
+  assert.ok(r.dealt >= 173 && r.dealt <= 193, `mahito U damage ~182, got ${r.dealt}`);
   assert.ok((r.sim.fighters[0].status.get('soul-form')?.stackCount || 0) >= 1,
     'mahito U hit builds soul-form');
   assert.ok(r.sim.fighters[1].soulMarks >= 2, 'mahito U grab adds 2 soul marks');
@@ -1910,7 +1910,7 @@ async function higurumaTests() {
   assert.ok(hpH - sim.fighters[1].hp > 600, 'H damage lands');
   assert.equal(sim.fighters[1].crimeCharges, 0, 'H consumes charges');
 
-  // G long cinematic: phase, freeze, snapshot, skip -> domain+confiscation
+  // G long cinematic: phase, freeze, snapshot, UNSKIPPABLE -> domain+confiscation
   sim = makeSim('higuruma', 'yuji');
   sim.fighters[1].crimeCharges = 4; sim.fighters[1].crimeOwner = 1;
   sim.fighters[0].energy.value = 100;
@@ -1927,12 +1927,27 @@ async function higurumaTests() {
   assert.equal(sim.phase, 'domain-cinematic', 'cinematic lasts ~4.5s');
   assert.equal(sim.timeLeftTicks, timeFrozen, 'timer frozen in cinematic');
   assert.equal(sim.fighters[1].x, xFrozen, 'fighters frozen in cinematic');
-  sim.setInput(2, {}, ['attack']); // any player any key skips for all
-  ev = step(sim, 5);
-  assert.equal(sim.phase, 'fight', 'skip resumes fight');
-  assert.ok(ev.some((e) => e.type === 'domain-cinematic-skip'), 'skip event');
+  // v2.32.3: unskippable — any player any key does nothing, and
+  // neither battle timer nor domain duration ticks during it.
+  sim.setInput(2, {}, ['attack', 'skill1', 'domain']);
+  sim.setInput(1, {}, ['attack', 'jump']);
+  ev = step(sim, 60);
+  assert.equal(sim.phase, 'domain-cinematic', 'cinematic cannot be skipped');
+  assert.ok(!ev.some((e) => e.type === 'domain-cinematic-skip'
+    || e.type === 'domain-cinematic-end'), 'no skip/end event from inputs');
+  assert.equal(sim.timeLeftTicks, timeFrozen, 'timer still frozen, no skip');
+  assert.equal(sim.domain, null, 'domain not active during cinematic');
+  ev = [];
+  for (let i = 0; i < 300 && sim.phase === 'domain-cinematic'; i += 1) {
+    ev.push(...step(sim, 1)); // remaining cinematic plays out in full
+  }
+  assert.equal(sim.phase, 'fight', 'full cinematic ends into fight');
+  assert.ok(ev.some((e) => e.type === 'domain-cinematic-end'
+    && e.skipped === false), 'cinematic end event, not skipped');
   assert.ok(sim.domain && sim.domain.def.id === 'higuruma-deadly-sentencing',
-    'courtroom domain active after skip');
+    'courtroom domain active after cinematic');
+  assert.ok(sim.domain.remainingTicks >= 890,
+    'domain duration starts after cinematic, not during');
   assert.ok(sim.fighters[1].status.has('confiscation'), 'skills confiscated');
   assert.equal(sim.snapshot().fighters[1].confiscated, true,
     'confiscation in snapshot');
@@ -1990,7 +2005,9 @@ async function higurumaTests() {
   assert.ok(!ev.some((e) => e.type === 'domain-clash'), 'court never clashes');
   assert.equal(sim.phase, 'domain-cinematic', 'cinematic into enemy domain');
   sim.setInput(1, {}, ['attack']); step(sim, 5);
-  assert.equal(sim.phase, 'fight', 'skip resumes fight');
+  assert.equal(sim.phase, 'domain-cinematic', 'coexist cinematic unskippable');
+  step(sim, 320);
+  assert.equal(sim.phase, 'fight', 'full cinematic resumes fight');
   assert.ok(sim.domain && sim.courtDomain, 'both domains coexist');
   assert.ok(sim.fighters[0].status.has('confiscation'),
     'gojo confiscated inside coexisting court');
@@ -2002,7 +2019,7 @@ async function higurumaTests() {
   sim = makeSim('higuruma', 'toji');
   sim.fighters[0].energy.value = 100;
   cast(sim, 1, 'domain', 40);
-  sim.setInput(2, {}, ['attack']); step(sim, 5);
+  sim.setInput(2, {}, ['attack']); step(sim, 320);
   assert.ok(sim.domain, 'domain up vs toji');
   assert.ok(!sim.fighters[1].status.has('confiscation'),
     'toji not confiscated (domain cannot detect him)');
@@ -2064,7 +2081,7 @@ async function higurumaTests() {
     sim.fighters[1].crimeCharges = 4; sim.fighters[1].crimeOwner = 1;
     sim.fighters[0].energy.value = 100;
     cast(sim, 1, 'domain', 40);
-    sim.setInput(1, {}, ['attack']); step(sim, 5); // skip cinematic
+    step(sim, 320); // unskippable cinematic plays out in full
     assert.ok(sim.fighters[1].status.has('confiscation'), 'bot sealed setup');
     const brain = new BotBrain('hard', rng);
     let sealedPresses = 0;
@@ -2092,7 +2109,109 @@ async function higurumaTests() {
   fs.copyFileSync(path.join(__dirname, '..', 'client/js/game/battle/EntranceFx.js'), tmpE);
   const { ENTRANCE_LINES } = await import(tmpE);
   assert.equal(ENTRANCE_LINES.higuruma.line, '「开庭。」', 'entrance line');
-  console.log('✓ higuruma: charges skill-use/hit/U/I, adjourn, H gate+scaling, cinematic freeze/skip, confiscation, guilty sword, innocent burnout, clash no-cinematic, immune no-trial, R/P, copy U/I, bot + sealed bot, portrait/entrance');
+  console.log('✓ higuruma: charges skill-use/hit/U/I, adjourn, H gate+scaling, cinematic freeze/unskippable, confiscation, guilty sword, innocent burnout, clash no-cinematic, immune no-trial, R/P, copy U/I, bot + sealed bot, portrait/entrance');
+}
+
+function doubleKoTests() {
+  // v2.32.3 double-KO settlement: never stuck, never a dead winner.
+  // 1) 1v1 trade (both lethal same tick) -> draw.
+  let sim = makeSim('yuji', 'yuji');
+  sim.fighters[0].x = 700; sim.fighters[1].x = 790;
+  sim.fighters[0].hp = 10; sim.fighters[1].hp = 10;
+  sim.setInput(1, { right: true }, ['attack']);
+  sim.setInput(2, { left: true }, ['attack']);
+  let ev = step(sim, 80);
+  assert.equal(sim.phase, 'end', 'double KO settles');
+  assert.equal(sim.winnerSlot, null, 'double KO is a draw, no dead winner');
+  assert.ok(ev.some((e) => e.type === 'double-ko'), 'double-ko event');
+  assert.ok(ev.some((e) => e.type === 'round-end'
+    && e.winnerSlot === null), 'draw round-end (rematch available)');
+
+  // 2) Timeout with equal HP -> draw.
+  sim = makeSim('yuji', 'gojo');
+  sim.fighters[0].hp = 1234; sim.fighters[1].hp = 1234;
+  sim.timeLeftTicks = 3;
+  ev = step(sim, 10);
+  assert.equal(sim.phase, 'end', 'timeout settles');
+  assert.equal(sim.winnerSlot, null, 'equal-HP timeout is a draw');
+
+  // 3) Relay double KO -> both sides swap, match continues.
+  sim = new BattleSimulation([
+    { name: 'A', characterId: 'yuji', side: 'school' },
+    { name: 'B', characterId: 'yuji', side: 'curse' },
+    { name: 'C', characterId: 'gojo', side: 'school' },
+    { name: 'D', characterId: 'sukuna', side: 'curse' },
+  ], { intro: false, mode: 'relay2' });
+  sim.deathRoll = () => 0.99;
+  step(sim, 220);
+  assert.equal(sim.phase, 'fight', 'relay fight');
+  sim.fighters[0].x = 700; sim.fighters[1].x = 790;
+  sim.fighters[0].hp = 10; sim.fighters[1].hp = 10;
+  sim.setInput(1, { right: true }, ['attack']);
+  sim.setInput(2, { left: true }, ['attack']);
+  ev = step(sim, 80);
+  assert.equal(sim.phase, 'team-swap', 'relay double KO double-swaps');
+  assert.equal(sim.teamSwap.fallen.length, 2, 'both fallen in swap');
+  step(sim, 500);
+  assert.equal(sim.phase, 'fight', 'relay resumes after double swap');
+  assert.ok(sim.fighters[2].active && sim.fighters[3].active,
+    'both next fighters entered');
+
+  // 4) Relay black-hole mutual death, both queues exhausted -> draw end.
+  sim = new BattleSimulation([
+    { name: 'A', characterId: 'yuki', side: 'school' },
+    { name: 'B', characterId: 'yuji', side: 'curse' },
+    { name: 'C', characterId: 'gojo', side: 'school' },
+    { name: 'D', characterId: 'sukuna', side: 'curse' },
+  ], { intro: false, mode: 'relay2' });
+  sim.deathRoll = () => 0.99;
+  step(sim, 220);
+  sim.fighters[2].queueState = 'down'; sim.fighters[2].hp = 0;
+  sim.fighters[3].queueState = 'down'; sim.fighters[3].hp = 0;
+  sim.teams.forEach((t) => { t.index = 1; });
+  sim.fighters[0].energy.value = 100;
+  sim.fighters[1].hp = 50;
+  sim.setInput(1, {}, ['ultimate']);
+  step(sim, 600);
+  assert.equal(sim.phase, 'end', 'black-hole mutual death settles');
+  assert.equal(sim.winnerSlot, null, 'exhausted queues draw');
+
+  // 5) Death sentence kills only the defendant; owner wins cleanly.
+  sim = makeSim('higuruma', 'yuji');
+  sim.deathRoll = () => 0;
+  sim.fighters[1].crimeCharges = 5; sim.fighters[1].crimeOwner = 1;
+  sim.fighters[0].energy.value = 100;
+  sim.setInput(1, {}, ['domain']);
+  step(sim, 400); // unskippable cinematic + domain up
+  assert.ok(sim.domain, 'court up');
+  ev = step(sim, 260);
+  assert.ok(ev.some((e) => e.type === 'death-sentence'), 'death sentence');
+  assert.equal(sim.phase, 'end', 'death sentence settles');
+  assert.equal(sim.winnerSlot, 1, 'higuruma wins by death sentence');
+  // 6) Domain expansion super armor (v2.32.3): whole expansion,
+  // damage lands but no interrupt; 天逆鉾 breaks it.
+  sim = makeSim('gojo', 'yuji');
+  sim.fighters[0].energy.value = 100;
+  sim.fighters[0].x = 700; sim.fighters[1].x = 800;
+  sim.setInput(1, {}, ['domain']);
+  step(sim, 3);
+  assert.ok(sim.fighters[0].armorTicks > 30, 'domain armor active');
+  assert.ok(sim.fighters[0].status.has('super-armor'), 'armor chip');
+  const hpBefore = sim.fighters[0].hp;
+  sim.setInput(2, { left: true }, ['attack']);
+  step(sim, 70);
+  assert.ok(sim.domain, 'domain still expanded despite hit');
+  sim = makeSim('gojo', 'toji');
+  sim.fighters[0].energy.value = 100; sim.fighters[1].energy.value = 100;
+  sim.fighters[0].x = 1500; sim.fighters[1].x = 1750;
+  sim.setInput(1, {}, ['domain']);
+  step(sim, 3);
+  assert.ok(sim.fighters[0].armorTicks > 0, 'armor before spear');
+  sim.setInput(2, {}, ['skill1']);
+  const evSpear = step(sim, 40);
+  assert.ok(evSpear.some((e) => e.type === 'toji-shield-break'),
+    'inverted spear breaks domain armor');
+  console.log('✓ double-ko: 1v1 trade draw, timeout draw, relay double swap, black-hole exhausted draw, death-sentence clean win');
 }
 
 async function victoryTests() {
@@ -2982,8 +3101,8 @@ function combatReworkTests() {
   sim.fighters[0].energy.value = 100;
   sim.setInput(1, {}, ['skill2']); // Red
   ev = step(sim, 200);
-  assert.ok(ev.some((e) => e.type === 'field-damage' && e.damage === 30),
-    'red field ticks 30/0.5s');
+  assert.ok(ev.some((e) => e.type === 'field-damage' && e.damage === 34),
+    'red field ticks 34/0.5s');
   // Purple: plant blue+red orbs, cast H, expect burst + zone + residue
   sim = makeSim('gojo', 'yuji');
   sim.fighters[0].x = 900; sim.fighters[1].x = 1260; // v2.31 clear of car prop
@@ -3097,8 +3216,8 @@ function entranceTests() {
 function skillRedesignTests() {
   const { CHARACTER_SKILLS } = require('../shared/CharacterSkills.mjs');
   // 五条苍强化: bigger radius/strength, tick 22, core x2; 赫 tick 30 + settle burst
-  assert.equal(CHARACTER_SKILLS.gojo.skill1.projectile.fieldTickDamage, 22);
-  assert.equal(CHARACTER_SKILLS.gojo.skill2.projectile.fieldTickDamage, 30);
+  assert.equal(CHARACTER_SKILLS.gojo.skill1.projectile.fieldTickDamage, 25);
+  assert.equal(CHARACTER_SKILLS.gojo.skill2.projectile.fieldTickDamage, 34);
   assert.ok(CHARACTER_SKILLS.gojo.skill1.projectile.pullStrength >= 2);
   let sim = makeSim('gojo', 'yuji');
   sim.fighters[0].x = 900; sim.fighters[1].x = 1260; // v2.31 clear of car prop
@@ -3106,8 +3225,8 @@ function skillRedesignTests() {
   sim.setInput(1, {}, ['skill1']); // Blue travels ~390px then lingers
   let ev = step(sim, 240);
   assert.ok(ev.some((e) => e.type === 'field-damage'
-    && (e.damage === 22 || e.damage === 33)),
-    'blue field ticks 22/0.5s (core x1.5 = 33)');
+    && (e.damage === 25 || e.damage === 38)),
+    'blue field ticks 25/0.5s (core x1.5 = 38)');
   sim = makeSim('gojo', 'yuji');
   sim.fighters[0].x = 500; sim.fighters[1].x = 900;
   sim.fighters[0].energy.value = 100;
@@ -3468,7 +3587,7 @@ function skillRedesignTests() {
     'stored Blue released');
   assert.equal(sim.fighters[0].storedCopy, null, 'storage consumed');
   // 乙骨 U 里香降临冲击波 + 爪击强化; I 月牙贯穿; H 半径/爆炸
-  assert.equal(CHARACTER_SKILLS.yuta.skill2.damage, 245);
+  assert.equal(CHARACTER_SKILLS.yuta.skill2.damage, 282);
   assert.equal(CHARACTER_SKILLS.yuta.skill2.projectile.radius, 52);
   assert.equal(CHARACTER_SKILLS.yuta.ultimate.projectile.radius, 58);
   assert.equal(CHARACTER_SKILLS.yuta.ultimate.projectile.explosionRadius, 330);
@@ -3586,6 +3705,7 @@ function skillRedesignTests() {
   await tojiTests();
   await newcomerTests();
   await higurumaTests();
+  doubleKoTests();
   await victoryTests();
   mapTransitionTests();
 
@@ -3913,7 +4033,7 @@ function damageNumberTests() {
   let ev = step(sim, 240);
   assert.ok(ev.some((e) => e.type === 'hit' && e.skillId === 'gojo-blue'
     && e.damage > 0), 'blue direct hit event with damage');
-  assert.ok(ev.some((e) => e.type === 'field-damage' && e.damage >= 22),
+  assert.ok(ev.some((e) => e.type === 'field-damage' && e.damage >= 25),
     'blue field tick event with damage');
   sim = makeSim('gojo', 'yuji');
   sim.fighters[0].x = 900; sim.fighters[1].x = 1050;
@@ -3922,7 +4042,7 @@ function damageNumberTests() {
   ev = step(sim, 240);
   assert.ok(ev.some((e) => e.type === 'hit' && e.skillId === 'gojo-red'
     && e.damage > 0), 'red direct hit event with damage');
-  assert.ok(ev.some((e) => e.type === 'field-damage' && e.damage === 30),
+  assert.ok(ev.some((e) => e.type === 'field-damage' && e.damage === 34),
     'red field tick event with damage');
   console.log('✓ damage numbers: gojo U/I direct+field, all DoT handlers');
 }
