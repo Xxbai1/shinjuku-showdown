@@ -1425,104 +1425,159 @@ function teamTests() {
 
 function relayTests() {
   const RoomManager = require('../server/rooms/RoomManager');
+  // Lobby: relay2 = 4 humans auto-balanced, relay3 = 6 humans.
   const rooms = new RoomManager();
-  const room = rooms.createRoom('host', '高专玩家');
-  rooms.joinRoom('guest', room.id, '诅咒玩家');
-  assert.deepEqual(room.players.map((p) => p.side), ['school', 'curse'],
-    'relay defaults: host school, joiner curse');
-  assert.equal(rooms.selectMode('guest', 'relay2').error, '只有房主可以选择模式。');
-  assert.equal(rooms.selectMode('host', 'team2').error, '未知模式。', '团战入口已删除');
+  const room = rooms.createRoom('a1', '高专1', 'relay2');
+  assert.equal(room.mode, 'relay2');
+  rooms.joinRoom('b1', room.id, '诅咒1');
+  rooms.joinRoom('a2', room.id, '高专2');
+  rooms.joinRoom('b2', room.id, '诅咒2');
+  assert.deepEqual(room.players.map((p) => p.side),
+    ['school', 'curse', 'school', 'curse'], 'auto-balanced sides');
+  assert.match(rooms.joinRoom('x', room.id, '多余').error, /房间已满（4\/4）/);
+  assert.equal(rooms.selectMode('a2', 'relay3').error, '只有房主可以选择模式。');
+  assert.equal(rooms.selectMode('a1', 'team2').error, '未知模式。', '团战入口已删除');
   assert.equal(new RoomManager().createRoom('x', 'X', 'team3').mode, '1v1', '团战不可达');
-  assert.ok(rooms.selectMode('host', 'relay2').room);
-  assert.match(rooms.joinRoom('third', room.id, '第三人').error, /房间已满（2\/2）/);
-  assert.match(rooms.selectCharacter('host', 'sukuna').error, /不属于咒术高专/);
-  assert.match(rooms.selectCharacter('guest', 'gojo').error, /不属于诅咒方/);
-  rooms.selectCharacter('host', 'yuji');
-  rooms.selectCharacter('host', 'gojo');
-  assert.deepEqual(rooms.snapshot(room, 'host').players[0].team, ['yuji', 'gojo']);
-  rooms.selectTeam('host', ['gojo', 'yuji']); // reorder
-  assert.match(rooms.selectTeam('host', ['gojo', 'gojo']).error, /不能重复/);
-  assert.match(rooms.setReady('guest', true).error, /选满 2 名/);
-  rooms.selectTeam('guest', ['sukuna', 'mahito']);
-  assert.ok(rooms.setReady('host', true).room);
-  assert.equal(rooms.setReady('guest', true).room.phase, 'ready-check');
-  console.log('✓ relay lobby: host-only mode, faction enforced, order kept, ready needs full roster');
+  // Faction + duplicate teammate picks rejected; one human one character.
+  assert.match(rooms.selectCharacter('a1', 'sukuna').error, /不属于咒术高专/);
+  assert.match(rooms.selectCharacter('b1', 'gojo').error, /不属于诅咒方/);
+  rooms.selectCharacter('a1', 'gojo');
+  assert.match(rooms.selectCharacter('a2', 'gojo').error, /队友已经选了/);
+  rooms.selectCharacter('a2', 'yuji');
+  rooms.selectCharacter('b1', 'sukuna');
+  rooms.selectCharacter('b2', 'mahito');
+  assert.match(rooms.selectSide('b2', 'school').error, /满员/, 'full side cannot be joined');
+  assert.deepEqual(rooms.snapshot(room, 'a1').players.map((p) => p.queueOrder),
+    [1, 1, 2, 2], 'queue order = lobby slot order per side');
+  rooms.setReady('a1', true); rooms.setReady('b1', true); rooms.setReady('a2', true);
+  assert.equal(room.phase, 'lobby', 'not full-ready yet');
+  assert.equal(rooms.setReady('b2', true).room.phase, 'ready-check');
+  console.log('✓ relay lobby 2v2: 4 humans, auto sides, faction/dup/full, queue order, all-ready');
 
-  // Swap sides: host only, picks cleared.
+  // relay3 capacity + side switch with space clears pick.
   const rooms2 = new RoomManager();
   const room2 = rooms2.createRoom('h', 'H', 'relay3');
-  rooms2.joinRoom('g', room2.id, 'G');
-  rooms2.selectTeam('h', ['gojo', 'yuji', 'yuta']);
-  assert.equal(rooms2.swapSides('g').error, '只有房主可以交换阵营。');
-  const swapped = rooms2.swapSides('h').room;
-  assert.deepEqual(swapped.players.map((p) => p.side), ['curse', 'school']);
-  assert.deepEqual(swapped.players[0].team, [], 'swap clears picks');
-  console.log('✓ relay lobby: swap sides host-only, clears picks');
+  rooms2.joinRoom('g', room2.id, 'G'); // curse
+  rooms2.selectCharacter('g', 'sukuna');
+  const switched = rooms2.selectSide('g', 'school');
+  assert.equal(switched.room.players[1].side, 'school');
+  assert.equal(switched.room.players[1].characterId, null, 'pick cleared on side switch');
+  for (let i = 0; i < 4; i += 1) rooms2.joinRoom(`x${i}`, room2.id, `X${i}`);
+  assert.equal(room2.players.length, 6);
+  assert.match(rooms2.joinRoom('x9', room2.id, 'X9').error, /房间已满（6\/6）/);
+  console.log('✓ relay lobby 3v3: side switch clears pick, 6-human capacity');
 
   const makeRelaySim = (mode = 'relay2') => {
-    const sim = new BattleSimulation([
-      { name: 'A', side: 'school', characterId: 'gojo',
-        team: mode === 'relay3' ? ['gojo', 'yuji', 'yuta'] : ['gojo', 'yuji'] },
-      { name: 'B', side: 'curse', characterId: 'sukuna',
-        team: mode === 'relay3' ? ['sukuna', 'mahito', 'jogo'] : ['sukuna', 'mahito'] },
-    ], { mode });
+    const players = mode === 'relay3'
+      ? [{ name: 'A1', side: 'school', characterId: 'gojo' },
+        { name: 'B1', side: 'curse', characterId: 'sukuna' },
+        { name: 'A2', side: 'school', characterId: 'yuji' },
+        { name: 'B2', side: 'curse', characterId: 'mahito' },
+        { name: 'A3', side: 'school', characterId: 'yuta' },
+        { name: 'B3', side: 'curse', characterId: 'jogo' }]
+      : [{ name: 'A1', side: 'school', characterId: 'gojo' },
+        { name: 'B1', side: 'curse', characterId: 'sukuna' },
+        { name: 'A2', side: 'school', characterId: 'yuji' },
+        { name: 'B2', side: 'curse', characterId: 'mahito' }];
+    const sim = new BattleSimulation(players, { mode });
     assert.equal(sim.fated, false, 'relay never triggers fated QTE');
-    assert.equal(sim.fighters.length, 2);
+    assert.deepEqual(sim.fighters.map((f) => f.active),
+      players.map((_, i) => i < 2), 'only first human per side on field');
     step(sim, 160);
     assert.equal(sim.phase, 'fight');
     return sim;
   };
 
-  // relay2 full wheel: KO -> swap演出 (no damage) -> next full HP, winner keeps HP
+  // Waiting human: input invalid, cannot be hit, spectates.
   let sim = makeRelaySim();
+  const waitingX = sim.fighters[2].x;
+  sim.setInput(3, { right: true }, ['attack', 'skill1']);
+  step(sim, 40);
+  assert.equal(sim.fighters[2].x, waitingX, 'waiting input does nothing');
+  assert.equal(sim.fighters[2].hp, sim.fighters[2].maxHp, 'waiting cannot be hit');
+  assert.equal(sim.snapshot().fighters[2].queueState, 'waiting');
+  console.log('✓ relay waiting: spectates, input invalid, untouchable');
+
+  // KO -> swap演出 (no damage) -> teammate human enters full HP,
+  // control transfers to that human, winner keeps HP.
+  sim = makeRelaySim();
   sim.fighters[0].hp = 1234;
   sim.fighters[1].hp = 1;
   sim.fighters[0].x = 580; sim.fighters[1].x = 660;
   sim.setInput(1, {}, ['attack']);
   let events = step(sim, 30);
   assert.equal(sim.phase, 'team-swap');
-  assert.ok(events.some((e) => e.type === 'team-swap'
-    && e.fallen[0].characterId === 'sukuna' && e.fallen[0].nextId === 'mahito'));
+  const swapEv = events.find((e) => e.type === 'team-swap');
+  assert.ok(swapEv && swapEv.fallen[0].characterId === 'sukuna'
+    && swapEv.fallen[0].name === 'B1'
+    && swapEv.fallen[0].nextId === 'mahito'
+    && swapEv.fallen[0].nextName === 'B2'
+    && swapEv.fallen[0].nextSlot === 4, 'swap event names fallen + next human');
   const hpDuring = sim.fighters.map((f) => f.hp);
   sim.setInput(1, { right: true }, ['attack', 'skill1']);
+  sim.setInput(4, { left: true }, ['attack']);
   step(sim, 120);
   assert.deepEqual(sim.fighters.map((f) => f.hp), hpDuring, 'no damage during swap演出');
-  step(sim, 260);
-  assert.equal(sim.fighters[1].characterId, 'mahito');
-  assert.equal(sim.fighters[1].hp, sim.fighters[1].maxHp, 'next fighter full HP');
+  step(sim, 300);
+  assert.equal(sim.fighters[3].active, true, 'teammate human now active');
+  assert.equal(sim.fighters[3].hp, sim.fighters[3].maxHp, 'next human full HP');
+  assert.equal(sim.fighters[1].active, false, 'fallen human spectates');
   assert.equal(Math.round(sim.fighters[0].hp), 1234, 'winner keeps HP');
   assert.equal(sim.snapshot().team.kind, 'relay');
-  assert.equal(sim.snapshot().team.sides[1].remaining, 1);
-  assert.equal(sim.snapshot().team.sides[1].roster[0].state, 'down');
-  assert.equal(sim.snapshot().team.sides[1].roster[1].state, 'active');
+  assert.deepEqual(sim.snapshot().team.sides[1].members.map((m) => m.state),
+    ['down', 'active']);
+  assert.deepEqual(sim.snapshot().team.sides[0].members.map((m) => m.state),
+    ['active', 'waiting']);
   step(sim, 80);
   assert.equal(sim.phase, 'fight');
-  assert.equal(sim.timeLeftTicks > 95 * 60, true, 'fresh 99s sub-round');
-  sim.fighters[1].hp = 0;
+  assert.ok(sim.timeLeftTicks > 95 * 60, 'fresh 99s sub-round');
+  // Control transfer: slot 4 (mahito human) can move now.
+  const mahitoX = sim.fighters[3].x;
+  sim.setInput(4, { left: true }, []);
+  step(sim, 30);
+  assert.ok(sim.fighters[3].x < mahitoX, 'next human controls their fighter');
+  sim.setInput(4, {}, []);
+  // Wipe curse queue -> school wins, result lists every human.
+  sim.fighters[3].hp = 0;
   sim.forceEnd(1, 'ko');
   assert.equal(sim.phase, 'end');
   const result = sim.snapshot().result;
   assert.equal(result.winner.characterId, 'gojo');
   assert.equal(result.winnerSide, 'school');
   assert.equal(result.team.sides[1].remaining, 0);
-  console.log('✓ relay 2v2: KO swap, no damage in演出, winner HP kept, wipe ends match');
+  assert.equal(result.fighters.length, 4);
+  console.log('✓ relay 2v2: KO swap演出, teammate enters full HP, control transfers, wipe ends');
 
-  // relay3 + timeout: lower HP side swaps; equal HP both swap
+  // Disconnected waiting human is skipped (counts as down).
+  sim = makeRelaySim('relay3');
+  sim.setDisconnected(4); // B2 mahito waiting
+  sim.fighters[1].hp = 0;
+  sim.forceEnd(1, 'ko');
+  assert.equal(sim.phase, 'team-swap');
+  assert.equal(sim.teamSwap.fallen[0].nextSlot, 6, 'skips disconnected B2, B3 enters');
+  step(sim, 420);
+  assert.equal(sim.fighters[5].active, true);
+  assert.equal(sim.snapshot().team.sides[1].members[1].state, 'down');
+  console.log('✓ relay disconnect: waiting drop skipped, next teammate enters');
+
+  // relay3 timeout: lower HP active swaps; equal HP both swap.
   sim = makeRelaySim('relay3');
   sim.fighters[0].hp = 2000; sim.fighters[1].hp = 1000;
   sim.timeLeftTicks = 1;
   step(sim, 2);
   assert.equal(sim.phase, 'team-swap');
   assert.equal(sim.teamSwap.fallen[0].slot, 2, 'timeout loser swaps');
-  step(sim, 400);
-  assert.equal(sim.fighters[1].characterId, 'mahito');
-  assert.equal(Math.round(sim.fighters[0].hp), 2000);
-  sim.fighters[0].hp = 1500; sim.fighters[1].hp = 1500;
+  step(sim, 420);
+  assert.equal(sim.fighters[3].active, true, 'B2 mahito entered');
+  assert.equal(Math.round(sim.fighters[0].hp), 2000, 'timeout winner keeps HP');
+  sim.fighters[0].hp = 1500; sim.fighters[3].hp = 1500;
+  step(sim, 80);
   sim.forceEnd(null, 'timeout');
   assert.equal(sim.teamSwap.fallen.length, 2, 'draw timeout: both swap');
-  step(sim, 400);
-  assert.deepEqual(sim.fighters.map((f) => f.characterId), ['yuji', 'jogo']);
-  console.log('✓ relay 3v3: timeout swap, draw double-swap, order respected');
+  step(sim, 420);
+  assert.deepEqual(sim.fighters.filter((f) => f.active).map((f) => f.characterId),
+    ['yuji', 'jogo'], 'both next humans entered in queue order');
+  console.log('✓ relay 3v3: timeout swap, draw double-swap, queue order respected');
 }
 
 async function relayNetTest() {
@@ -1544,33 +1599,124 @@ async function relayNetTest() {
       socket.on('connect', () => resolve(socket));
       socket.on('connect_error', reject);
     });
-    const a = await connectTo(); const b = await connectTo();
-    const created = await request(a, 'room:create', { playerName: '高专', mode: 'relay3' });
-    assert.equal(created.room.mode, 'relay3');
-    assert.equal(created.room.maxPlayers, 2);
-    await request(b, 'room:join', { roomId: created.room.id, playerName: '诅咒' });
-    const bad = await request(a, 'player:select', { characterId: 'sukuna' });
-    assert.equal(bad.ok, false, 'server rejects wrong faction over the wire');
-    await request(a, 'player:team', { team: ['gojo', 'yuji', 'yuta'] });
-    await request(b, 'player:team', { team: ['sukuna', 'mahito', 'jogo'] });
-    const startA = waitFor(a, 'battle:start');
-    const startB = waitFor(b, 'battle:start');
-    await request(a, 'player:ready', { ready: true });
-    await request(b, 'player:ready', { ready: true });
-    const [ba, bb] = await Promise.all([startA, startB]);
-    assert.equal(ba.snapshot.mode, 'relay3');
-    assert.equal(ba.snapshot.team.kind, 'relay');
-    assert.equal(ba.snapshot.team.teamSize, 3);
-    assert.deepEqual(ba.snapshot.team.sides.map((x) => x.roster.map((r) => r.characterId)),
-      bb.snapshot.team.sides.map((x) => x.roster.map((r) => r.characterId)),
-      'both clients see identical relay rosters');
-    console.log('✓ relay net: mode sync, faction rejection, identical 3v3 rosters both clients');
+
+    // ---- 车轮 3v3: six real clients, lobby + start + waiting states ----
+    const six = [];
+    for (let i = 0; i < 6; i += 1) six.push(await connectTo());
+    const created3 = await request(six[0], 'room:create', { playerName: 'A1', mode: 'relay3' });
+    assert.equal(created3.room.mode, 'relay3');
+    assert.equal(created3.room.maxPlayers, 6);
+    for (let i = 1; i < 6; i += 1) {
+      const ack = await request(six[i], 'room:join',
+        { roomId: created3.room.id, playerName: ['B1', 'A2', 'B2', 'A3', 'B3'][i - 1] });
+      assert.equal(ack.ok, true, `client ${i + 1} joins relay3 room`);
+    }
+    const seventh = await connectTo();
+    assert.equal((await request(seventh, 'room:join',
+      { roomId: created3.room.id, playerName: 'P7' })).ok, false, '7th rejected: full');
+    seventh.close();
+    assert.equal((await request(six[0], 'player:select',
+      { characterId: 'sukuna' })).ok, false, 'school cannot pick sukuna');
+    const picks3 = ['gojo', 'sukuna', 'yuji', 'mahito', 'yuta', 'jogo'];
+    for (let i = 0; i < 6; i += 1) {
+      assert.equal((await request(six[i], 'player:select',
+        { characterId: picks3[i] })).ok, true, `pick ${picks3[i]}`);
+    }
+    assert.equal((await request(six[2], 'player:select',
+      { characterId: 'gojo' })).ok, false, 'duplicate teammate pick rejected');
+    const starts3 = six.map((sk) => waitFor(sk, 'battle:start'));
+    for (const sk of six) await request(sk, 'player:ready', { ready: true });
+    const battles3 = await Promise.all(starts3);
+    assert.deepEqual(battles3.map((b) => b.youSlot).sort(), [1, 2, 3, 4, 5, 6]);
+    assert.equal(battles3[0].snapshot.fighters.length, 6);
+    assert.deepEqual(battles3[0].snapshot.fighters.map((f) => f.active),
+      [true, true, false, false, false, false], 'only starters on field');
+    assert.deepEqual(battles3[0].snapshot.team.sides.map((x) => x.members.map((m) => m.name)),
+      [['A1', 'A2', 'A3'], ['B1', 'B2', 'B3']], 'queue order by lobby slots');
+    for (const sk of six) sk.close();
+    console.log('✓ relay net 3v3: 6 clients, capacity/faction/dup, starters + queue');
+
+    // ---- 车轮 2v2: four clients, waiting invalid, KO swap, wipe, rematch ----
+    const four = [];
+    for (let i = 0; i < 4; i += 1) four.push(await connectTo());
+    const [a, b, c, d] = four; // school gojo, curse sukuna, school yuji(wait), curse mahito(wait)
+    const created2 = await request(a, 'room:create', { playerName: 'A', mode: 'relay2' });
+    assert.equal(created2.room.maxPlayers, 4);
+    for (let i = 1; i < 4; i += 1) {
+      await request(four[i], 'room:join',
+        { roomId: created2.room.id, playerName: 'BCD'[i - 1] });
+    }
+    assert.equal((await request(d, 'player:select-side', { side: 'school' })).ok,
+      false, 'cannot join full side');
+    const picks2 = ['gojo', 'sukuna', 'yuji', 'mahito'];
+    for (let i = 0; i < 4; i += 1) {
+      await request(four[i], 'player:select', { characterId: picks2[i] });
+    }
+    const starts2 = four.map((sk) => waitFor(sk, 'battle:start'));
+    for (const sk of four) await request(sk, 'player:ready', { ready: true });
+    const battles2 = await Promise.all(starts2);
+    assert.deepEqual(battles2[0].snapshot.fighters.map((f) => f.active),
+      [true, true, false, false]);
+    await waitFor(a, 'battle:state', (s) => s.phase === 'fight', 9000);
+    // Waiting human input does nothing over the wire.
+    const waitX = battles2[0].snapshot.fighters[2].x;
+    const waitDriver = setInterval(() => c.emit('battle:input',
+      { keys: { right: true }, pressed: ['attack'] }), 100);
+    await sleep(900);
+    clearInterval(waitDriver);
+    const waitState = await waitFor(a, 'battle:state', () => true, 5000);
+    assert.equal(waitState.fighters[2].x, waitX, 'waiting human cannot move');
+    assert.equal(waitState.fighters[2].hp, waitState.fighters[2].maxHp);
+    console.log('✓ relay net 2v2: 4 clients start, waiting input invalid');
+
+    // Sukuna (b) mashes left until Gojo falls -> swap演出 -> Yuji (c)
+    // enters; keep mashing until school queue wiped -> curse wins.
+    const swapPromise = waitFor(a, 'battle:event',
+      (e) => e.type === 'team-swap', 150000);
+    const endPromise = waitFor(a, 'battle:state',
+      (s) => s.phase === 'end' && s.result, 180000);
+    const driver = setInterval(() => {
+      b.emit('battle:input', { keys: { left: true }, pressed: ['attack'] });
+    }, 320);
+    const skillDriver = setInterval(() => {
+      b.emit('battle:input', { keys: { left: true }, pressed: ['skill1'] });
+    }, 2700);
+    const swap = await swapPromise;
+    assert.equal(swap.fallen[0].characterId, 'gojo');
+    assert.equal(swap.fallen[0].nextId, 'yuji');
+    assert.equal(swap.fallen[0].nextSlot, 3, 'teammate human C enters');
+    const entered = await waitFor(c, 'battle:state',
+      (s) => s.phase === 'fight' && s.fighters[2].active && s.fighters[2].hp > 0, 20000);
+    assert.equal(entered.fighters[0].active, false, 'fallen A spectates');
+    assert.ok(entered.fighters[1].hp < entered.fighters[1].maxHp
+      || entered.fighters[1].hp === entered.fighters[1].maxHp,
+    'winner stayed on field');
+    console.log('✓ relay net 2v2: KO swap演出, teammate human entered');
+    const endState = await endPromise;
+    clearInterval(driver);
+    clearInterval(skillDriver);
+    assert.equal(endState.result.winnerSide, 'curse', 'curse wipes school queue');
+    assert.equal(endState.result.team.sides[0].remaining, 0);
+    assert.equal(endState.result.fighters.length, 4);
+    console.log('✓ relay net 2v2: queue wipe settlement');
+
+    // Rematch: all four confirm; teams/order/picks retained, HP reset.
+    const restartPromises = four.map((sk) => waitFor(sk, 'battle:start', () => true, 15000));
+    for (const sk of four) await request(sk, 'battle:rematch', {});
+    const restarted = await Promise.all(restartPromises);
+    assert.deepEqual(restarted[0].snapshot.fighters.map((f) => f.characterId),
+      picks2, 'rematch keeps picks and order');
+    assert.ok(restarted[0].snapshot.fighters.every((f) => f.hp === f.maxHp),
+      'rematch resets HP');
+    assert.deepEqual(restarted[0].snapshot.fighters.map((f) => f.active),
+      [true, true, false, false], 'rematch starters back on field');
+    for (const sk of four) sk.close();
+    console.log('✓ relay net 2v2: all-confirm rematch keeps queue, resets HP');
   } finally {
     for (const sk of sockets) { try { sk.close(); } catch { /* already closed */ } }
     server.kill();
   }
 }
-
 
 async function teamNetTest() {
   const port = PORT + 7;

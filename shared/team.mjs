@@ -1,11 +1,12 @@
 // Mode definitions, shared by client + server.
-// Three modes are exposed (Le confirmed relay only, no 团战):
+// Three modes are exposed:
 //   1v1 / relay2 / relay3. team2/team3 code paths remain internal
 //   and unreachable: not in MODES, rooms reject them.
 //   1v1    — classic duel, any character.
-//   relay2 / relay3 — 车轮战: 2 humans, each queues 2/3 faction
-//             characters in entrance order; fallen fighter is replaced
-//             by the next at full HP, winner keeps HP.
+//   relay2 / relay3 — 真人车轮战: 4 / 6 humans, 2 / 3 per side, each
+//             human picks ONE character; only one per side fights at a
+//             time (1v1 duel), fallen fighter's teammate (another
+//             human) enters at full HP, winner keeps HP.
 //   team2 / team3 — 团战: 4 / 6 humans fight at the same time,
 //             one character each, friendly fire off.
 // 咒术高专 (school) vs 诅咒方 (curse) faction rosters are enforced
@@ -13,10 +14,10 @@
 export const MODES = {
   '1v1': { id: '1v1', kind: 'solo', label: '1v1 单挑', teamSize: 1, capacity: 2,
     desc: '经典单挑，任意选角 · 含宿命对决 QTE' },
-  relay2: { id: 'relay2', kind: 'relay', label: '车轮 2v2', teamSize: 2, capacity: 2,
-    desc: '2 名真人 · 各选 2 人排队，倒下换下一位满血登场' },
-  relay3: { id: 'relay3', kind: 'relay', label: '车轮 3v3', teamSize: 3, capacity: 2,
-    desc: '2 名真人 · 各选 3 人排队，倒下换下一位满血登场' },
+  relay2: { id: 'relay2', kind: 'relay', label: '车轮 2v2', teamSize: 2, capacity: 4,
+    desc: '4 名真人 · 每队 2 人排队，场上 1v1，倒下队友满血接替' },
+  relay3: { id: 'relay3', kind: 'relay', label: '车轮 3v3', teamSize: 3, capacity: 6,
+    desc: '6 名真人 · 每队 3 人排队，场上 1v1，倒下队友满血接替' },
 };
 const INTERNAL_KINDS = { team2: 'team', team3: 'team' };
 export const MODE_IDS = Object.keys(MODES);
@@ -43,7 +44,7 @@ export function teamSizeOf(mode) {
 export function isTeamMode(mode) {
   return modeKind(mode) === 'team';
 }
-/** 车轮战 (2 humans, ordered roster queue per side). */
+/** 真人车轮战 (4/6 humans queue per side, one active per side). */
 export function isRelayMode(mode) {
   return modeKind(mode) === 'relay';
 }
@@ -56,12 +57,12 @@ export function capacityOf(mode) {
   return MODES[mode]?.capacity || (mode === 'team3' ? 6 : mode === 'team2' ? 4 : 2);
 }
 /**
- * Validate one player's character pick in 团战 mode.
+ * Validate one player's character pick in faction modes (relay/team).
  * `teammatePicks` = characterIds already picked by teammates (not self).
  * Returns error string or null.
  */
 export function validatePick(mode, side, characterId, teammatePicks = []) {
-  if (!isTeamMode(mode)) return null;
+  if (!isFactionMode(mode)) return null;
   const roster = SIDES[side]?.roster || [];
   if (!roster.includes(characterId)) {
     return `该角色不属于${SIDES[side]?.label || '本阵营'}，不能选择。`;

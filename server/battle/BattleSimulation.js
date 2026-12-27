@@ -36,6 +36,8 @@ class Fighter {
     // Enemy test: team modes fight by side; 1v1 everyone is their own team.
     this.teamKey = player.teamKey || this.side;
     this.disconnected = false;
+    this.active = true; // 真人车轮: false = 等待登场观战
+    this.queueState = 'active'; // active | waiting | down
     this.stats = COMBATANTS[this.characterId] || COMBATANTS.sukuna;
     this.spawnX = player.spawnX ?? (slot === 1 ? ARENA.width * 0.32 : ARENA.width * 0.68);
     this.spawnFacing = player.spawnFacing ?? (slot === 1 ? 1 : -1);
@@ -144,14 +146,14 @@ class BattleSimulation {
       : ['relay2', 'team2'].includes(this.mode) ? 2 : 1;
     this.teamMode = this.mode === 'team2' || this.mode === 'team3'; // 团战
     this.relayMode = this.mode === 'relay2' || this.mode === 'relay3'; // 车轮战
-    // 车轮战 state per player slot: ordered roster + cursor.
-    this.teams = this.relayMode ? players.map((player, i) => ({
-      slot: i + 1,
-      side: player.side || (i === 0 ? 'school' : 'curse'),
-      roster: (player.team && player.team.length ? [...player.team] : [player.characterId])
-        .slice(0, this.teamSize),
+    // 真人车轮队列 per side: human slots in lobby order + cursor.
+    // Only queue[index] per side is on the field; the rest spectate.
+    this.teams = this.relayMode ? ['school', 'curse'].map((side) => ({
+      side,
+      queue: players.map((player, i) => ({ player, slot: i + 1 }))
+        .filter(({ player }) => (player.side || 'school') === side)
+        .map(({ slot }) => slot),
       index: 0,
-      records: {}, // characterId -> record of finished fighters
     })) : null;
     this.teamSwap = null; // { fallen:[{slot,characterId,nextId,side}], reason, winnerSlot }
     this.winnerSide = null;
@@ -167,15 +169,21 @@ class BattleSimulation {
       const order = sideCursor[side]++;
       const frac = this.teamMode
         ? SPAWN_X[side][this.teamSize][Math.min(order, this.teamSize - 1)]
+        : this.relayMode ? (side === 'school' ? 0.32 : 0.68)
         : (i === 0 ? 0.32 : 0.68);
-      return new Fighter(i + 1, {
+      const fighter = new Fighter(i + 1, {
         ...player,
-        characterId: this.relayMode ? this.teams[i].roster[0] : player.characterId,
+        characterId: player.characterId,
         side,
-        teamKey: this.teamMode ? side : `slot-${i + 1}`,
+        teamKey: (this.teamMode || this.relayMode) ? side : `slot-${i + 1}`,
         spawnX: ARENA.width * frac,
         spawnFacing: side === 'school' ? 1 : -1,
       });
+      if (this.relayMode && order > 0) {
+        fighter.active = false;
+        fighter.queueState = 'waiting';
+      }
+      return fighter;
     });
     // Opening cinematic: Gojo 200% Hollow Purple + Sukuna defense QTE.
     this.intro = null;
@@ -222,10 +230,25 @@ class BattleSimulation {
 
   // ---- team helpers -------------------------------------------------------
   enemiesOf(fighter) {
-    return this.fighters.filter((f) => f.teamKey !== fighter.teamKey);
+    return this.fighters.filter((f) => f.teamKey !== fighter.teamKey && f.active !== false);
   }
   alliesOf(fighter) {
-    return this.fighters.filter((f) => f !== fighter && f.teamKey === fighter.teamKey);
+    return this.fighters.filter((f) => f !== fighter && f.teamKey === fighter.teamKey && f.active !== false);
+  }
+  /** 真人车轮: next human slot for a side, skipping disconnected
+   *  waiting players (they count as down). Null if nobody left. */
+  relayNext(side) {
+    const team = this.teams?.find((t) => t.side === side);
+    if (!team) return null;
+    for (let i = team.index + 1; i < team.queue.length; i += 1) {
+      const f = this.fighters[team.queue[i] - 1];
+      if (f && !f.disconnected && f.hp > 0) return { index: i, fighter: f };
+    }
+    return null;
+  }
+  relayActive(side) {
+    const team = this.teams?.find((t) => t.side === side);
+    return team ? this.fighters[team.queue[team.index] - 1] : null;
   }
   /** Nearest living enemy (optionally measured from a point, e.g. Rika). */
   nearestEnemy(fighter, fromX = fighter.x, fromY = fighter.y) {
@@ -279,6 +302,7 @@ class BattleSimulation {
   setInput(slot, input = {}, pressed = []) {
     const fighter = this.fighters[slot - 1];
     if (!fighter || fighter.disconnected) return;
+    if (fighter.active === false) return; // 等待登场: 输入无效
     if (fighter.hp <= 0 && this.phase === 'fight') return; // spectating
     fighter.input = {
       left: Boolean(input.left),
@@ -465,6 +489,7 @@ class BattleSimulation {
       // 车轮换人演出: 5s slow-mo mourning + announcement + entrance
       // close-up. Nobody can act or take damage; fallen body settles.
       for (const fighter of this.fighters) {
+        if (fighter.active === false) continue;
         if (this.phaseTick % 3 === 0) this.#integrate(fighter, true);
       }
       if (this.phaseTick >= 300) this.#finishTeamSwap();
@@ -479,7 +504,7 @@ class BattleSimulation {
       return this.events;
     }
     if (this.phase === 'end') {
-      for (const fighter of this.fighters) this.#integrate(fighter, true);
+      for (const fighter of this.fighters) if (fighter.active !== false) this.#integrate(fighter, true);
       this.#separateBodies();
       return this.events;
     }
@@ -493,6 +518,7 @@ class BattleSimulation {
     this.timeLeftTicks -= 1;
     this.fightTicks += 1;
     for (const fighter of this.fighters) {
+      if (fighter.active === false) continue;
       const ev = BlackFlashSystem.tick(fighter, this.tickCount);
       if (ev) {
         fighter.status.remove('black-flash-stack');
@@ -535,6 +561,9 @@ class BattleSimulation {
         const winnerSide = Math.abs(school - curse) < 1e-9 ? null
           : school > curse ? 'school' : 'curse';
         this.#endRound(null, 'timeout', winnerSide);
+      } else if (this.relayMode) {
+        const a = this.relayActive('school'); const b = this.relayActive('curse');
+        this.#endRound(a.hp === b.hp ? null : (a.hp > b.hp ? a.slot : b.slot), 'timeout');
       } else {
         const [a, b] = this.fighters;
         this.#endRound(a.hp === b.hp ? null : (a.hp > b.hp ? 1 : 2), 'timeout');
@@ -546,6 +575,7 @@ class BattleSimulation {
   // ---- per-fighter update -------------------------------------------------
 
   #stepFighter(fighter) {
+    if (fighter.active === false) return; // 等待登场观战
     if (fighter.hp <= 0) {
       // Down: body settles on the ground, spectating. No regen/actions.
       fighter.fsm.tick();
@@ -911,6 +941,7 @@ class BattleSimulation {
     for (let i = 0; i < this.fighters.length; i += 1) {
       for (let j = i + 1; j < this.fighters.length; j += 1) {
         const a = this.fighters[i]; const b = this.fighters[j];
+        if (a.active === false || b.active === false) continue;
         if (a.fsm.state === 'ko' || b.fsm.state === 'ko') continue;
         if (passThrough(a) || passThrough(b)) continue;
         const minGap = FIGHTER.hurtbox.w;
@@ -1437,7 +1468,7 @@ class BattleSimulation {
 
   #resolveSkillHits() {
     for (const attacker of this.fighters) {
-      if (attacker.hp <= 0) continue;
+      if (attacker.hp <= 0 || attacker.active === false) continue;
       if (attacker.fsm.state !== 'skill' || !attacker.skillDef) continue;
       const def = attacker.skillDef;
       if (def.type !== 'melee' && def.type !== 'aoe') continue;
@@ -1818,22 +1849,34 @@ class BattleSimulation {
   #endRound(winnerSlot, reason, winnerSide = null) {
     if (this.phase === 'end' || this.phase === 'team-swap') return;
     if (this.relayMode) {
-      const loserSlots = winnerSlot ? [winnerSlot === 1 ? 2 : 1] : [1, 2];
-      const hasNext = (slot) => this.teams[slot - 1].index + 1 < this.teams[slot - 1].roster.length;
-      if (winnerSlot && !hasNext(loserSlots[0])) {
-        // whole roster down -> match end below
-      } else if (!winnerSlot && !hasNext(1) && !hasNext(2)) {
-        // both rosters exhausted on a draw -> match end below
-      } else if (!winnerSlot && hasNext(1) !== hasNext(2)) {
-        winnerSlot = hasNext(1) ? 1 : 2; // draw, only one side has a next fighter
+      const winner = winnerSlot ? this.fighters[winnerSlot - 1] : null;
+      const loserSides = winner
+        ? [winner.side === 'school' ? 'curse' : 'school']
+        : ['school', 'curse'];
+      const nextOf = (side) => this.relayNext(side);
+      if (winner && !nextOf(loserSides[0])) {
+        // whole queue down -> match end below
+      } else if (!winner && !nextOf('school') && !nextOf('curse')) {
+        // both queues exhausted on a draw -> match end below
+      } else if (!winner && Boolean(nextOf('school')) !== Boolean(nextOf('curse'))) {
+        const side = nextOf('school') ? 'school' : 'curse';
+        winnerSlot = this.relayActive(side).slot; // draw, only one side has a next human
       } else {
-        // 车轮换人: loser(s) send the next fighter, winner keeps HP.
-        const fallen = loserSlots.map((slot) => ({
-          slot,
-          characterId: this.fighters[slot - 1].characterId,
-          nextId: this.teams[slot - 1].roster[this.teams[slot - 1].index + 1],
-          side: this.teams[slot - 1].side,
-        }));
+        // 真人车轮换人: loser side's next human enters, winner keeps HP.
+        const fallen = loserSides.map((side) => {
+          const down = this.relayActive(side);
+          const next = nextOf(side);
+          return {
+            slot: down.slot,
+            name: down.name,
+            characterId: down.characterId,
+            nextSlot: next.fighter.slot,
+            nextName: next.fighter.name,
+            nextId: next.fighter.characterId,
+            nextIndex: next.index,
+            side,
+          };
+        });
         this.teamSwap = { fallen, reason, winnerSlot };
         this.phase = 'team-swap';
         this.phaseTick = 0;
@@ -1842,9 +1885,10 @@ class BattleSimulation {
         for (const f of this.fighters) {
           f.buffer = []; f.input = emptyInput(); f.combo.reset();
           f.rikaTicks = 0; f.infinityTicks = 0; f.awakeningTicks = 0;
-          if (loserSlots.includes(f.slot)) {
+          if (fallen.some((x) => x.slot === f.slot)) {
             f.hp = Math.min(f.hp, 0); // timeout loser counts as down
             f.fsm.state = 'ko'; f.fsm.stateTick = 0;
+            f.queueState = 'down';
           }
         }
         this.events.push({ type: 'team-swap', fallen, reason, winnerSlot,
@@ -1858,8 +1902,6 @@ class BattleSimulation {
     this.endReason = reason;
     if (this.teamMode) {
       this.winnerSide = winnerSide;
-      // Representative winner for victory演出/settlement: highest-HP
-      // survivor of the winning side.
       const survivors = winnerSide ? this.sideAlive(winnerSide) : [];
       const rep = survivors.reduce((a, b) => (!a || b.hp > a.hp ? b : a), null);
       this.winnerSlot = rep ? rep.slot : null;
@@ -1867,6 +1909,12 @@ class BattleSimulation {
       this.winnerSlot = winnerSlot;
       const winner = this.fighters.find((f) => f.slot === winnerSlot);
       this.winnerSide = winner ? winner.side : null;
+      if (this.relayMode && winner) {
+        for (const f of this.fighters) {
+          if (f.side !== winner.side && f.active && f.hp <= 0) f.queueState = 'down';
+          if (f.disconnected && f.queueState === 'waiting') f.queueState = 'down';
+        }
+      }
     }
     this.events.push({
       type: 'round-end', winnerSlot: this.winnerSlot,
@@ -1887,32 +1935,35 @@ class BattleSimulation {
     if (!this.teamSwap) return;
     const { fallen } = this.teamSwap;
     for (const entry of fallen) {
-      const team = this.teams[entry.slot - 1];
+      const team = this.teams.find((t) => t.side === entry.side);
       const old = this.fighters[entry.slot - 1];
-      team.records[old.characterId] = { ...old.record };
-      team.index += 1;
-      const fresh = new Fighter(entry.slot, {
-        name: old.name,
-        characterId: team.roster[team.index],
-        side: old.side,
-        teamKey: old.teamKey,
-        spawnX: old.spawnX,
-        spawnFacing: old.spawnFacing,
-      });
+      // Skipped disconnected waiting humans count as down.
+      for (let i = team.index + 1; i < entry.nextIndex; i += 1) {
+        const skipped = this.fighters[team.queue[i] - 1];
+        if (skipped) { skipped.queueState = 'down'; skipped.hp = 0; }
+      }
+      team.index = entry.nextIndex;
+      old.active = false;
+      old.queueState = 'down';
+      const fresh = this.fighters[entry.nextSlot - 1];
+      fresh.active = true;
+      fresh.queueState = 'active';
+      fresh.hp = fresh.maxHp; // next human enters at full HP
+      fresh.energy.value = 100;
       this.#initMeta(fresh);
       fresh.invulnTicks = 45;
-      this.fighters[entry.slot - 1] = fresh;
     }
     // Winner keeps HP/energy/cooldowns/stacks; clear continuous
-    // effects (domain/projectiles/Rika/...) and reset both to opening
-    // positions. Map destruction stage is preserved.
+    // effects and reset the two active fighters to opening positions.
+    // Map destruction stage is preserved.
     this.projectiles = [];
     this.domain = null;
     for (const f of this.fighters) {
+      f.buffer = []; f.input = emptyInput(); f.combo.reset();
+      if (f.active === false) continue;
       f.x = f.spawnX;
       f.y = ARENA.groundY; f.vx = 0; f.vy = 0;
       f.facing = f.spawnFacing;
-      f.buffer = []; f.input = emptyInput(); f.combo.reset();
       f.rikaTicks = 0; f.infinityTicks = 0; f.awakeningTicks = 0;
       f.skillId = null; f.skillDef = null; f.attackId = null;
       f.stunTicks = 0;
@@ -1927,7 +1978,8 @@ class BattleSimulation {
     this.phase = 'countdown';
     this.phaseTick = Math.max(0, ROUND.countdownTicks - 60); // short 1s count-in
     this.events.push({ type: 'team-swap-done',
-      fighters: this.fighters.map((f) => ({ slot: f.slot, characterId: f.characterId })) });
+      fighters: this.fighters.filter((f) => f.active !== false)
+        .map((f) => ({ slot: f.slot, characterId: f.characterId })) });
   }
 
   #teamSnapshot() {
@@ -1939,23 +1991,28 @@ class BattleSimulation {
         winnerSide: this.winnerSide,
         swap: this.teamSwap ? { ...this.teamSwap, tick: this.phaseTick, totalTicks: 300 } : null,
         sides: this.teams.map((team) => {
-          const active = this.fighters[team.slot - 1];
-          const roster = team.roster.map((characterId, i) => ({
-            characterId,
-            name: active.name,
-            slot: team.slot,
-            state: i < team.index || (i === team.index && active.hp <= 0)
-              ? 'down' : i === team.index ? 'active' : 'waiting',
-            hp: i === team.index ? Math.max(0, Math.round(active.hp)) : null,
-            maxHp: i === team.index ? active.maxHp : null,
-          }));
+          const members = team.queue.map((slot, i) => {
+            const f = this.fighters[slot - 1];
+            const state = f.queueState === 'down' || (i === team.index && f.hp <= 0)
+              ? 'down' : i === team.index ? 'active' : 'waiting';
+            return {
+              slot: f.slot,
+              name: f.name,
+              characterId: f.characterId,
+              order: i + 1,
+              state,
+              hp: Math.max(0, Math.round(f.hp)),
+              maxHp: f.maxHp,
+              disconnected: f.disconnected,
+            };
+          });
           return {
-            slot: team.slot,
             side: team.side,
             index: team.index,
-            remaining: roster.filter((entry) => entry.state !== 'down').length,
-            roster,
-            members: roster,
+            activeSlot: team.queue[team.index],
+            remaining: members.filter((m) => m.state !== 'down').length,
+            roster: members,
+            members,
           };
         }),
       };
@@ -1998,11 +2055,11 @@ class BattleSimulation {
 
   #result() {
     const winner = this.fighters.find((f) => f.slot === this.winnerSlot) || null;
-    const loser = !this.teamMode && winner
+    const loser = !this.teamMode && !this.relayMode && winner
       ? this.fighters.find((f) => f !== winner) : null;
     const brief = (f) => (f ? {
       slot: f.slot, name: f.name, characterId: f.characterId,
-      side: f.side, state: f.hp > 0 ? 'alive' : 'down',
+      side: f.side, state: f.queueState === 'waiting' ? 'waiting' : f.hp > 0 ? 'alive' : 'down',
       disconnected: f.disconnected,
       hp: Math.round(f.hp), maxHp: f.maxHp,
       damageDealt: Math.round(f.record.damageDealt),
@@ -2047,6 +2104,8 @@ class BattleSimulation {
         name: f.name,
         characterId: f.characterId,
         side: f.side,
+        active: f.active !== false,
+        queueState: f.queueState || 'active',
         disconnected: f.disconnected,
         x: Math.round(f.x * 10) / 10,
         y: Math.round(f.y * 10) / 10,

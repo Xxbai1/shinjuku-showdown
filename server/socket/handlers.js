@@ -73,9 +73,9 @@ function registerSocketHandlers(io, roomManager) {
     const slot = roomManager.slotOf(socketId);
     roomManager.markDisconnected(socketId);
     if (slot) battleManager.markDisconnected(room.id, slot);
-    // 团战: match continues while a teammate remains. 1v1/车轮战:
-    // each side is one human, so a drop closes the battle (sideGone).
-    const teamMode = room.mode === 'team2' || room.mode === 'team3';
+    // 真人车轮/团战: match continues while a teammate remains;
+    // only a whole side gone closes the battle. 1v1 drop closes it.
+    const teamMode = ['team2', 'team3', 'relay2', 'relay3'].includes(room.mode);
     const sideGone = (side) => room.players
       .filter((p) => p.side === side)
       .every((p) => !p.connected);
@@ -221,8 +221,8 @@ function registerSocketHandlers(io, roomManager) {
     socket.on('battle:leave', (_payload = {}, ack) => {
       const room = roomManager.roomOfSocket(socket.id);
       if (room && battleManager.isActive(room.id)) {
-        if ((room.mode === 'team2' || room.mode === 'team3') && !battleManager.isEnded(room.id)) {
-          // 团战: leaving mid-battle drops your fighter (stands,
+        if (['team2', 'team3', 'relay2', 'relay3'].includes(room.mode) && !battleManager.isEnded(room.id)) {
+          // 真人车轮/团战: leaving mid-battle drops your fighter (stands,
           // can be KO'd); teammates keep fighting.
           const closed = handleBattleDrop(room, socket.id, 'opponent-disconnected');
           if (!closed) {

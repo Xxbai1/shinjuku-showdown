@@ -95,8 +95,8 @@ function showTeamSwap(event) {
   const overlay = $('team-swap-overlay');
   overlay.hidden = false;
   overlay.classList.remove('is-closeup');
-  const names = fallen.map((x) => VOICE_NAMES[x.characterId] || x.characterId).join('与');
-  const nextNames = fallen.map((x) => VOICE_NAMES[x.nextId] || x.nextId).join('与');
+  const names = fallen.map((x) => `${VOICE_NAMES[x.characterId] || x.characterId}${x.name ? `（${x.name}）` : ''}`).join('与');
+  const nextNames = fallen.map((x) => `${VOICE_NAMES[x.nextId] || x.nextId}${x.nextName ? `（${x.nextName}）` : ''}`).join('与');
   $('swap-subtitle').textContent =
     `没来得及为${names}大人哀悼，接下来上场的是——${nextNames}！`;
   $('swap-closeup').hidden = true;
@@ -110,10 +110,10 @@ function showTeamSwap(event) {
     overlay.classList.add('is-closeup');
     overlay.style.setProperty('--swap-accent', character?.accent || '#fff');
     $('swap-portrait').innerHTML = portraitSvg(first.nextId);
-    $('swap-name').textContent = fallen.map((x) => VOICE_NAMES[x.nextId]).join(' · ');
+    $('swap-name').textContent = fallen.map((x) => `${VOICE_NAMES[x.nextId]}${x.nextName ? ` · ${x.nextName}` : ''}`).join(' / ');
     $('swap-side').textContent = fallen.length > 1
       ? '双方下一位 · 登场！'
-      : `${first.side === 'school' ? '咒术高专' : '诅咒方'} · 下一位登场！`;
+      : `${first.side === 'school' ? '咒术高专' : '诅咒方'} · 队友登场接替！`;
     const closeup = $('swap-closeup');
     closeup.hidden = false;
     closeup.classList.remove('is-pop');
@@ -223,8 +223,8 @@ function updateHud(snapshot) {
   updateGojoHalfBgm(snapshot);
   updateSkillBar(snapshot);
   const hudFighters = snapshot.team
-    ? [snapshot.fighters.find((f) => f.side === 'school'),
-       snapshot.fighters.find((f) => f.side === 'curse')].filter(Boolean)
+    ? [snapshot.fighters.find((f) => f.side === 'school' && f.active !== false),
+       snapshot.fighters.find((f) => f.side === 'curse' && f.active !== false)].filter(Boolean)
     : snapshot.fighters;
   hudFighters.forEach((fighter, hudIndex) => {
     const hudSlot = hudIndex + 1;
@@ -270,18 +270,7 @@ function updateHud(snapshot) {
   // 车轮 HUD: roster pips under each HP bar (active/waiting/down).
   // 团战 HUD: every member's name + HP bar, both sides.
   const teamHud = $('team-hud');
-  if (snapshot.team?.kind === 'relay') {
-    teamHud.hidden = true;
-    for (const side of snapshot.team.sides) {
-      const row = $(`team-${side.slot}`);
-      const html = side.roster.map((entry) => {
-        const c = characterById(entry.characterId);
-        return `<span class="team-pip is-${entry.state}" title="${c?.nameZh || entry.characterId}"
-          style="--accent:${c?.accent || '#888'}">${portraitSvg(entry.characterId)}<i>${entry.state === 'down' ? '✕' : ''}</i></span>`;
-      }).join('');
-      if (row.innerHTML !== html) row.innerHTML = html;
-    }
-  } else if (snapshot.team) {
+  if (snapshot.team) {
     teamHud.hidden = false;
     for (const side of snapshot.team.sides) {
       const row = $(`team-hud-${side.side}`);
@@ -290,15 +279,26 @@ function updateHud(snapshot) {
           const c = characterById(m.characterId);
           const pct = Math.max(0, Math.round((m.hp / m.maxHp) * 100));
           const you = m.slot === getState().youSlot;
+          const stateLabel = m.state === 'down' ? '倒下'
+            : m.state === 'waiting' ? '等待登场' : m.hp;
           return `<div class="team-member is-${m.state}${you ? ' is-you' : ''}">
-            <span class="tm-name">${c?.nameZh || m.characterId}${you ? '（你）' : ''}${m.disconnected ? '·断线' : ''}</span>
+            <span class="tm-name">${m.order ? `${m.order}.` : ''}${c?.nameZh || m.characterId}（${m.name}）${you ? '（你）' : ''}${m.disconnected ? '·断线' : ''}</span>
             <span class="tm-track"><i style="width:${pct}%"></i></span>
-            <span class="tm-hp">${m.state === 'down' ? '倒下' : m.hp}</span>
+            <span class="tm-hp">${stateLabel}</span>
           </div>`;
         }).join('');
       if (row.innerHTML !== html) row.innerHTML = html;
     }
-    $('team-1').innerHTML = ''; $('team-2').innerHTML = '';
+    // Roster pips under HP bars: school left (team-1), curse right (team-2).
+    for (const side of snapshot.team.sides) {
+      const row = $(side.side === 'school' ? 'team-1' : 'team-2');
+      const html = side.members.map((entry) => {
+        const c = characterById(entry.characterId);
+        return `<span class="team-pip is-${entry.state}" title="${entry.name} · ${c?.nameZh || entry.characterId}"
+          style="--accent:${c?.accent || '#888'}">${portraitSvg(entry.characterId)}<i>${entry.state === 'down' ? '✕' : ''}</i></span>`;
+      }).join('');
+      if (row.innerHTML !== html) row.innerHTML = html;
+    }
   } else {
     teamHud.hidden = true;
     $('team-1').innerHTML = ''; $('team-2').innerHTML = '';
@@ -386,7 +386,7 @@ function showSettlement(result) {
   const teamLines = result.team ? `<div class="result-teams">${result.team.sides.map((side) =>
     `<div class="result-team"><b>${side.side === 'school' ? '咒术高专' : '诅咒方'}${result.winnerSide === side.side ? ' ★获胜' : ''}</b>`
     + (result.team.kind === 'relay'
-      ? side.roster.map((entry) => `<span class="rt-${entry.state}">${victoryName(entry.characterId)}${entry.state === 'down' ? ' ✕' : entry.state === 'active' ? ' ★存活' : ' 未登场'}</span>`).join('')
+      ? side.roster.map((entry) => `<span class="rt-${entry.state}">${victoryName(entry.characterId)}（${esc(entry.name)}）${entry.state === 'down' ? ' ✕倒下' : entry.state === 'active' ? ' ★存活' : ' 未登场'}</span>`).join('')
       : side.members.map((m) => `<span class="rt-${m.state}">${victoryName(m.characterId)}（${esc(m.name)}）${m.state === 'down' ? ' ✕倒下' : ` ★存活 HP ${m.hp}`}</span>`).join(''))
     + '</div>').join('')}</div>` : '';
   $('result-brief').innerHTML = versus + teamLines
@@ -429,7 +429,9 @@ const network = new NetworkSync(socket, {
     toast(snapshot.fated
       ? '宿命对决！五条玩家完成吟唱 QTE，宿傩玩家完成防御 QTE；双方各有一次免费领域（G）。J 普攻（命中后空格黑闪），U/I 技能，L 特殊，H 奥义，R 反转术式，T 为被动自动生效。'
       : snapshot.team?.kind === 'relay'
-        ? '车轮战：倒下换下一位满血登场，赢家保留血量，一方全灭结算。J 普攻，U/I 技能，L 特殊，H 奥义，G 领域，R 反转术式。'
+        ? (snapshot.fighters.find((f) => f.slot === youSlot)?.active === false
+          ? '真人车轮战：你排队等待登场，先观战队友；队友倒下后你满血接替。'
+          : '真人车轮战：你是首发！倒下后队友满血接替，赢家保留血量。J 普攻，U/I 技能，L 特殊，H 奥义，G 领域，R 反转术式。')
         : snapshot.team
           ? '多人团战：友军无伤害，集火敌人！倒下后观战，全队倒下判负。J 普攻，U/I 技能，L 特殊，H 奥义，G 领域，R 反转术式。'
         : '普通对局直接开战：J 普攻（命中后空格黑闪），U/I 技能，L 特殊，H 奥义，G 领域，R 反转术式，T 为被动自动生效。');
@@ -442,6 +444,9 @@ const network = new NetworkSync(socket, {
     }
     if (event.type === 'team-swap-done') {
       hideTeamSwap();
+      if (event.fighters?.some((f) => f.slot === getState().youSlot)) {
+        toast('轮到你登场了！满血接替队友，赢家保留血量。');
+      }
       const mine = event.fighters?.find((f) => f.slot === getState().youSlot);
       if (mine) buildSkillBar(mine.characterId);
     }

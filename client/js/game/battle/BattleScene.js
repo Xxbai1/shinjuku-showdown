@@ -120,7 +120,7 @@ export class BattleScene extends PhaserScene {
       // zoom out as the pack spreads, follow the midpoint, keep the
       // view inside the arena. Exponential smoothing is in the
       // camera controller; targets here are pure functions of state.
-      const alive = state.fighters.filter((f) => f.hp > 0);
+      const alive = state.fighters.filter((f) => f.hp > 0 && f.active !== false);
       const framed = alive.length ? alive : state.fighters;
       const minX = Math.min(...framed.map((f) => f.x));
       const maxX = Math.max(...framed.map((f) => f.x));
@@ -817,7 +817,7 @@ export class BattleScene extends PhaserScene {
     const youSlot = this.network ? this.network.youSlot : null;
     const me = state.fighters.find((f) => f.slot === youSlot);
     const seen = new Set();
-    for (const f of state.fighters) {
+    for (const f of state.fighters.filter((x) => x.active !== false)) {
       seen.add(f.slot);
       let plate = this.nameplates[f.slot];
       if (!plate) {
@@ -892,7 +892,7 @@ export class BattleScene extends PhaserScene {
 
     // Shadows
     this.shadowG.clear();
-    for (const fighter of state.fighters) {
+    for (const fighter of state.fighters.filter((x) => x.active !== false)) {
       const heightAbove = Math.max(0, ARENA.groundY - fighter.y);
       const scale = Math.max(0.35, 1 - heightAbove / 520);
       this.shadowG.fillStyle(0x000000, 0.42 * scale);
@@ -904,13 +904,13 @@ export class BattleScene extends PhaserScene {
     // fighter's draw throws, the other still renders this frame.
     if (performance.now() >= this.freezeUntil) {
       this.fighterG.clear();
-      const sorted = [...state.fighters].sort((a, b) => a.slot - b.slot);
+      const sorted = state.fighters.filter((x) => x.active !== false).sort((a, b) => a.slot - b.slot);
       for (const fighter of sorted) {
         const recoil = state.phase === 'intro' && state.intro
           && fighter.slot === state.intro.sukunaSlot && this.introFx
           ? this.introFx.recoil : 0;
         const isWinner = state.phase === 'end' && state.phaseTick > 45
-          && fighter.hp > 0
+          && fighter.hp > 0 && fighter.slot === state.winnerSlot
           && (state.team
             ? fighter.side === state.winnerSide
             : fighter.slot === state.winnerSlot);
@@ -925,14 +925,15 @@ export class BattleScene extends PhaserScene {
     guard('fx', () => {
       this.fxG.clear();
       this.rikaG.clear();
-      for (const f of state.fighters) this.skillFx.drawRika(this.rikaG, f, time, this.rikaSwingAt);
-      this.skillFx.drawBuffs(this.fxG, state.fighters, time);
-      this.skillFx.drawYutaCharge(this.fxG, state.fighters, time);
-      this.skillFx.drawYujiBloodCharge(this.fxG, state.fighters, time);
-      this.skillFx.drawJogoCast(this.fxG, state.fighters, time);
-      this.skillFx.drawKashimoCast(this.fxG, state.fighters, time);
-      this.skillFx.drawMahitoCast(this.fxG, state.fighters, time);
-      this.skillFx.drawKenjakuCast(this.fxG, state.fighters, time);
+      const activeFighters = state.fighters.filter((x) => x.active !== false);
+      for (const f of activeFighters) this.skillFx.drawRika(this.rikaG, f, time, this.rikaSwingAt);
+      this.skillFx.drawBuffs(this.fxG, activeFighters, time);
+      this.skillFx.drawYutaCharge(this.fxG, activeFighters, time);
+      this.skillFx.drawYujiBloodCharge(this.fxG, activeFighters, time);
+      this.skillFx.drawJogoCast(this.fxG, activeFighters, time);
+      this.skillFx.drawKashimoCast(this.fxG, activeFighters, time);
+      this.skillFx.drawMahitoCast(this.fxG, activeFighters, time);
+      this.skillFx.drawKenjakuCast(this.fxG, activeFighters, time);
       this.skillFx.drawProjectiles(this.fxG, state.projectiles, time);
       if (this.domainVisual && this.domainVisual.skillId === 'yuta-true-love') {
         this.skillFx.drawYutaDomainForeground(this.fxG,

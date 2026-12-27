@@ -53,21 +53,18 @@ function playerSlotHtml(player, slotNumber) {
       </div>
       <h4 class="slot-name">${escapeHtml(player.name)}</h4>
       <p class="slot-character">${player.sideLabel ? `<b class="side-badge is-${player.side}">${player.sideLabel}</b> ` : ''}${
-        player.team && player.team.length > 1
-          ? player.team.map((id, i) => `${i + 1}.${characterById(id)?.nameZh || id}`).join(' → ')
-          : character ? `${character.nameZh} · ${character.name}` : '尚未选择角色'}</p>
+        character ? `${character.nameZh} · ${character.name}` : '尚未选择角色'}${
+        player.queueOrder ? ` <span class="queue-order">出场顺序 ${player.queueOrder}</span>` : ''}</p>
       <span class="ready-badge ${player.ready ? 'is-ready' : ''}">${player.ready ? '✓ 已准备' : '未准备'}</span>
     </article>`;
 }
 
 function characterCardHtml(character, room) {
   const mine = me();
-  const teamMode = room && isTeamMode(room.mode);
-  const relayMode = room && isRelayMode(room.mode);
-  const orderIndex = relayMode ? (mine?.team || []).indexOf(character.id) : -1;
-  const selectedByMe = relayMode ? orderIndex >= 0 : mine?.characterId === character.id;
-  // 1v1: taken by opponent. 团战: taken by teammate. 车轮: queue toggle.
-  const takenBy = relayMode ? null : room?.players.find((p) => !p.isYou
+  const teamMode = room && (isTeamMode(room.mode) || isRelayMode(room.mode));
+  const selectedByMe = mine?.characterId === character.id;
+  // 1v1: taken by opponent. 真人车轮/团战: taken by teammate.
+  const takenBy = room?.players.find((p) => !p.isYou
     && p.characterId === character.id
     && (!teamMode || p.side === mine?.side));
   const disabled = Boolean(takenBy) && !selectedByMe;
@@ -75,7 +72,6 @@ function characterCardHtml(character, room) {
     <button type="button" class="character-card ${selectedByMe ? 'is-selected' : ''} ${disabled ? 'is-taken' : ''}"
             data-character="${character.id}" ${disabled ? 'disabled' : ''}
             style="--accent:${character.accent}">
-      ${relayMode && selectedByMe ? `<span class="order-badge">${orderIndex + 1}</span>` : ''}
       <div class="character-art art-${character.id}" aria-hidden="true">
         ${portraitSvg(character.id)}
       </div>
@@ -88,11 +84,9 @@ function characterCardHtml(character, room) {
         ${statBar('速度', character.stats.speed, character.accent)}
         ${statBar('射程', character.stats.range, character.accent)}
         <p class="character-state">${
-          relayMode
-            ? selectedByMe ? `✓ 第 ${orderIndex + 1} 位出场（点击移出）` : '点击加入出场顺序'
-            : selectedByMe ? '✓ 你已选择'
-              : takenBy ? (teamMode ? `队友 ${escapeHtml(takenBy.name)} 已选` : '已被对方选择')
-                : '点击选择'
+          selectedByMe ? '✓ 你已选择'
+            : takenBy ? (teamMode ? `队友 ${escapeHtml(takenBy.name)} 已选` : '已被对方选择')
+              : '点击选择'
         }</p>
       </div>
     </button>`;
@@ -114,7 +108,7 @@ export function render({ onSelectCharacter, onSelectMap, onSelectMode, onSelectS
   $('room-code').textContent = room.id;
   const mineMode = me();
   $('mode-host-hint').textContent = mineMode?.isHost
-    ? '（房主可选；车轮战=2人各选队伍排队轮换）' : '（由房主选择）';
+    ? '（房主可选；车轮战=真人分队排队，场上1v1轮换）' : '（由房主选择）';
   $('mode-grid').innerHTML = Object.values(MODES).map((mode) => `
     <button type="button" class="mode-card ${room.mode === mode.id ? 'is-selected' : ''}"
             data-mode="${mode.id}" ${mineMode?.isHost ? '' : 'disabled'}>
@@ -130,27 +124,18 @@ export function render({ onSelectCharacter, onSelectMap, onSelectMode, onSelectS
   const swapBtn = $('btn-swap-sides');
   if (swapBtn) swapBtn.addEventListener('click', () => onSwapSides && onSwapSides());
 
-  // 车轮战出场顺序条（◀▶ 调序）
+  // 真人车轮出场顺序（按大厅槽位顺序，1=首发）
   const teamOrder = $('team-order');
   if (isRelayMode(room.mode) && mineMode) {
     teamOrder.hidden = false;
-    const team = mineMode.team || [];
-    teamOrder.innerHTML = `<span class="team-order-label">你的出场顺序（${mineMode.sideLabel} ${team.length}/${room.teamSize}）：</span>`
-      + (team.length ? team.map((id, i) => `
-        <span class="team-chip">${i + 1}. ${characterById(id)?.nameZh || id}
-          <button type="button" data-move="-1" data-index="${i}" ${i === 0 ? 'disabled' : ''} title="提前">◀</button>
-          <button type="button" data-move="1" data-index="${i}" ${i === team.length - 1 ? 'disabled' : ''} title="延后">▶</button>
-        </span>`).join('<span class="team-arrow">→</span>')
-        : '<span class="team-order-empty">点击下方本阵营角色卡依次加入</span>');
-    for (const btn of teamOrder.querySelectorAll('[data-move]')) {
-      btn.addEventListener('click', () => {
-        const next = [...team];
-        const i = Number(btn.dataset.index);
-        const j = i + Number(btn.dataset.move);
-        [next[i], next[j]] = [next[j], next[i]];
-        onReorderTeam && onReorderTeam(next);
-      });
-    }
+    teamOrder.innerHTML = ['school', 'curse'].map((side) => {
+      const members = room.players.filter((pl) => pl.side === side);
+      const chips = members.length ? members.map((pl) =>
+        `<span class="team-chip">${pl.queueOrder}. ${escapeHtml(pl.name)}${pl.isYou ? '（你）' : ''} · ${characterById(pl.characterId)?.nameZh || '未选角'}${pl.queueOrder === 1 ? ' 首发' : ' 等待登场'}</span>`)
+        .join('<span class="team-arrow">→</span>')
+        : '<span class="team-order-empty">等待加入</span>';
+      return `<span class="team-order-label">${SIDES[side].label}出场顺序：</span>${chips}`;
+    }).join('<span class="team-arrow">VS</span>');
   } else {
     teamOrder.hidden = true;
     teamOrder.innerHTML = '';
@@ -158,7 +143,7 @@ export function render({ onSelectCharacter, onSelectMap, onSelectMode, onSelectS
 
   // Player slots: 1v1 two cards; team modes two team columns with
   // clickable empty slots to switch side.
-  if (isTeamMode(room.mode)) {
+  if (isTeamMode(room.mode) || isRelayMode(room.mode)) {
     const columns = ['school', 'curse'].map((side) => {
       const members = room.players.filter((p) => p.side === side);
       const slots = [];
@@ -211,7 +196,7 @@ export function render({ onSelectCharacter, onSelectMap, onSelectMode, onSelectS
   if (teamMode) {
     $('faction-filter').innerHTML = `<span class="faction-btn is-active">${SIDES[mineSide]?.label || ''}专属阵容</span>`
       + (isRelayMode(room.mode)
-        ? '<span class="faction-note">车轮战只能选本阵营角色，按点击顺序出场</span>'
+        ? '<span class="faction-note">真人车轮：每人选一个本阵营角色，同队不能重复；出场顺序按上方槽位，点空位可换边</span>'
         : '<span class="faction-note">只能选本阵营角色，同队不能重复；点上方空位可换边</span>');
     const roster = SIDES[mineSide]?.roster || [];
     $('character-grid').innerHTML = CHARACTERS
@@ -238,7 +223,7 @@ export function render({ onSelectCharacter, onSelectMap, onSelectMode, onSelectS
 
   const mine = me();
   const readyBtn = $('btn-ready');
-  readyBtn.disabled = isRelayMode(room.mode) ? (mine?.team || []).length !== room.teamSize : !mine?.characterId;
+  readyBtn.disabled = !mine?.characterId;
   readyBtn.textContent = mine?.ready ? '取消准备' : '准备';
   readyBtn.classList.toggle('is-ready', Boolean(mine?.ready));
 
@@ -247,14 +232,12 @@ export function render({ onSelectCharacter, onSelectMap, onSelectMode, onSelectS
   const readyCount = room.players.filter((p) => p.ready).length;
   $('ready-hint').textContent = joined < capacity
     ? `等待玩家加入（${joined}/${capacity}）…把邀请链接发给朋友，你可以先选边选角。`
-    : isRelayMode(room.mode) && (mine?.team || []).length !== room.teamSize
-      ? `你是${mine.sideLabel}，按出场顺序选满 ${room.teamSize} 人（已选 ${(mine.team || []).length}）。`
-      : !mine?.characterId
+    : !mine?.characterId
       ? '先选择你的角色。'
       : mine.ready && readyCount < capacity
         ? `你已准备，等待其他人准备（${readyCount}/${capacity}）…`
-        : isTeamMode(room.mode)
-          ? `你是${mine.sideLabel}，全员选角并准备后自动开战。`
+        : isTeamMode(room.mode) || isRelayMode(room.mode)
+          ? `你是${mine.sideLabel}（出场顺序 ${mine.queueOrder || '-'}），全员选角并准备后自动开战。`
           : '双方选好角色并点击准备，即可开战。';
 
   $('match-ready').hidden = room.phase !== 'ready-check';

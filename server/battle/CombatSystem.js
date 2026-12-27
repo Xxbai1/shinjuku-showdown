@@ -10,6 +10,7 @@ const HitboxSystem = require('./HitboxSystem');
  * BattleSimulation applies the outcomes to state.
  */
 function isAttackActive(fighter) {
+  if (fighter.active === false) return false; // 真人车轮等待者不参战
   if (fighter.fsm.state !== 'attack' || !fighter.attackId || fighter.hasHit) return false;
   const attack = ATTACKS[fighter.attackId];
   const t = fighter.fsm.stateTick;
@@ -41,7 +42,7 @@ function detectHits(fighters) {
     // closest enemy in the box. 1v1: teamKey is per-slot, same result.
     let defender = null; let bestDist = Infinity;
     for (const foe of fighters) {
-      if (foe.teamKey === attacker.teamKey || foe.hp <= 0) continue;
+      if (foe.teamKey === attacker.teamKey || foe.hp <= 0 || foe.active === false) continue;
       if (isInvulnerable(foe)) continue;
       if (!HitboxSystem.overlaps(box, HitboxSystem.hurtbox(foe))) continue;
       const d = Math.abs(foe.x - attacker.x);
