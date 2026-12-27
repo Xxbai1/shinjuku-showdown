@@ -18,10 +18,10 @@
  * Pure presentation: driven by the authoritative snapshot domain
  * { ownerSlot, skillId, remainingTicks }. Layouts are seeded
  * constants, so per-frame cost stays flat. Coordinates are arena
- * space (1920x720, ground line y=620) to match the other layers.
+ * space (2560x720, ground line y=620) to match the other layers.
  */
 
-const W = 1920; // v2.20 wider arena
+const W = 2560; // v2.31 wider arena
 const H = 720;
 const GY = 620;
 
@@ -138,7 +138,7 @@ export class DomainBackgrounds {
    * swallows the screen, cracking shards while it dissolves.
    * origin = caster position (arena coords) or screen centre.
    */
-  drawTransition(g, skillId, cover, phase, timeMs, origin = { x: 960, y: 360 }) {
+  drawTransition(g, skillId, cover, phase, timeMs, origin = { x: 1280, y: 360 }) {
     if (phase === 'active' || cover <= 0.01) return;
     const accent = {
       'gojo-unlimited-void': 0x66ccff,
@@ -194,7 +194,7 @@ export class DomainBackgrounds {
           accent, 0.5 * cover);
       }
       stroke(g, 3, accent, 0.55 * cover);
-      g.strokeEllipse(960, 400, 300 + k * 1150, 190 + k * 700);
+      g.strokeEllipse(1280, 400, 300 + k * 1150, 190 + k * 700);
     }
   }
 
@@ -227,7 +227,7 @@ export class DomainBackgrounds {
         g.lineBetween(x, y - 9, x, y + 9);
       }
     }
-    const cx = 960; const cy = 292;
+    const cx = 1280; const cy = 292;
     // Information rings: broken concentric arcs rotating both ways.
     for (let ring = 0; ring < 5; ring += 1) {
       const r = 168 + ring * 74 + Math.sin(t * 1.6 + ring) * 7;
@@ -344,9 +344,9 @@ export class DomainBackgrounds {
       [0x42061a, 430], [0x560a22, 540], [0x6e0f2c, 595],
     ], GY, A);
     // Blood moon behind the shrine.
-    fill(g, 0xff3355, 0.14 * A); g.fillCircle(960, 250, 300);
-    fill(g, 0xa8122e, 0.85 * A); g.fillCircle(960, 250, 205);
-    fill(g, 0xc2183a, 0.8 * A); g.fillCircle(960, 250, 178);
+    fill(g, 0xff3355, 0.14 * A); g.fillCircle(1280, 250, 300);
+    fill(g, 0xa8122e, 0.85 * A); g.fillCircle(1280, 250, 205);
+    fill(g, 0xc2183a, 0.8 * A); g.fillCircle(1280, 250, 178);
     for (let i = 0; i < 9; i += 1) { // moon blotches
       fill(g, 0x7a0a20, 0.5 * A);
       g.fillEllipse(500 + seed(i * 7) * 290, 130 + seed(i * 7 + 1) * 240,
@@ -365,7 +365,7 @@ export class DomainBackgrounds {
       }
     }
     // The shrine: tiered roofs, pillars, dark mouth interior.
-    const cx = 960;
+    const cx = 1280;
     poly(g, [[cx - 430, 330], [cx, 176], [cx + 430, 330],
       [cx + 352, 330], [cx, 238], [cx - 352, 330]], 0x18040c, A);
     path(g, [[cx - 430, 330], [cx, 176], [cx + 430, 330]], 7, 0xff3355, 0.55 * A);
@@ -463,9 +463,9 @@ export class DomainBackgrounds {
       [0x93a8bd, 390], [0xd9b8a3, 500], [0xf2cf9f, 580],
     ], GY, A);
     // Low sun + halo.
-    fill(g, 0xffe9b0, 0.2 * A); g.fillCircle(960, 512, 210);
-    fill(g, 0xfff3d0, 0.32 * A); g.fillCircle(960, 512, 128);
-    fill(g, 0xfff8e2, 0.92 * A); g.fillCircle(960, 512, 62);
+    fill(g, 0xffe9b0, 0.2 * A); g.fillCircle(1280, 512, 210);
+    fill(g, 0xfff3d0, 0.32 * A); g.fillCircle(1280, 512, 128);
+    fill(g, 0xfff8e2, 0.92 * A); g.fillCircle(1280, 512, 62);
     // Thin dawn clouds.
     for (let i = 0; i < 9; i += 1) {
       const y = 70 + seed(i * 7 + 1) * 300;
@@ -477,7 +477,7 @@ export class DomainBackgrounds {
     }
     // Distant snow hills.
     poly(g, [[0, 560], [180, 470], [380, 545], [560, 492], [760, 552],
-      [960, 478], [1140, 540], [1280, 500], [1280, GY], [0, GY]], 0xb9c9da, 0.85 * A);
+      [1280, 478], [1140, 540], [1280, 500], [1280, GY], [0, GY]], 0xb9c9da, 0.85 * A);
     poly(g, [[0, 596], [260, 528], [520, 590], [820, 534], [1080, 592],
       [1280, 552], [1280, GY], [0, GY]], 0xd7e3ef, 0.95 * A);
     // Station building silhouette, left; waiting shelter, right.
@@ -674,7 +674,7 @@ export class DomainBackgrounds {
     this.#hand(g, 1184, 288, 1.34, -1.98 + sway2, A, 0xa8c2bc, 0x75948f);
     this.#hand(g, 330, 66, 1.02, 2.86 + sway2, A, 0x93adae, 0x64827f);
     this.#hand(g, 950, 58, 1.08, -2.9 + sway, A, 0x9db8b4, 0x6e8f8c);
-    this.#hand(g, 960, -34, 0.86, Math.PI + sway, A, 0x87a5a6, 0x5c7a78);
+    this.#hand(g, 1280, -34, 0.86, Math.PI + sway, A, 0x87a5a6, 0x5c7a78);
     this.#hand(g, 210, 668, 0.94, 0.5 + sway2, A, 0x93adae, 0x64827f);
     this.#hand(g, 1076, 676, 0.98, -0.54 + sway, A, 0xa8c2bc, 0x75948f);
     // Small distant hands in the membrane.
@@ -726,9 +726,9 @@ export class DomainBackgrounds {
     poly(g, [[330, GY], [560, 268], [720, 268], [950, GY]], 0x341a0c, A);
     path(g, [[330, GY], [560, 268], [720, 268], [950, GY]], 4, 0xff8a2a, 0.4 * A);
     poly(g, [[470, GY], [590, 330], [690, 330], [820, GY]], 0x45220e, A);
-    fill(g, 0xff6a1e, 0.3 * A); g.fillEllipse(960, 272, 250, 58);
-    fill(g, 0xffa03c, 0.9 * A); g.fillEllipse(960, 270, 152, 34);
-    fill(g, 0xffe45e, A); g.fillEllipse(960, 268, 92, 21);
+    fill(g, 0xff6a1e, 0.3 * A); g.fillEllipse(1280, 272, 250, 58);
+    fill(g, 0xffa03c, 0.9 * A); g.fillEllipse(1280, 270, 152, 34);
+    fill(g, 0xffe45e, A); g.fillEllipse(1280, 268, 92, 21);
     // Lava veins running down the cone, pulsing.
     for (let i = 0; i < 9; i += 1) {
       const x0 = 560 + i * 20;
@@ -810,7 +810,7 @@ export class DomainBackgrounds {
         [x + s, y + 5], [x, y + 9]], 0x241008, 0.95 * A);
     }
     // Heat shimmer glow + ash and embers.
-    fill(g, 0xff8a2a, 0.1 * A); g.fillEllipse(960, GY - 30, 1150, 190);
+    fill(g, 0xff8a2a, 0.1 * A); g.fillEllipse(1280, GY - 30, 1150, 190);
     for (let i = 0; i < 70; i += 1) {
       const speed = 20 + seed(i * 7 + 1) * 52;
       const y = H - ((seed(i * 7 + 2) * 780 + t * speed) % 780);
@@ -865,7 +865,7 @@ export class DomainBackgrounds {
       [0x21104a, 440], [0x2c1660, 550], [0x371e78, 600],
     ], GY, A);
     // Placenta membrane: radial veins from the womb.
-    const cx = 960; const cy = 320;
+    const cx = 1280; const cy = 320;
     for (let i = 0; i < 22; i += 1) {
       const ang = (i / 22) * Math.PI * 2 + 0.14;
       const pts = [];
@@ -961,8 +961,8 @@ export class DomainBackgrounds {
     // moon — black water, rising shikigami silhouettes, ripples.
     bands(g, [[0x060a1c, 0], [0x0c1430, 240], [0x101c44, 460]], GY, A);
     // Drowned moon + halo.
-    fill(g, 0x5a7aff, 0.16 * A); g.fillCircle(960, 168, 150);
-    fill(g, 0xdfe8ff, 0.9 * A); g.fillCircle(960, 168, 82);
+    fill(g, 0x5a7aff, 0.16 * A); g.fillCircle(1280, 168, 150);
+    fill(g, 0xdfe8ff, 0.9 * A); g.fillCircle(1280, 168, 82);
     fill(g, 0xb8c8ee, 0.75 * A); g.fillCircle(928, 148, 58);
     fill(g, 0x8aa8dd, 0.5 * A);
     g.fillCircle(990, 196, 16); g.fillCircle(936, 190, 11); g.fillCircle(968, 132, 9);
@@ -985,7 +985,7 @@ export class DomainBackgrounds {
     // Nue silhouettes circling the moon.
     for (let i = 0; i < 5; i += 1) {
       const a = t * 0.35 + (i / 5) * Math.PI * 2;
-      const x = 960 + Math.cos(a) * (300 + i * 36);
+      const x = 1280 + Math.cos(a) * (300 + i * 36);
       const y = 168 + Math.sin(a) * 96;
       const flap = Math.sin(t * 6 + i * 2) * 12;
       fill(g, 0x0a0f24, 0.9 * A);
@@ -994,7 +994,7 @@ export class DomainBackgrounds {
     }
     // Shadow water floor with moon reflection + ripples.
     floor(g, 0x0a1230, 0x04060f, 0x5a7aff, A);
-    fill(g, 0x5a7aff, 0.2 * A); g.fillEllipse(960, GY + 34, 620, 54);
+    fill(g, 0x5a7aff, 0.2 * A); g.fillEllipse(1280, GY + 34, 620, 54);
     for (let i = 0; i < 26; i += 1) {
       const x = seed(i * 13 + 2) * W;
       const y = GY + 12 + seed(i * 13 + 5) * 76;
@@ -1040,7 +1040,7 @@ export class DomainBackgrounds {
     }
     // Mahoraga wheel silhouette turning behind the moon + elephant/deer.
     {
-      const wx = 960; const wy = 168;
+      const wx = 1280; const wy = 168;
       stroke(g, 10, 0x0a0f24, 0.55 * A);
       g.strokeCircle(wx, wy, 196);
       for (let i = 0; i < 8; i += 1) {
@@ -1104,7 +1104,7 @@ export class DomainBackgrounds {
       g.fillRect(cx - 46, 30, 92, 22); g.fillRect(cx - 46, 596, 92, 24);
     }
     // Hanging lamps with warm glow.
-    for (const lx of [340, 960, 1580]) {
+    for (const lx of [460, 1280, 2100]) {
       stroke(g, 3, 0x2a2118, 0.9 * A); g.lineBetween(lx, 0, lx, 74);
       fill(g, 0xffd94d, 0.16 * A); g.fillCircle(lx, 104, 86);
       poly(g, [[lx - 42, 108], [lx + 42, 108], [lx + 20, 72], [lx - 20, 72]],
@@ -1113,7 +1113,7 @@ export class DomainBackgrounds {
       g.fillCircle(lx, 110, 13);
     }
     // Giant Judgeman above the bench: eye-body + tilting scales.
-    const jx = 960; const jy = 212 + Math.sin(t * 1.6) * 8;
+    const jx = 1280; const jy = 212 + Math.sin(t * 1.6) * 8;
     const tilt = Math.sin(t * 1.35) * 16;
     fill(g, 0xe8c85e, 0.13 * A); g.fillEllipse(jx, jy, 430, 380);
     for (let i = -2; i <= 2; i += 1) {
@@ -1149,10 +1149,10 @@ export class DomainBackgrounds {
       const x = 486 + i * 168;
       stroke(g, 3, 0x8a6a3a, 0.7 * A); g.strokeRect(x, 496, 128, 104);
     }
-    fill(g, 0xc9a24d, 0.97 * A); g.fillCircle(960, 548, 34);
-    fill(g, 0x2a2118, 0.97 * A); g.fillCircle(960, 548, 25);
-    fill(g, 0xe8c85e, A); g.fillEllipse(960, 542, 30, 38);
-    fill(g, 0x1c2733, A); g.fillCircle(960, 540, 7);
+    fill(g, 0xc9a24d, 0.97 * A); g.fillCircle(1280, 548, 34);
+    fill(g, 0x2a2118, 0.97 * A); g.fillCircle(1280, 548, 25);
+    fill(g, 0xe8c85e, A); g.fillEllipse(1280, 542, 30, 38);
+    fill(g, 0x1c2733, A); g.fillCircle(1280, 540, 7);
     // Charge-record boards flanking the bench.
     for (const bx of [238, 1546]) {
       fill(g, 0x1c1610, 0.96 * A); g.fillRect(bx, 210, 136, 240);

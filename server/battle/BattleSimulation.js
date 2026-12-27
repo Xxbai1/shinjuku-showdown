@@ -1417,7 +1417,7 @@ class BattleSimulation {
         const target = dir * FIGHTER.airSpeed
           * (['toji', 'maki'].includes(fighter.characterId) ? 1.1 : 1);
         fighter.vx += Math.sign(target - fighter.vx)
-          * Math.min(Math.abs(target - fighter.vx), 1.25); // v2.30 air turn
+          * Math.min(Math.abs(target - fighter.vx), 1.6); // v2.31 air turn (was 1.25; test relied on platform landing)
       } else if (state === 'dash') {
         fighter.vx = fighter.dashDir * FIGHTER.dashSpeed;
         if (!fighter.grounded) fighter.vy = Math.min(fighter.vy, 0.6);
@@ -2191,7 +2191,7 @@ class BattleSimulation {
         defenderSlot: q.defenderSlot, stage: q.stage, final: q.final,
         blocked: q.blocked, selfCast: q.selfCast, hitstop: q.hitstop,
         facing: q.facing,
-        x: defender ? defender.x : (attacker ? attacker.x : 960),
+        x: defender ? defender.x : (attacker ? attacker.x : ARENA.width / 2),
         y: defender ? defender.y - 92 : 400,
         groundY: defender ? (defender.floorY ?? ARENA.groundY) : ARENA.groundY,
       });
@@ -3522,7 +3522,7 @@ class BattleSimulation {
     const owner = this.fighters[cine.ownerSlot - 1];
     const ev = { type: 'domain-cinematic-end', slot: cine.ownerSlot,
       skillId: cine.def.id, skipped: Boolean(skipped),
-      x: owner ? owner.x : 960, y: owner ? owner.y : 620 };
+      x: owner ? owner.x : ARENA.width / 2, y: owner ? owner.y : 620 };
     if (this._inStep) this.events.push(ev);
     else this.pendingIntroEvents.push(ev);
     if (!owner || owner.hp <= 0) return;

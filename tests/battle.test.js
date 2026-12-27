@@ -101,7 +101,7 @@ function unitTests() {
 
     // Chain still connects at the slower speed (combo 4 + launch).
     sim = makeSim('mahito', 'gojo');
-    sim.fighters[0].x = 580; sim.fighters[1].x = 660;
+    sim.fighters[0].x = 1080; sim.fighters[1].x = 1160; // v2.31 clear of mid barrels
     for (let k = 0; k < 4; k += 1) {
       sim.setInput(1, {}, ['attack']);
       step(sim, 16);
@@ -111,7 +111,7 @@ function unitTests() {
 
     // DoT: one clean hit -> 6 ticks of 6 over 3s, then ends.
     sim = makeSim('mahito', 'gojo');
-    sim.fighters[0].x = 580; sim.fighters[1].x = 660;
+    sim.fighters[0].x = 1080; sim.fighters[1].x = 1160; // v2.31 clear of mid barrels
     sim.setInput(1, {}, ['attack']);
     step(sim, 12);
     assert.ok(sim.fighters[1].soulErosionTicks > 0, 'erosion applied on hit');
@@ -246,7 +246,7 @@ function skillTests() {
 
   // Cancel normal -> skill, energy/cooldown validation, domain clash
   sim = makeSim();
-  sim.fighters[0].x = 580; sim.fighters[1].x = 660;
+  sim.fighters[0].x = 1080; sim.fighters[1].x = 1160; // v2.31 clear of mid barrels
   sim.setInput(1, {}, ['attack']);
   step(sim, 12);
   sim.fighters[0].energy.value = 100;
@@ -326,7 +326,7 @@ function skillTests() {
   // Yuji I 血刃: 0.45s condensation (27 ticks) before the blade flies,
   // interruptible (no armor), damage unchanged at 260.
   sim = makeSim('yuji', 'sukuna');
-  sim.fighters[0].x = 400; sim.fighters[1].x = 780;
+  sim.fighters[0].x = 900; sim.fighters[1].x = 1280; // v2.31 clear of car prop
   sim.setInput(1, {}, ['skill2']);
   step(sim, 1);
   assert.equal(sim.fighters[0].skillId, 'yuji-blood-edge', 'blood condensation starts');
@@ -507,7 +507,7 @@ function introTests() {
   assert.ok(sim.snapshot().destruction.stage >= 1,
     '200% Purple leaves stage-1 destruction');
   const scoreAfterIntro = sim.snapshot().destruction.score;
-  sim.fighters[0].x = 580; sim.fighters[1].x = 660;
+  sim.fighters[0].x = 1080; sim.fighters[1].x = 1160; // v2.31 clear of mid barrels
   sim.setInput(1, {}, ['skill1']); step(sim, 40);
   assert.ok(sim.snapshot().destruction.score > scoreAfterIntro,
     'skills add destruction score');
@@ -565,7 +565,7 @@ function introTests() {
   sim = makeIntroSim();
   sim.autoCompleteIntro();
   sim.fighters[1].hp = 40;
-  sim.fighters[0].x = 580; sim.fighters[1].x = 660;
+  sim.fighters[0].x = 1080; sim.fighters[1].x = 1160; // v2.31 clear of mid barrels
   sim.setInput(1, {}, ['attack']);
   step(sim, 20);
   const result = sim.snapshot().result;
@@ -948,7 +948,7 @@ async function jogoTests() {
   // passive present, portrait is the dedicated volcano head.
   const cast = (input, ticks, gap = 90) => {
     const sim = makeSim('jogo', 'gojo');
-    sim.fighters[0].x = 560; sim.fighters[1].x = 560 + gap;
+    sim.fighters[0].x = 1080; sim.fighters[1].x = 1080 + gap; // v2.31 clear of props
     sim.fighters[0].y = 620; sim.fighters[1].y = 620;
     const hp0 = sim.fighters[1].hp;
     sim.setInput(1, {}, [input]);
@@ -996,7 +996,7 @@ async function kashimoTests() {
   // (never a domain), portrait is the dedicated twin-bun design.
   const cast = (input, ticks, gap = 90) => {
     const sim = makeSim('kashimo', 'gojo');
-    sim.fighters[0].x = 560; sim.fighters[1].x = 560 + gap;
+    sim.fighters[0].x = 1080; sim.fighters[1].x = 1080 + gap; // v2.31 clear of props
     sim.fighters[0].y = 620; sim.fighters[1].y = 620;
     const hp0 = sim.fighters[1].hp;
     sim.setInput(1, {}, [input]);
@@ -1111,7 +1111,7 @@ async function mahitoTests() {
   // stitched long-hair design.
   const cast = (input, ticks, gap = 90) => {
     const sim = makeSim('mahito', 'gojo');
-    sim.fighters[0].x = 560; sim.fighters[1].x = 560 + gap;
+    sim.fighters[0].x = 1080; sim.fighters[1].x = 1080 + gap; // v2.31 clear of props
     sim.fighters[0].y = 620; sim.fighters[1].y = 620;
     const hp0 = sim.fighters[1].hp;
     sim.setInput(1, {}, [input]);
@@ -1169,7 +1169,7 @@ async function kenjakuTests() {
   // eight select portraits are now dedicated.
   const cast = (input, ticks, gap = 90) => {
     const sim = makeSim('kenjaku', 'gojo');
-    sim.fighters[0].x = 560; sim.fighters[1].x = 560 + gap;
+    sim.fighters[0].x = 1080; sim.fighters[1].x = 1080 + gap; // v2.31 clear of props
     sim.fighters[0].y = 620; sim.fighters[1].y = 620;
     const hp0 = sim.fighters[1].hp;
     sim.setInput(1, {}, [input]);
@@ -2455,7 +2455,7 @@ function relayTests() {
   sim = makeRelaySim();
   sim.fighters[0].hp = 1234;
   sim.fighters[1].hp = 1;
-  sim.fighters[0].x = 580; sim.fighters[1].x = 660;
+  sim.fighters[0].x = 1080; sim.fighters[1].x = 1160; // v2.31 clear of mid barrels
   sim.setInput(1, {}, ['attack']);
   let events = step(sim, 30);
   assert.equal(sim.phase, 'team-swap');
@@ -2890,7 +2890,7 @@ function combatReworkTests() {
     'red field ticks 30/0.5s');
   // Purple: plant blue+red orbs, cast H, expect burst + zone + residue
   sim = makeSim('gojo', 'yuji');
-  sim.fighters[0].x = 400; sim.fighters[1].x = 760;
+  sim.fighters[0].x = 900; sim.fighters[1].x = 1260; // v2.31 clear of car prop
   sim.fighters[0].energy.value = 100;
   sim.setInput(1, {}, ['skill1']); step(sim, 60);
   sim.fighters[0].energy.value = 100;
@@ -2976,7 +2976,7 @@ function entranceTests() {
   sim.setInput(1, { right: true }, []);
   step(sim, 60);
   assert.equal(sim.phase, 'entrance');
-  assert.ok(sim.fighters[0].x < 800, 'input locked during entrance');
+  assert.equal(sim.fighters[0].x, 2560 * 0.38, 'input locked during entrance');
   step(sim, 95);
   assert.equal(sim.phase, 'countdown');
   step(sim, 95);
@@ -3005,7 +3005,7 @@ function skillRedesignTests() {
   assert.equal(CHARACTER_SKILLS.gojo.skill2.projectile.fieldTickDamage, 30);
   assert.ok(CHARACTER_SKILLS.gojo.skill1.projectile.pullStrength >= 2);
   let sim = makeSim('gojo', 'yuji');
-  sim.fighters[0].x = 400; sim.fighters[1].x = 760;
+  sim.fighters[0].x = 900; sim.fighters[1].x = 1260; // v2.31 clear of car prop
   sim.fighters[0].energy.value = 100;
   sim.setInput(1, {}, ['skill1']); // Blue travels ~390px then lingers
   let ev = step(sim, 240);
@@ -3080,7 +3080,7 @@ function skillRedesignTests() {
 
   // 虎杖 I 血刃穿透 + 二段引爆
   sim = makeSim('yuji', 'sukuna');
-  sim.fighters[0].x = 400; sim.fighters[1].x = 760;
+  sim.fighters[0].x = 900; sim.fighters[1].x = 1260; // v2.31 clear of car prop
   sim.fighters[0].energy.value = 100;
   sim.setInput(1, {}, ['skill2']);
   ev = [];
@@ -3364,8 +3364,12 @@ function stagePlatformTests() {
   const { ARENA, NORMAL_PROFILES, attackFor, attackReach } = require('../shared/combat.mjs');
   const { STAGE_LAYOUTS } = require('../shared/maps.mjs');
   // Arena +50% wide, bounds/spawns inside
-  assert.equal(ARENA.width, 1920);
-  assert.ok(ARENA.maxX <= 1920 && ARENA.minX >= 0);
+  assert.equal(ARENA.width, 2560);
+  assert.ok(ARENA.maxX <= 2560 && ARENA.minX >= 0);
+  for (const layout of Object.values(STAGE_LAYOUTS)) {
+    for (const pl of layout.platforms) assert.ok(pl.x1 >= 0 && pl.x2 <= ARENA.width, 'platform inside arena');
+    for (const it of layout.interactives) assert.ok(it.x >= 0 && it.x <= ARENA.width, 'prop inside arena');
+  }
   for (const layout of Object.values(STAGE_LAYOUTS)) {
     assert.equal(layout.platforms.length, 3, '3 platforms per map');
     assert.ok(layout.interactives.length >= 3, 'interactives per map');
@@ -3397,7 +3401,7 @@ function stagePlatformTests() {
   // Platform stand / drop-through / walk-off
   let sim = makeSim('yuji', 'gojo');
   const f = sim.fighters[0];
-  f.x = 960; f.y = 300; f.vy = 5; f.fsm.transition('jump');
+  f.x = 1280; f.y = 300; f.vy = 5; f.fsm.transition('jump');
   step(sim, 40);
   assert.equal(f.platformId, 'sign-scaffold', 'lands on platform');
   assert.equal(f.y, 408);
@@ -3409,7 +3413,7 @@ function stagePlatformTests() {
   // and a single guard tap never drops.
   sim = makeSim('yuji', 'gojo');
   const f2 = sim.fighters[0];
-  f2.x = 960; f2.y = 408; f2.floorY = 408; f2.platformId = 'sign-scaffold';
+  f2.x = 1280; f2.y = 408; f2.floorY = 408; f2.platformId = 'sign-scaffold';
   sim.setInput(1, { down: true }, []);
   step(sim, 10);
   assert.equal(f2.platformId, 'sign-scaffold', 'single guard tap stays on platform');
@@ -3422,13 +3426,13 @@ function stagePlatformTests() {
   assert.equal(f2.y, 620, 'platformDrop on ground is a no-op');
   // Launched landing on platform
   sim = makeSim('yuji', 'gojo');
-  sim.fighters[1].x = 960; sim.fighters[1].y = 380; sim.fighters[1].vy = 4;
+  sim.fighters[1].x = 1280; sim.fighters[1].y = 380; sim.fighters[1].vy = 4;
   sim.fighters[1].fsm.transition('launched');
   step(sim, 20);
   assert.equal(sim.fighters[1].platformId, 'sign-scaffold', 'launched lands on platform');
   // Barrel explosion hits both sides + respawn
   sim = makeSim('yuji', 'gojo');
-  sim.fighters[0].x = 260; sim.fighters[1].x = 120;
+  sim.fighters[0].x = 360; sim.fighters[1].x = 200; // v2.31 barrel-l at 240
   const hp0 = sim.fighters[0].hp; const hp1 = sim.fighters[1].hp;
   sim.fighters[0].facing = -1;
   let ev = [];
@@ -3439,7 +3443,7 @@ function stagePlatformTests() {
   assert.ok(ev.some((e) => e.type === 'prop-respawn'), 'barrel respawns after 12s');
   // Hanging sign falls and bonks
   sim = makeSim('yuta', 'gojo');
-  sim.fighters[0].x = 800; sim.fighters[1].x = 960;
+  sim.fighters[0].x = 1150; sim.fighters[1].x = 1280;
   sim.fighters[0].y = 408; sim.fighters[0].floorY = 408; sim.fighters[0].platformId = 'sign-scaffold';
   const signHp = sim.fighters[1].hp;
   sim.interactives.find((it) => it.id === 'hang-sign').hp = 1;
@@ -3450,9 +3454,9 @@ function stagePlatformTests() {
   assert.ok(sim.fighters[1].hp < signHp, 'sign bonks fighter below');
   // Platform break by ultimate drops occupant; normals cannot break it
   sim = makeSim('yuji', 'gojo');
-  sim.fighters[1].x = 960; sim.fighters[1].y = 408;
+  sim.fighters[1].x = 1280; sim.fighters[1].y = 408;
   sim.fighters[1].floorY = 408; sim.fighters[1].platformId = 'sign-scaffold';
-  sim.fighters[0].x = 900; sim.fighters[0].y = 408;
+  sim.fighters[0].x = 1210; sim.fighters[0].y = 408;
   sim.fighters[0].floorY = 408; sim.fighters[0].platformId = 'sign-scaffold';
   sim.fighters[0].energy.value = 100;
   sim.setInput(1, {}, ['ultimate']);
@@ -3460,7 +3464,16 @@ function stagePlatformTests() {
   assert.ok(ev.some((e) => e.type === 'platform-break'), 'ultimate breaks platform');
   step(sim, 60);
   assert.ok(sim.fighters[1].y >= 500, 'occupant falls after platform break');
-  console.log('✓ stage: 1920 arena, normal profiles, platform stand/drop/launch-land, barrel both-sides+respawn, sign bonk, platform break');
+  // v2.31 wide arena: extremes reachable, domain works across map
+  sim = makeSim('gojo', 'yuji');
+  sim.fighters[0].x = ARENA.minX + 10; sim.fighters[1].x = ARENA.maxX - 10;
+  sim.fighters[0].energy.value = 100;
+  sim.setInput(1, {}, ['domain']);
+  step(sim, 90);
+  assert.ok(sim.domain, 'domain opens on 2560 arena');
+  step(sim, 120);
+  assert.ok(sim.fighters[1].hp < sim.fighters[1].maxHp, 'domain tick reaches far side');
+  console.log('✓ stage: 2560 arena, normal profiles, platform stand/drop/launch-land, barrel both-sides+respawn, sign bonk, platform break');
 }
 
 function combatSystemsTests() {

@@ -282,7 +282,7 @@ export function drawUltimateCast(g, fighters, timeMs, groundY) {
           }
           if (tick > 132) { // final gather: sky darkens around them
             g.fillStyle(0x2a0a4a, (tick - 132) / 18 * 0.22);
-            g.fillRect(0, 0, 1920, groundY);
+            g.fillRect(0, 0, 2560, groundY);
           }
         } else {
           const cx = x + f * 70;

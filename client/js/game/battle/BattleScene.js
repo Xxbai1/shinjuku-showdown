@@ -96,7 +96,7 @@ export class BattleScene extends PhaserScene {
       const winner = state.fighters.find((f) => f.slot === state.winnerSlot);
       target = winner
         ? { zoom: 1.38, cx: winner.x, cy: winner.y - 150 }
-        : { zoom: 1, cx: 960, cy: 360 };
+        : { zoom: 1, cx: 1280, cy: 360 };
     } else if (state.phase === 'team-swap') {
       // 车轮换人哀悼缓速: push in on the fallen fighter, then ease
       // out as the next fighter's close-up takes over (DOM overlay).
@@ -105,13 +105,13 @@ export class BattleScene extends PhaserScene {
       const k = Math.min(1, (state.phaseTick || 0) / 90);
       target = fallen
         ? { zoom: 1 + k * 0.34, cx: fallen.x, cy: fallen.y - 110 }
-        : { zoom: 1, cx: 960, cy: 360 };
+        : { zoom: 1, cx: 1280, cy: 360 };
     } else if (state.phase === 'fated-title') {
-      target = { zoom: 0.86, cx: 960, cy: 360 };
+      target = { zoom: 0.86, cx: 1280, cy: 360 };
     } else if (state.phase === 'fated-line') {
       const gojo = state.fighters.find((f) => f.characterId === 'gojo');
       target = gojo ? { zoom: 1.45, cx: gojo.x, cy: gojo.y - 140 }
-        : { zoom: 1, cx: 960, cy: 360 };
+        : { zoom: 1, cx: 1280, cy: 360 };
     } else if (state.phase === 'domain-cinematic' && state.domainCinematic) {
       // 诛伏赐死长动画: slow push-in on Higuruma, gavel-freeze close,
       // then ease back to the full courtroom.
@@ -122,11 +122,11 @@ export class BattleScene extends PhaserScene {
       const push = Math.sin(Math.min(1, k * 1.12) * Math.PI * 0.74);
       target = owner
         ? { zoom: 0.92 + push * 0.42,
-          cx: owner.x + (960 - owner.x) * k * 0.55,
+          cx: owner.x + (1280 - owner.x) * k * 0.55,
           cy: 350 - push * 36 }
-        : { zoom: 0.94, cx: 960, cy: 350 };
+        : { zoom: 0.94, cx: 1280, cy: 350 };
     } else if (state.phase === 'entrance') {
-      target = { zoom: 0.94, cx: 960, cy: 350 };
+      target = { zoom: 0.94, cx: 1280, cy: 350 };
     } else if (intro && this.introFx) {
       target = this.introFx.cameraTarget(intro, state.fighters);
     } else if (state.fighters.length >= 2) {
@@ -139,7 +139,7 @@ export class BattleScene extends PhaserScene {
       const minX = Math.min(...framed.map((f) => f.x));
       const maxX = Math.max(...framed.map((f) => f.x));
       const spread = maxX - minX;
-      const zoom = Math.max(0.55, Math.min(1.1, 1280 / (spread + 460)));
+      const zoom = Math.max(0.45, Math.min(1.1, 1280 / (spread + 460))); // v2.31: 2560 arena extremes fit
       const halfView = 640 / zoom;
       const midX = (minX + maxX) / 2;
       const cx = halfView >= ARENA.width / 2 ? ARENA.width / 2
@@ -148,7 +148,7 @@ export class BattleScene extends PhaserScene {
       const cy = 360 - Math.max(0, (ARENA.groundY - highest)) * 0.14;
       target = { zoom, cx, cy };
     } else {
-      target = { zoom: 1, cx: 960, cy: 360 };
+      target = { zoom: 1, cx: 1280, cy: 360 };
     }
     const { zoom, tx, ty } = this.camera.update(target, true);
     const scale = this.viewScale * zoom;
@@ -236,7 +236,7 @@ export class BattleScene extends PhaserScene {
     }
     const owner = state.fighters.find((f) => f.slot === dv.domain.ownerSlot);
     const origin = owner
-      ? { x: owner.x, y: owner.y - 110 } : { x: 960, y: 360 };
+      ? { x: owner.x, y: owner.y - 110 } : { x: 1280, y: 360 };
     this.domainBg.drawTransition(this.domainG, dv.skillId, cover, dv.phase, time, origin);
   }
 

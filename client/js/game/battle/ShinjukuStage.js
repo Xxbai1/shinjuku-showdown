@@ -61,10 +61,12 @@ export class ShinjukuStage {
     // Neon signage of the Shinjuku commercial street.
     this.flickerSign = sign(150, 300, '新\n宿', 34, '#ff5a7a', 0.95);
     sign(150, 300, '新\n宿', 34, '#ffd7de', 0.35);
-    sign(1520, 288, 'カ\nラ\nオ\nケ', 24, '#57c8ff', 0.9);
+    sign(2060, 288, 'カ\nラ\nオ\nケ', 24, '#57c8ff', 0.9);
     sign(430, 402, 'ラーメン', 22, '#ffb020', 0.85);
-    sign(1240, 396, '24H', 26, '#7dffb0', 0.8);
-    sign(960, 118, 'SHINJUKU SHOWDOWN', 30, '#ffffff', 0.13);
+    sign(1680, 396, '24H', 26, '#7dffb0', 0.8);
+    sign(2340, 310, '酒\n場', 30, '#ffb020', 0.9);
+    sign(820, 300, '薬', 30, '#7dffb0', 0.85);
+    sign(1280, 118, 'SHINJUKU SHOWDOWN', 30, '#ffffff', 0.13);
     this.papers = Array.from({ length: 14 }, (_, i) => ({
       seed: i * 137.5, speed: 22 + (i % 5) * 9, sway: 18 + (i % 4) * 12,
       size: 5 + (i % 3) * 3,

@@ -24,7 +24,7 @@ export class CinematicCameraController {
 
   reset() {
     this.zoom = 1;
-    this.cx = 960;
+    this.cx = 1280;
     this.cy = 360;
     this.shake = 0;
     this.impact = 0;
@@ -59,8 +59,8 @@ export class CinematicCameraController {
     this.cx += (target.cx - this.cx) * k;
     this.cy += (target.cy - this.cy) * k;
     if (!cinematic && Math.abs(this.zoom - 1) < 0.002
-      && Math.abs(this.cx - 960) < 1 && Math.abs(this.cy - 360) < 1) {
-      this.zoom = 1; this.cx = 960; this.cy = 360;
+      && Math.abs(this.cx - 1280) < 1 && Math.abs(this.cy - 360) < 1) {
+      this.zoom = 1; this.cx = 1280; this.cy = 360;
     }
     this.shake *= this.config.shakeDecay;
     if (this.shake < 0.05) this.shake = 0;

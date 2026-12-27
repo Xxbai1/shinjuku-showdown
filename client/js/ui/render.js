@@ -82,6 +82,32 @@ function playerSlotHtml(player, slotNumber, isHost = false) {
     </article>`;
 }
 
+
+// v2.31 splash-card motif glyphs (manga watermark behind portrait)
+const MOTIFS = { sukuna:'斬', gojo:'無', yuji:'拳', yuta:'愛', kashimo:'雷',
+  mahito:'魂', jogo:'炎', toji:'殺', nanami:'7:3', maki:'刀', megumi:'影',
+  nobara:'釘', yuki:'星', higuruma:'裁', kenjaku:'操' };
+let previewId = null;
+function detailHtml(character, room) {
+  const mine = me();
+  const selected = mine?.characterId === character.id;
+  return `
+    <div class="detail-art art-${character.id}" style="--accent:${character.accent}">
+      <span class="detail-motif" aria-hidden="true">${MOTIFS[character.id] || ''}</span>
+      ${portraitSvg(character.id)}
+    </div>
+    <div class="detail-body" style="--accent:${character.accent}">
+      <p class="character-title">${character.title} · ${character.faction || ''} · HP ${character.hp || ''}</p>
+      <h4>${character.nameZh} <span>${character.name}</span></h4>
+      <p class="character-desc">${character.description}</p>
+      <div class="tags">${character.tags.map((t) => `<span>${t}</span>`).join('')}</div>
+      ${statBar('力量', character.stats.power, character.accent)}
+      ${statBar('速度', character.stats.speed, character.accent)}
+      ${statBar('射程', character.stats.range, character.accent)}
+      <p class="character-state">${selected ? '✓ 已锁定，点准备开战' : '悬停预览 · 点击卡片锁定角色'}</p>
+    </div>`;
+}
+
 function characterCardHtml(character, room) {
   const mine = me();
   const teamMode = room && (isTeamMode(room.mode) || isRelayMode(room.mode));
@@ -94,23 +120,22 @@ function characterCardHtml(character, room) {
   return `
     <button type="button" class="character-card ${selectedByMe ? 'is-selected' : ''} ${disabled ? 'is-taken' : ''}"
             data-character="${character.id}" ${disabled ? 'disabled' : ''}
-            style="--accent:${character.accent}">
+            style="--accent:${character.accent}" aria-label="选择${character.nameZh}">
       <div class="character-art art-${character.id}" aria-hidden="true">
+        <span class="card-motif">${MOTIFS[character.id] || ''}</span>
+        <span class="card-speedlines"></span>
         ${portraitSvg(character.id)}
+        <span class="card-shine"></span>
+        ${selectedByMe ? '<span class="card-stamp">参戦</span>' : ''}
       </div>
       <div class="character-body">
-        <p class="character-title">${character.title} · ${character.faction || ''} · HP ${character.hp || ''}</p>
-        <h4>${character.nameZh} <span>${character.name}</span></h4>
-        <p class="character-desc">${character.description}</p>
-        <div class="tags">${character.tags.map((t) => `<span>${t}</span>`).join('')}</div>
-        ${statBar('力量', character.stats.power, character.accent)}
-        ${statBar('速度', character.stats.speed, character.accent)}
-        ${statBar('射程', character.stats.range, character.accent)}
-        <p class="character-state">${
+        <p class="character-title">${character.title} · ${character.faction || ''}</p>
+        <h4>${character.nameZh}</h4>
+        <p class="card-meta"><span>HP ${character.hp || ''}</span><span class="card-state">${
           selectedByMe ? '✓ 你已选择'
             : takenBy ? (teamMode ? `队友 ${escapeHtml(takenBy.name)} 已选` : '已被对方选择')
               : '点击选择'
-        }</p>
+        }</span></p>
       </div>
     </button>`;
 }
@@ -265,8 +290,19 @@ export function render(handlers = {}) {
   $('character-grid').innerHTML = CHARACTERS
     .filter((c) => activeFaction === '全部' || c.faction === activeFaction)
     .map((c) => characterCardHtml(c, room)).join('');
+  const detailEl = $('character-detail');
+  const detailChar = characterById(previewId) || characterById(me()?.characterId) || CHARACTERS[0];
+  if (detailEl && detailChar) detailEl.innerHTML = detailHtml(detailChar, room);
   for (const card of document.querySelectorAll('[data-character]')) {
-    card.addEventListener('click', () => onSelectCharacter(card.dataset.character));
+    card.addEventListener('click', () => { previewId = card.dataset.character; onSelectCharacter(card.dataset.character); });
+    const preview = () => {
+      if (previewId === card.dataset.character) return;
+      previewId = card.dataset.character;
+      const c = characterById(previewId);
+      if (detailEl && c) detailEl.innerHTML = detailHtml(c, room);
+    };
+    card.addEventListener('mouseenter', preview);
+    card.addEventListener('focus', preview);
   }
 
   const mine = me();

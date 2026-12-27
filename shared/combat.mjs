@@ -10,11 +10,11 @@
 export const TICK_RATE = 60;
 
 export const ARENA = {
-  width: 1920, // v2.20: +50% wider stage (was 1280); viewport stays 1280
+  width: 2560, // v2.31: +33% wider stage (was 1920); viewport stays 1280
   height: 720,
   groundY: 620, // y of the floor (character origin = feet)
   minX: 40,
-  maxX: 1880,
+  maxX: 2520,
   viewWidth: 1280, // logical viewport; camera pans/zooms over the world
   viewHeight: 720,
 };
