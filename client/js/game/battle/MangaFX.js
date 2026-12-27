@@ -172,6 +172,7 @@ export class MangaFX {
       megumi: { accent: 0x5a7aff, iris: 0x1c2a4a, inner: 0x8aa8ff },
       nobara: { accent: 0xff8a4a, iris: 0x7a3a1e, inner: 0xffc98a },
       yuki: { accent: 0xffd94d, iris: 0x5e4a1e, inner: 0xffe89a },
+      higuruma: { accent: 0xe8c85e, iris: 0x2a2e38, inner: 0x8a7a8e, tired: true },
     };
     const cfg = EYES[characterId] || EYES.sukuna;
     const accent = cfg.accent;

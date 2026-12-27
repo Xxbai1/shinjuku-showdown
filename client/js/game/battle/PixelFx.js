@@ -68,6 +68,8 @@ export const CHAR_HIT_FX = {
   megumi: { key: 'fx-circle', width: 150, alpha: 0.7, tint: 0x8aa8ff, dy: 20 },
   nobara: { key: 'fx-hit', width: 130, alpha: 0.85, tint: 0xffc98a, dx: -30, dy: 30, dir: true },
   yuki: { key: 'fx-hit', width: 180, alpha: 0.85, tint: 0xffe89a, dx: -40, dy: 40, dir: true },
+  // Gavel hits: restrained gold slash accent, never over the courtroom.
+  higuruma: { key: 'fx-slash', width: 160, alpha: 0.75, tint: 0xffe89a, dx: -40, dy: 40, dir: true },
 };
 
 /** Ultimate-tier swaps (damage >= 300): only where a bigger source fits. */
@@ -104,6 +106,7 @@ export const CAST_FX = {
   'nobara-array': { key: 'fx-circle', width: 185, alpha: 0.6, tint: 0xff8a4a },
   'yuki-star-limit': { key: 'fx-circle', width: 200, alpha: 0.65, tint: 0xffd94d },
   'megumi-shadow-garden': { key: 'fx-circle', width: 210, alpha: 0.6, tint: 0x2a3a8a },
+  'higuruma-adjourn': { key: 'fx-circle', width: 185, alpha: 0.55, tint: 0xe8c85e },
 };
 
 const MAX_CONCURRENT = 6;

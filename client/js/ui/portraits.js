@@ -704,6 +704,63 @@ export function portraitSvg(id) {
       <path d="M186 28 q-4 -14 6 -20 M172 32 q-12 -8 -10 -20 M200 32 q12 -8 10 -20" stroke="#e8dcc0" stroke-width="5" fill="none" stroke-linecap="round"/></g>
     </svg>`;
   }
+  if (id === 'higuruma') {
+    // Tired lawyer: messy black hair, dark circles, black suit +
+    // white shirt + black tie, gavel raised, Judgeman scales-eye
+    // floating behind his shoulder.
+    return `<svg viewBox="0 0 220 190" role="img" aria-label="日车宽见" class="portrait-higuruma">
+      <defs><radialGradient id="hg-aura" cx="0.5" cy="0.42" r="0.68">
+        <stop offset="0" stop-color="#e8c85e" stop-opacity="0.45"/>
+        <stop offset="1" stop-color="#e8c85e" stop-opacity="0"/></radialGradient></defs>
+      <ellipse cx="110" cy="94" rx="106" ry="94" fill="url(#hg-aura)"/>
+      <g>
+        <ellipse cx="178" cy="62" rx="27" ry="36" fill="#e8dcc0"/>
+        <ellipse cx="178" cy="56" rx="15" ry="20" fill="#ffffff"/>
+        <circle cx="180" cy="56" r="6.4" fill="#1c2733"/>
+        <circle cx="182" cy="53" r="2" fill="#fff"/>
+        <path d="M178 84 q-4 12 2 20 M166 80 q-8 10 -6 20 M190 80 q8 10 6 20" stroke="#d8cdb4" stroke-width="5" fill="none" stroke-linecap="round"/>
+        <path d="M146 26 L210 20" stroke="#c9a24d" stroke-width="4" stroke-linecap="round"/>
+        <path d="M146 26 l-9 18 M146 26 l9 18 M210 20 l-9 18 M210 20 l9 18" stroke="#c9a24d" stroke-width="2.6"/>
+        <ellipse cx="146" cy="47" rx="17" ry="6" fill="#c9a24d"/>
+        <ellipse cx="210" cy="41" rx="17" ry="6" fill="#c9a24d"/>
+      </g>
+      <path d="M44 190 L58 122 Q64 104 92 100 L128 100 Q156 104 162 122 L176 190 Z" fill="#171a20"/>
+      <path d="M88 100 L110 132 L132 100 L124 190 L96 190 Z" fill="#f2f4f6"/>
+      <path d="M104 108 h12 l-3 14 l5 44 l-8 12 l-8 -12 l5 -44 Z" fill="#14161c"/>
+      <path d="M88 100 L110 132 L96 190 L58 190 L66 128 Z" fill="#1e2129"/>
+      <path d="M132 100 L110 132 L124 190 L162 190 L154 128 Z" fill="#101216"/>
+      <circle cx="84" cy="150" r="3.2" fill="#c9a24d"/>
+      <path d="M154 116 Q184 104 192 76 L174 66 Q164 92 146 102 Z" fill="#171a20"/>
+      <ellipse cx="186" cy="70" rx="11" ry="10" fill="#e8c8a4"/>
+      <path d="M186 70 L202 30" stroke="#6e4a2a" stroke-width="8" stroke-linecap="round"/>
+      <g transform="rotate(24 206 22)">
+        <rect x="188" y="10" width="36" height="22" rx="6" fill="#8a5a34"/>
+        <rect x="188" y="10" width="9" height="22" fill="#c9a24d"/>
+        <rect x="215" y="10" width="9" height="22" fill="#c9a24d"/>
+      </g>
+      <path d="M62 116 Q40 128 36 152 L58 156 Q60 134 70 124 Z" fill="#171a20"/>
+      <ellipse cx="44" cy="160" rx="11" ry="10" fill="#e8c8a4"/>
+      <g transform="rotate(-8 40 140)">
+        <rect x="26" y="118" width="28" height="36" fill="#f2ead8"/>
+        <path d="M31 128 h18 M31 136 h18 M31 144 h12" stroke="#8a7a5a" stroke-width="2.4"/>
+      </g>
+      <path d="M98 82 h24 v20 q-12 7 -24 0 Z" fill="#dcb088"/>
+      <path d="M79 40 Q110 28 141 40 L137 82 Q127 108 110 110 Q93 108 83 82 Z" fill="#f0d0aa"/>
+      <ellipse cx="95" cy="76" rx="10" ry="5" fill="#8a7a8e" opacity="0.55"/>
+      <ellipse cx="125" cy="76" rx="10" ry="5" fill="#8a7a8e" opacity="0.55"/>
+      <ellipse cx="95" cy="68" rx="7.6" ry="4.6" fill="#fff"/>
+      <ellipse cx="125" cy="68" rx="7.6" ry="4.6" fill="#fff"/>
+      <circle cx="95" cy="69" r="3.4" fill="#2a2e38"/>
+      <circle cx="125" cy="69" r="3.4" fill="#2a2e38"/>
+      <path d="M86 64 Q95 61 104 64 M116 64 Q125 61 134 64" stroke="#14161f" stroke-width="3.6" fill="none"/>
+      <path d="M84 56 Q95 52 106 57 M114 57 Q125 52 136 56" stroke="#2a2e38" stroke-width="4" fill="none"/>
+      <path d="M110 72 L106 85 Q110 88 114 86" stroke="#dcb088" stroke-width="2.5" fill="none"/>
+      <path d="M98 97 Q110 94 122 97" stroke="#8a5a56" stroke-width="3.2" fill="none"/>
+      <path d="M68 58 Q60 16 96 9 Q132 2 150 26 Q158 44 150 66 L140 38 L128 60 L116 34 L104 58 L92 34 L80 60 Z" fill="#14161f"/>
+      <path d="M68 58 L74 84 L82 58 M150 66 L144 88 L136 62" fill="#14161f"/>
+      <path d="M84 22 Q106 11 128 15" stroke="#3d4458" stroke-width="3.2" fill="none"/>
+    </svg>`;
+  }
   if (id === 'sukuna') {
     return `<svg viewBox="0 0 220 190" role="img" aria-label="两面宿傩">
       <defs>

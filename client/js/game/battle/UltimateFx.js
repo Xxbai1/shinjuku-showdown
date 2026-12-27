@@ -70,6 +70,10 @@ export const ULTIMATES = {
     characterId: 'yuki', line: '「星之怒——变成黑洞吧。」',
     colors: [0xffd94d, 0x0a0818, 0xffffff], label: '黑洞！',
   },
+  'higuruma-executioner': {
+    characterId: 'higuruma', line: '「有罪——处刑。」',
+    colors: [0xe8c85e, 0x2a2118, 0xffffff], label: '处刑！',
+  },
 };
 
 const ULT_SKILL_IDS = new Set(Object.keys(ULTIMATES));
@@ -508,6 +512,29 @@ export function drawUltimateCast(g, fighters, timeMs, groundY) {
         }
         break;
       }
+      case 'higuruma-executioner': {
+        // Executioner's Sword materialises: gold blade + scales tilt
+        // + charge papers converging on the defendant.
+        const p = Math.min(1, tick / 16);
+        const bx = x + f * 70; const by = y - 150;
+        g.fillStyle(0xe8c85e, 0.25 * p); g.fillCircle(bx, by, 66);
+        g.lineStyle(7, 0xeaf6ff, 0.98);
+        g.lineBetween(bx - f * 30 * p, by + 52 * p, bx + f * 74 * p, by - 66 * p);
+        g.lineStyle(3, 0xe8c85e, 0.95);
+        g.lineBetween(bx - f * 30 * p, by + 52 * p, bx + f * 74 * p, by - 66 * p);
+        g.lineStyle(6, 0xc9a24d, 0.98);
+        g.lineBetween(bx - f * 44 * p, by + 38 * p, bx - f * 16 * p, by + 66 * p);
+        for (let i = 0; i < 7; i += 1) {
+          const phase = (t * 1.3 + i / 7) % 1;
+          const px = x + Math.sin(i * 2.9) * (130 - phase * 70);
+          const py = y - 60 - phase * 150;
+          g.fillStyle(0xf2ead8, 0.9 * (1 - phase));
+          g.fillRect(px - 8, py - 11, 16, 22);
+        }
+        g.lineStyle(3.4, 0xe8c85e, 0.8);
+        g.strokeEllipse(x, groundY + 5, 200 + p * 130, 30 + p * 14);
+        break;
+      }
       case 'yuki-black-hole': {
         // Accretion disk spiralling into the core.
         const p = Math.min(1, tick / 30);
@@ -665,6 +692,12 @@ export function ultimateStageFx(scene, event, stage) {
         scene.impactFx.ring(x + (i - 2) * 56, y - 100, {
           color: i % 2 ? white : main, maxRadius: 130, width: 6, speed: 12 });
       }
+      break;
+    case 'higuruma': // 处刑: gold scales flash + verdict stamp
+      scene.spawnDamageNumber(x, y - 210, '有 罪', true);
+      scene.impactFx.ring(x, y, { color: white, maxRadius: 380, width: 10, speed: 15 });
+      scene.spawnSparks(x, y - 90, main, 38);
+      if (scene.addGroundCrack) scene.addGroundCrack(x, groundY, 320, main);
       break;
     case 'yuki': // 黑洞崩塌
       scene.impactFx.ring(x, y, { color: deep, maxRadius: 240, width: 16, speed: 7 });

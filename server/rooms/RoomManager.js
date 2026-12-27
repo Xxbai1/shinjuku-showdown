@@ -8,7 +8,7 @@ const { BOT_DIFFICULTY_IDS } = require('../battle/BotBrain');
 const BOT_CHARACTER_NAMES = {
   sukuna: '宿傩', gojo: '五条悟', yuji: '虎杖', yuta: '乙骨',
   kashimo: '鹿紫云', mahito: '真人', jogo: '漏瑚', kenjaku: '羂索', toji: '甚尔',
-  nanami: '七海', maki: '真希', megumi: '伏黑惠', nobara: '钉崎', yuki: '九十九',
+  nanami: '七海', maki: '真希', megumi: '伏黑惠', nobara: '钉崎', yuki: '九十九', higuruma: '日车',
 };
 let botSeq = 0;
 

@@ -552,7 +552,7 @@ export function poseForSkill(fighter) {
   }
 
   // ---- Newcomers: dedicated skill poses (blade = weapon angle deg).
-  if (['nanami', 'maki', 'megumi', 'nobara', 'yuki'].includes(fighter.characterId)) {
+  if (['nanami', 'maki', 'megumi', 'nobara', 'yuki', 'higuruma'].includes(fighter.characterId)) {
     const mix = (a, b, k) => a + (b - a) * k;
     const mixPt = (a, b, k) => [mix(a[0], b[0], k), mix(a[1], b[1], k)];
     const seq = (wind, rel, rec) => {
@@ -608,6 +608,13 @@ export function poseForSkill(fighter) {
       'yuki-black-hole': [[-30, -52], [78, -30], [54, -14], 20, -6],
       'yuki-star-limit': [[28, 34], [50, -60], [42, -34], 10, -40],
       'yuki-rct': [[16, 28], [34, -24], [28, 2], 30, 10],
+      // Higuruma gavel / papers / adjourn / executioner / domain seal
+      'higuruma-gavel': [[-30, -72], [64, 48], [44, 26], -130, 66],
+      'higuruma-evidence': [[-42, -30], [88, -22], [54, -2], 30, -16],
+      'higuruma-adjourn': [[24, -40], [38, -78], [34, -44], -60, -96],
+      'higuruma-executioner': [[-46, -64], [96, -2], [58, 12], -140, 16],
+      'higuruma-deadly-sentencing': [[20, 34], [46, -70], [38, -40], 60, -84],
+      'higuruma-rct': [[16, 28], [32, -22], [27, 4], 70, 52],
     }[fighter.skillId];
     if (P) {
       const [windHand, relHand, recHand, bladeWind, bladeRel] = P;

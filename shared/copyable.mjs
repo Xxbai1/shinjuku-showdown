@@ -20,6 +20,7 @@ export const COPYABLE_SKILLS = {
   megumi: ['skill1', 'skill2'], // 玉犬 (close) / 鵺 (far)
   nobara: ['skill1', 'skill2'], // 飞钉 (close) / 簪 (far)
   yuki: ['skill1', 'skill2'], // 星怒重拳 (close) / 凰轮重炮 (far)
+  higuruma: ['skill1', 'skill2'], // 法槌重击 (close) / 证据提交 (far)
 };
 export function copyableKind(characterId, distance = 0) {
   const entry = COPYABLE_SKILLS[characterId] || 'skill1';

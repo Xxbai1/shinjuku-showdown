@@ -135,6 +135,9 @@ class Fighter {
     this.nailMarks = 0; this.nailMarkOwner = null; // 咒钉印记 (victim-side)
     this.nobaraFormTicks = 0;
     this.yukiFormTicks = 0;
+    // v2.29 Higuruma: 罪状 on the victim, 处刑人之剑 on Higuruma.
+    this.crimeCharges = 0; this.crimeOwner = null; this.crimeIdleTicks = 0;
+    this.executionerSword = false;
   }
 
   /** 术师狩猎 active (Toji G): faster normals via attackFor hunt. */
@@ -298,6 +301,7 @@ class BattleSimulation {
       f.freeDomainUsed = false;
     }
     this.entrance = null; // { slots:[], totalTicks }
+    this.domainCinematic = null; // 日车诛伏赐死长动画 { ownerSlot, def, totalTicks }
     this.countdownTotal = ROUND.countdownTicks;
     if (options.intro !== false && !this.fated) {
       // 入场动画: both starters, 2.5s, any press skips (synced).
@@ -434,6 +438,13 @@ class BattleSimulation {
         }
         continue;
       }
+      if (this.phase === 'domain-cinematic') {
+        // 日车领域长动画: any player, any key skips for everyone
+        // (server phase, spectators included); domain then activates.
+        this.pendingIntroEvents.push({ type: 'domain-cinematic-skip', slot });
+        this.#finishDomainCinematic(true);
+        continue;
+      }
       if (this.phase === 'entrance') {
         // Any player, any key: both sides skip together (server phase).
         this.phase = 'countdown';
@@ -442,7 +453,7 @@ class BattleSimulation {
         this.pendingIntroEvents.push({ type: 'entrance-skip', slot });
         continue;
       }
-      if (['intro', 'fated-title', 'fated-line', 'team-swap'].includes(this.phase)) continue; // locked
+      if (['intro', 'fated-title', 'fated-line', 'team-swap', 'domain-cinematic'].includes(this.phase)) continue; // locked
       if (action === 'blackflash' && this.phase === 'fight') {
         const defender = this.fighters[(fighter.blackFlash.window?.defenderSlot || 0) - 1]
           || this.nearestEnemy(fighter);
@@ -496,12 +507,13 @@ class BattleSimulation {
 
   tick() {
     // Watchdog: cinematic phases must never soft-lock the match.
-    const caps = { 'fated-title': 400, intro: 2400, 'fated-line': 400, countdown: 400, 'team-swap': 600 };
+    const caps = { 'fated-title': 400, intro: 2400, 'fated-line': 400, countdown: 400, 'team-swap': 600, 'domain-cinematic': 420, entrance: 400 };
     if (caps[this.phase] && this.phaseTick > caps[this.phase]) {
       console.error(`[shinjuku] watchdog force-advance from ${this.phase} tick ${this.phaseTick}`);
       this.transition = null;
       this.intro = null;
       if (this.phase === 'team-swap') this.#finishTeamSwap();
+      if (this.phase === 'domain-cinematic') this.#finishDomainCinematic(true);
       for (const f of this.fighters) { f.buffer = []; f.input = emptyInput(); }
       this.phase = 'fight';
       this.phaseTick = 0;
@@ -526,7 +538,7 @@ class BattleSimulation {
     this.phaseTick += 1;
     this.events = [];
     this.#processPresentationQueue();
-    if (['fight', 'countdown', 'entrance'].includes(this.phase) && this.pendingIntroEvents.length) {
+    if (['fight', 'countdown', 'entrance', 'domain-cinematic'].includes(this.phase) && this.pendingIntroEvents.length) {
       this.events.push(...this.pendingIntroEvents);
       this.pendingIntroEvents = [];
     }
@@ -585,6 +597,15 @@ class BattleSimulation {
       }
       return this.events;
     }
+    if (this.phase === 'domain-cinematic') {
+      // 诛伏赐死长动画 (~4.5s): fighters/inputs/timer/projectiles all
+      // freeze server-side; courtroom + Judgeman presentation plays
+      // from snapshot.domainCinematic on every client identically.
+      if (this.phaseTick >= (this.domainCinematic?.totalTicks || 270)) {
+        this.#finishDomainCinematic(false);
+      }
+      return this.events;
+    }
     if (this.phase === 'countdown') {
       if (this.phaseTick >= this.countdownTotal) {
         this.phase = 'fight';
@@ -626,6 +647,23 @@ class BattleSimulation {
       const mech = CHARACTER_MECHANICS[fighter.characterId];
       if (mech && !fighter.status.has(mech.passiveMechanic)) {
         fighter.status.add(mech.passiveMechanic, { durationTicks: 999999 });
+      }
+      // 罪状衰减: 8s without a new charge -> -1, then every 4s.
+      // Inside 诛伏赐死 the trial handles decay instead (no double).
+      if (fighter.crimeCharges > 0 && !fighter.status.has('confiscation')) {
+        fighter.crimeIdleTicks += 1;
+        if (fighter.crimeIdleTicks >= 720) {
+          fighter.crimeIdleTicks = 480;
+          fighter.crimeCharges -= 1;
+          if (fighter.crimeCharges <= 0) {
+            fighter.crimeCharges = 0; fighter.crimeOwner = null;
+            fighter.status.remove('crime-charge');
+          } else {
+            fighter.status.setStacks('crime-charge', fighter.crimeCharges, 999999);
+          }
+          this.events.push({ type: 'crime-decay', slot: fighter.slot,
+            charges: fighter.crimeCharges, x: fighter.x, y: fighter.y - 120 });
+        }
       }
       if (fighter.characterId === 'gojo') {
         const blue = this.projectiles.some((pr) => pr.ownerSlot === fighter.slot
@@ -1196,6 +1234,11 @@ class BattleSimulation {
             dir: foe.x >= fighter.x ? 1 : -1, x: foe.x, y: foe.y - 90 });
       }
     }
+    if (fighter.characterId === 'higuruma') {
+      // 上诉闪身: appeal papers burst at the vacated spot.
+      this.events.push({ type: 'appeal-flash', slot: fighter.slot,
+        x: fromX, y: fromY });
+    }
     if (fighter.characterId === 'nobara') {
       // 稻草替身: a straw doll stays behind and bursts after 1.5s.
       this.#spawnSummon(fighter, 'straw-doll', fromX, 1, 90, null,
@@ -1678,8 +1721,11 @@ class BattleSimulation {
         posture: Math.round(defender.posture),
       });
       // Blocking builds posture fast; full posture = guard break.
+      // 日车法槌架势伤害高: his hits smash posture far harder.
       this.#addPosture(attacker, defender,
-        Math.min(45, 4 + (attack.damage || 0) * 0.085), impactX, impactY);
+        Math.min(45, 4 + (attack.damage || 0) * 0.085)
+          + (attacker.characterId === 'higuruma' ? 10 : 0),
+        impactX, impactY);
       // 星怒重拳强制破防 / 极限输出普攻破防.
       if (defender.hp > 0 && (attack.guardBreak
         || (attacker.characterId === 'yuki' && attacker.yukiFormTicks > 0
@@ -1718,6 +1764,12 @@ class BattleSimulation {
         defender.status.add('soul-scar', { durationTicks: 480 });
         this.events.push({ type: 'soul-scar-apply', slot: defender.slot,
           attackerSlot: attacker.slot, x: impactX, y: impactY });
+      }
+      // 日车U/I被格挡也积1条罪状 (证据照样提交上去了).
+      if (defender.hp > 0
+        && ['higuruma-gavel', 'higuruma-evidence'].includes(attack.id)) {
+        this.#addCrimeCharges(defender, attacker.slot, 1,
+          impactX, impactY, attack.id === 'higuruma-gavel' ? 'gavel' : 'evidence');
       }
       // Blocked normals still count toward the Black Flash cycle, so
       // the 3rd blocked hit opens the window to break guard.
@@ -2002,6 +2054,23 @@ class BattleSimulation {
         defenderSlot: defender.slot, marks: defender.nailMarks,
         x: impactX, y: impactY });
     }
+    // 日车审判记录: U命中+1罪, I命中+2罪+减速; 敌人干净打中日车,
+    // 攻击者自己积1条罪状 (领域tick不算, 格挡不算).
+    if (defender.hp > 0 && attack.id === 'higuruma-gavel') {
+      this.#addCrimeCharges(defender, attacker.slot, 1, impactX, impactY, 'gavel');
+    }
+    if (defender.hp > 0 && attack.id === 'higuruma-evidence') {
+      this.#addCrimeCharges(defender, attacker.slot, 2, impactX, impactY, 'evidence');
+      defender.status.add('evidence-slow', { durationTicks: 150 });
+      this.events.push({ type: 'evidence-slow', slot: attacker.slot,
+        defenderSlot: defender.slot, x: impactX, y: impactY });
+    }
+    if (defender.characterId === 'higuruma' && defender.hp > 0
+      && attacker !== defender
+      && ['normal', 'melee-skill', 'projectile', 'ultimate', 'skill'].includes(source)) {
+      this.#addCrimeCharges(attacker, defender.slot, 1,
+        attacker.x, attacker.y - 120, 'hit-higuruma');
+    }
     if (this.phase === 'fight' && defender.hp > 0 && (attack.damage || 0) >= 30) {
       const frames = source === 'ultimate' ? 8
         : (attack.damage >= 150 || attack.kind === 'special') ? 4 : 2;
@@ -2024,7 +2093,8 @@ class BattleSimulation {
     // and Maki counters smash posture far harder.
     this.#addPosture(attacker, defender,
       Math.min(14, 1.5 + scaled * 0.022)
-        + (ratioCrit ? 18 : 0) + (counterHit ? 16 : 0),
+        + (ratioCrit ? 18 : 0) + (counterHit ? 16 : 0)
+        + (attacker.characterId === 'higuruma' ? 8 : 0),
       impactX, impactY, true);
     if (opts.unblockableBreak && defender.hp > 0 && !armored) {
       this.#guardBreak(attacker, defender, impactX, impactY, 'unblockable');
@@ -2147,6 +2217,29 @@ class BattleSimulation {
 
   #startSkill(fighter, kind) {
     const wanted = fighter.skills.definition(kind);
+    // 诛伏赐死没收: skills sealed inside Higuruma's domain (R heal
+    // still allowed as counterplay; normals/guard/movement free).
+    if (fighter.status.has('confiscation')
+      && ['skill1', 'skill2', 'special', 'ultimate', 'domain'].includes(kind)) {
+      this.events.push({
+        type: 'skill-denied', slot: fighter.slot, kind, reason: 'confiscated',
+      });
+      return false;
+    }
+    // 处刑人一剑门槛: 罪状≥3 or guilty-verdict sword, else denied.
+    if (wanted && wanted.id === 'higuruma-executioner'
+      && !fighter.executionerSword) {
+      const foe = this.nearestEnemy(fighter);
+      const charges = foe && foe.crimeOwner === fighter.slot
+        ? foe.crimeCharges : 0;
+      if (charges < 3) {
+        this.events.push({
+          type: 'skill-denied', slot: fighter.slot, kind,
+          reason: 'executioner-locked', charges,
+        });
+        return false;
+      }
+    }
     const rules = DOMAIN_RULES[fighter.characterId] || DOMAIN_RULES.default;
     if (fighter.status.has('technique-burnout')
       && rules.burnoutSkills.includes(kind)) {
@@ -2215,7 +2308,39 @@ class BattleSimulation {
       name: def.name, nameEn: def.nameEn, effect: def.effect, sound: def.sound,
       x: fighter.x, y: fighter.y, facing: fighter.facing,
     });
+    // 审判记录: using a skill in front of Higuruma is itself a crime.
+    if (['skill1', 'skill2', 'special', 'ultimate', 'domain'].includes(kind)) {
+      for (const foe of this.enemiesOf(fighter)) {
+        if (foe.characterId === 'higuruma' && foe.hp > 0) {
+          this.#addCrimeCharges(fighter, foe.slot, 1,
+            fighter.x, fighter.y - 120, 'skill-use');
+        }
+      }
+    }
     return true;
+  }
+
+  /** 罪状积累 (victim-side, cap 5, owner = the Higuruma recording). */
+  #addCrimeCharges(victim, ownerSlot, amount, x, y, reason) {
+    if (!victim || victim.hp <= 0 || victim.active === false
+      || victim.slot === ownerSlot || amount <= 0) return;
+    const before = victim.crimeOwner === ownerSlot ? victim.crimeCharges : 0;
+    const after = Math.min(5, before + amount);
+    victim.crimeCharges = after;
+    victim.crimeOwner = ownerSlot;
+    victim.crimeIdleTicks = 0;
+    victim.status.setStacks('crime-charge', after, 999999);
+    if (this.domain && this.domain.ownerSlot === ownerSlot
+      && this.domain.def.id === 'higuruma-deadly-sentencing') {
+      this.domain.gainedCharges = this.domain.gainedCharges || [];
+      if (!this.domain.gainedCharges.includes(victim.slot)) {
+        this.domain.gainedCharges.push(victim.slot);
+      }
+    }
+    if (after > before) {
+      this.events.push({ type: 'crime-charge', slot: ownerSlot,
+        defenderSlot: victim.slot, charges: after, reason, x, y });
+    }
   }
 
   /**
@@ -2522,36 +2647,32 @@ class BattleSimulation {
             // Gojo and Sukuna (either order, any mode).
             clashImage: pair.includes('gojo') && pair.includes('sukuna'),
           });
-        } else {
-          // No domain, own domain recast, or an ally's domain: the new
-          // domain takes over the field (ally is not burned out).
+        } else if (def.id === 'higuruma-deadly-sentencing'
+          && this.phase === 'fight') {
+          // 诛伏赐死长动画: ~4.5s movie opening before the courtroom
+          // domain activates (clash above skips it — domains cancel).
+          // Everyone freezes server-side; any press skips for all.
           if (existing) this.#clearDomainStatuses();
-          this.domain = {
-            ownerSlot: fighter.slot,
-            def,
-            remainingTicks: def.durationTicks,
-            nextTickIn: Math.floor(def.tickInterval / 2),
+          this.domain = null;
+          this.domainCinematic = {
+            ownerSlot: fighter.slot, def, totalTicks: 270,
           };
-          fighter.status.add('domain', {
-            sourceId: def.id, durationTicks: def.durationTicks,
-          });
-          for (const foe of this.enemiesOf(fighter)) {
-            // 天与咒缚: the domain cannot detect Toji — no 必中 mark.
-            if (foe.hp > 0 && !foe.domainImmune) {
-              foe.status.add('guaranteed-hit', {
-                sourceId: def.id, durationTicks: def.durationTicks,
-              });
-            }
+          this.phase = 'domain-cinematic';
+          this.phaseTick = 0;
+          for (const f of this.fighters) {
+            f.buffer = []; f.input = emptyInput();
+            f.vx = 0;
           }
+          const foe = this.nearestEnemy(fighter);
           this.events.push({
-            type: 'domain-start', slot: fighter.slot, skillId: def.id,
-            name: def.name, x: fighter.x, y: fighter.y,
+            type: 'domain-cinematic-start', slot: fighter.slot,
+            skillId: def.id, name: def.name, totalTicks: 270,
+            charges: foe && foe.crimeOwner === fighter.slot
+              ? foe.crimeCharges : 0,
+            x: fighter.x, y: fighter.y, facing: fighter.facing,
           });
-          if (def.id === 'megumi-shadow-garden') {
-            fighter.megumiShadowTicks = def.durationTicks;
-            fighter.status.add('shadow-garden', { durationTicks: def.durationTicks });
-            this.#spawnShadowClone(fighter, def.durationTicks);
-          }
+        } else {
+          this.#activateDomain(fighter, def);
         }
         break;
       }
@@ -3236,7 +3357,133 @@ class BattleSimulation {
     for (const f of this.fighters) {
       f.status.remove('domain');
       f.status.remove('guaranteed-hit');
+      f.status.remove('confiscation'); // 诛伏赐死没收随领域解除
     }
+  }
+
+  /** Domain actually takes the field (shared by instant domains and
+   *  Higuruma's post-cinematic activation). */
+  #activateDomain(fighter, def) {
+    if (this.domain) this.#clearDomainStatuses();
+    this.domain = {
+      ownerSlot: fighter.slot,
+      def,
+      remainingTicks: def.durationTicks,
+      nextTickIn: Math.floor(def.tickInterval / 2),
+      trialIn: def.id === 'higuruma-deadly-sentencing' ? 180 : null,
+      gainedCharges: [],
+    };
+    fighter.status.add('domain', {
+      sourceId: def.id, durationTicks: def.durationTicks,
+    });
+    for (const foe of this.enemiesOf(fighter)) {
+      // 天与咒缚: the domain cannot detect Toji — no 必中 mark.
+      if (foe.hp > 0 && !foe.domainImmune) {
+        foe.status.add('guaranteed-hit', {
+          sourceId: def.id, durationTicks: def.durationTicks,
+        });
+        if (def.id === 'higuruma-deadly-sentencing') {
+          foe.status.add('confiscation', {
+            sourceId: def.id, durationTicks: def.durationTicks,
+          });
+        }
+      }
+    }
+    this.events.push({
+      type: 'domain-start', slot: fighter.slot, skillId: def.id,
+      name: def.name, x: fighter.x, y: fighter.y,
+    });
+    if (def.id === 'higuruma-deadly-sentencing') {
+      this.events.push({
+        type: 'confiscation', slot: fighter.slot,
+        x: fighter.x, y: fighter.y - 120,
+      });
+    }
+    if (def.id === 'megumi-shadow-garden') {
+      fighter.megumiShadowTicks = def.durationTicks;
+      fighter.status.add('shadow-garden', { durationTicks: def.durationTicks });
+      this.#spawnShadowClone(fighter, def.durationTicks);
+    }
+  }
+
+  /** 长动画结束/跳过: courtroom domain activates, fight resumes.
+   *  15s domain duration starts here, not during the cinematic. */
+  #finishDomainCinematic(skipped) {
+    const cine = this.domainCinematic;
+    this.domainCinematic = null;
+    if (this.phase === 'domain-cinematic') {
+      this.phase = 'fight';
+      this.phaseTick = 0;
+    }
+    if (!cine) return;
+    const owner = this.fighters[cine.ownerSlot - 1];
+    const ev = { type: 'domain-cinematic-end', slot: cine.ownerSlot,
+      skillId: cine.def.id, skipped: Boolean(skipped),
+      x: owner ? owner.x : 960, y: owner ? owner.y : 620 };
+    if (this._inStep) this.events.push(ev);
+    else this.pendingIntroEvents.push(ev);
+    if (!owner || owner.hp <= 0) return;
+    owner.skillId = null; owner.skillDef = null;
+    if (owner.fsm.state === 'skill') owner.fsm.transition('idle');
+    this.#activateDomain(owner, cine.def);
+  }
+
+  /** 诛伏赐死审判 (every 3s): 罪状≥3 guilty — confiscation continues
+   *  and Higuruma gains the Executioner's Sword; below that innocent
+   *  — domain ends early and Higuruma burns out. Behaving (no new
+   *  charges gained this interval) decays 1 charge after the verdict,
+   *  so the defendant can work toward acquittal. Domain-immune
+   *  fighters (Toji/Maki) cannot be tried at all. */
+  #runTrial(domain, owner) {
+    const defendants = this.enemiesOf(owner)
+      .filter((f) => f.hp > 0 && !f.domainImmune);
+    if (!defendants.length) return;
+    const defendant = defendants.sort((a, b) =>
+      (b.crimeOwner === owner.slot ? b.crimeCharges : 0)
+      - (a.crimeOwner === owner.slot ? a.crimeCharges : 0))[0];
+    const charges = defendant.crimeOwner === owner.slot
+      ? defendant.crimeCharges : 0;
+    const guilty = charges >= 3;
+    this.events.push({
+      type: 'trial-verdict', slot: owner.slot,
+      defenderSlot: defendant.slot, charges, guilty,
+      x: defendant.x, y: defendant.y - 130,
+    });
+    if (!guilty) {
+      this.events.push({ type: 'domain-end', slot: owner.slot,
+        reason: 'innocent' });
+      this.#clearDomainStatuses();
+      this.domain = null;
+      this.#applyBurnout(owner);
+      return;
+    }
+    owner.executionerSword = true;
+    owner.status.add('executioner-sword', { durationTicks: 999999 });
+    for (const foe of defendants) {
+      foe.status.add('confiscation', {
+        sourceId: domain.def.id,
+        durationTicks: Math.max(60, domain.remainingTicks),
+      });
+    }
+    this.events.push({ type: 'executioner-sword', slot: owner.slot,
+      charges, x: owner.x, y: owner.y - 130 });
+    // Counterplay decay for the next trial.
+    const gained = domain.gainedCharges || [];
+    for (const foe of defendants) {
+      if (!gained.includes(foe.slot) && foe.crimeOwner === owner.slot
+        && foe.crimeCharges > 0) {
+        foe.crimeCharges -= 1;
+        if (foe.crimeCharges <= 0) {
+          foe.crimeCharges = 0; foe.crimeOwner = null;
+          foe.status.remove('crime-charge');
+        } else {
+          foe.status.setStacks('crime-charge', foe.crimeCharges, 999999);
+        }
+        this.events.push({ type: 'crime-decay', slot: foe.slot,
+          charges: foe.crimeCharges, x: foe.x, y: foe.y - 120 });
+      }
+    }
+    domain.gainedCharges = [];
   }
 
   #applyBurnout(fighter) {
@@ -3326,7 +3573,10 @@ class BattleSimulation {
       hp, maxHp: hp, lifeTicks, attackCd: opts.attackCd ?? 40,
       focus: false, hostileAll: Boolean(opts.hostileAll),
       facing: opts.facing || owner.facing, targetSlot: opts.targetSlot || null,
-      vx: 0, vy: 0, hopPhase: Math.random() * 6.28 };
+      vx: 0, vy: 0, hopPhase: Math.random() * 6.28,
+      // Presentation-only animation clocks (shadow-rise entrance +
+      // attack keyframes); no gameplay effect.
+      ageTicks: 0, attackAnimTicks: 0 };
     this.summons.push(sm);
     this.events.push({ type: 'summon-spawn', slot: owner.slot, kind, spiritType, x: sm.x, y: sm.y });
     return sm;
@@ -3370,6 +3620,8 @@ class BattleSimulation {
     for (const sm of [...this.summons]) {
       const owner = this.fighters[sm.ownerSlot - 1];
       if (!owner || owner.hp <= 0) { this.summons = this.summons.filter((m) => m !== sm); continue; }
+      sm.ageTicks = (sm.ageTicks || 0) + 1;
+      if (sm.attackAnimTicks > 0) sm.attackAnimTicks -= 1;
       sm.lifeTicks -= 1;
       if (sm.lifeTicks <= 0) { this.#killSummon(sm, sm.kind === 'transfigured'); continue; }
       if (sm.kind === 'mahito-clone') continue; // 假身停留
@@ -3457,6 +3709,7 @@ class BattleSimulation {
     if (sm.attackCd > 0 || Math.abs(dist) > spec.range + 34) return;
     if (Math.abs(target.y - sm.y) > 260 && sm.kind !== 'nue') return;
     sm.attackCd = Math.round(spec.cd / buff);
+    sm.attackAnimTicks = 22; // bite/bolt/slash keyframe window
     const dmg = Math.round(spec.dmg * buff);
     this.events.push({ type: 'shikigami-attack', slot: owner.slot,
       kind: sm.kind, x: sm.x, y: sm.y - 80,
@@ -3826,6 +4079,63 @@ class BattleSimulation {
           x: this.blackHole.x, y: this.blackHole.y });
         this.#scheduleUltimateStages(fighter, fighter,
           { id: 'yuki-black-hole', kind: 'ultimate' }, false, true);
+        break;
+      }
+      case 'higuruma-adjourn': { // 休庭: brief invuln + knockback + energy
+        fighter.invulnTicks = Math.max(fighter.invulnTicks, 36);
+        fighter.energy.gain(30);
+        this.events.push({ type: 'adjourn', slot: fighter.slot,
+          x: fighter.x, y: fighter.y - 110 });
+        for (const foe2 of this.enemiesOf(fighter)) {
+          if (foe2.hp <= 0 || Math.abs(foe2.x - fighter.x) > 310
+            || Math.abs(foe2.y - fighter.y) > 210) continue;
+          const blockedA = CombatSystem.isBlocking(foe2, fighter);
+          this.#applyDamage(fighter, foe2, { id: 'higuruma-adjourn',
+            kind: 'special', damage: def.damage, hitstun: 30,
+            blockstun: 16, knockback: 15, launch: -8 }, blockedA,
+            { source: 'melee-skill',
+              dir: foe2.x >= fighter.x ? 1 : -1,
+              x: foe2.x, y: foe2.y - 92 });
+        }
+        break;
+      }
+      case 'higuruma-executioner': { // 处刑人一剑: scaling + sword empower
+        const target = foe;
+        const charges = target && target.crimeOwner === fighter.slot
+          ? target.crimeCharges : 0;
+        const sword = fighter.executionerSword;
+        const fromX = fighter.x;
+        if (!target || target.hp <= 0
+          || Math.abs(target.x - fighter.x) > 560
+          || Math.abs(target.y - fighter.y) > 240) {
+          // Whiff: dash through, charges/sword kept for the next try.
+          fighter.x = Math.max(ARENA.minX, Math.min(ARENA.maxX,
+            fighter.x + fighter.facing * 300));
+          this.events.push({ type: 'executioner-whiff', slot: fighter.slot,
+            fromX, x: fighter.x, y: fighter.y, facing: fighter.facing,
+            charges, sword });
+          break;
+        }
+        fighter.facing = target.x >= fighter.x ? 1 : -1;
+        fighter.x = Math.max(ARENA.minX, Math.min(ARENA.maxX,
+          target.x - fighter.facing * 95));
+        fighter.y = target.y; fighter.floorY = target.floorY;
+        fighter.platformId = target.platformId;
+        const damage = def.damage + charges * 90 + (sword ? 180 : 0);
+        if (target.crimeOwner === fighter.slot) {
+          target.crimeCharges = 0; target.crimeOwner = null;
+          target.status.remove('crime-charge');
+        }
+        fighter.executionerSword = false;
+        fighter.status.remove('executioner-sword');
+        this.events.push({ type: 'executioner', slot: fighter.slot,
+          defenderSlot: target.slot, charges, sword, damage,
+          fromX, x: target.x, y: target.y - 100, facing: fighter.facing });
+        const blockedE = CombatSystem.isBlocking(target, fighter);
+        this.#applyDamage(fighter, target, { id: 'higuruma-executioner',
+          kind: 'ultimate', damage, hitstun: 42, blockstun: 22,
+          knockback: 14, launch: -11, guardBreak: true }, blockedE,
+          { source: 'ultimate', x: target.x, y: target.y - 100 });
         break;
       }
       default: break;
@@ -4216,7 +4526,7 @@ class BattleSimulation {
         .sort((a, b) => Math.abs(a.x - owner0.x) - Math.abs(b.x - owner0.x))[0];
       if (foe0 && foe0.hp > 0) {
         const kindMap = { gojo: 'info-pillar', sukuna: 'slash-sweep', yuji: 'soul-fist',
-          yuta: 'sword-rain', mahito: 'giant-hand', jogo: 'magma-pillar', kenjaku: 'gravity-pillar', megumi: 'shadow-beast' };
+          yuta: 'sword-rain', mahito: 'giant-hand', jogo: 'magma-pillar', kenjaku: 'gravity-pillar', megumi: 'shadow-beast', higuruma: 'gavel-judgment' };
         this.pendingDomainAttacks.push({
           ownerSlot: domain.ownerSlot, characterId: owner0.characterId,
           kind: kindMap[owner0.characterId] || 'pillar',
@@ -4232,6 +4542,16 @@ class BattleSimulation {
       this.#applyBurnout(this.fighters[domain.ownerSlot - 1]);
       this.domain = null;
       return;
+    }
+    // 诛伏赐死: trial every 3s, independent of guaranteed-hit ticks.
+    if (domain.def.id === 'higuruma-deadly-sentencing') {
+      const ownerT = this.fighters[domain.ownerSlot - 1];
+      domain.trialIn = (domain.trialIn ?? 180) - 1;
+      if (domain.trialIn <= 0 && ownerT && ownerT.hp > 0) {
+        domain.trialIn = 180;
+        this.#runTrial(domain, ownerT);
+        if (!this.domain) return; // innocent: domain already ended
+      }
     }
     if (domain.nextTickIn > 0) return;
     domain.nextTickIn = domain.def.tickInterval;
@@ -4457,6 +4777,7 @@ class BattleSimulation {
     // Map destruction stage is preserved.
     this.projectiles = [];
     this.domain = null;
+    this.domainCinematic = null;
     for (const f of this.fighters) {
       f.buffer = []; f.input = emptyInput(); f.combo.reset();
       if (f.active === false) continue;
@@ -4472,9 +4793,12 @@ class BattleSimulation {
       f.yukiFormTicks = 0; f.makiCounterTicks = 0; f.megumiShadowTicks = 0;
       f.soulScarTicks = 0; f.ratioCharge = 0; f.pendingRatioBonus = 0;
       f.overtimeMarks = 0; f.nailMarks = 0;
+      f.crimeCharges = 0; f.crimeOwner = null; f.crimeIdleTicks = 0;
+      f.executionerSword = false;
       for (const id of ['nanami-overtime', 'maki-asura', 'nobara-array',
         'yuki-limit', 'maki-counter', 'shadow-garden', 'soul-scar',
-        'overtime-mark', 'nail-mark', 'ratio-line']) f.status.remove(id);
+        'overtime-mark', 'nail-mark', 'ratio-line', 'crime-charge',
+        'confiscation', 'executioner-sword', 'evidence-slow']) f.status.remove(id);
       f.status.remove('technique-burnout');
       f.status.remove('guaranteed-hit');
       f.status.remove('domain');
@@ -4654,6 +4978,10 @@ class BattleSimulation {
         ratioCharge: Math.round(f.ratioCharge),
         overtimeMarks: f.overtimeMarks,
         nailMarks: f.nailMarks,
+        crimeCharges: f.crimeCharges,
+        crimeOwner: f.crimeOwner,
+        executionerSword: f.executionerSword,
+        confiscated: f.status.has('confiscation'),
         nanamiForm: f.nanamiFormTicks > 0,
         makiForm: f.makiFormTicks > 0,
         makiCounter: f.makiCounterTicks > 0,
@@ -4717,6 +5045,7 @@ class BattleSimulation {
         id: m.id, ownerSlot: m.ownerSlot, kind: m.kind, spiritType: m.spiritType,
         x: Math.round(m.x), y: Math.round(m.y), hp: Math.round(m.hp), maxHp: m.maxHp,
         facing: m.facing || 1, lifeTicks: m.lifeTicks,
+        ageTicks: m.ageTicks || 0, attackAnimTicks: m.attackAnimTicks || 0,
         hostileAll: Boolean(m.hostileAll),
       })),
       blackHole: this.blackHole ? {
@@ -4763,6 +5092,19 @@ class BattleSimulation {
         skillId: this.domain.def.id,
         remainingTicks: this.domain.remainingTicks,
         durationTicks: this.domain.def.durationTicks,
+        trialIn: this.domain.trialIn ?? null,
+      } : null,
+      domainCinematic: this.domainCinematic ? {
+        ownerSlot: this.domainCinematic.ownerSlot,
+        characterId: 'higuruma',
+        skillId: this.domainCinematic.def.id,
+        tick: this.phaseTick,
+        totalTicks: this.domainCinematic.totalTicks,
+        charges: (() => {
+          const owner = this.fighters[this.domainCinematic.ownerSlot - 1];
+          const foe = owner ? this.nearestEnemy(owner) : null;
+          return foe && foe.crimeOwner === owner.slot ? foe.crimeCharges : 0;
+        })(),
       } : null,
     };
   }

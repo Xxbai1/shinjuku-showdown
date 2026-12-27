@@ -19,5 +19,5 @@
     "test": "node tests/keybinds.test.mjs && node tests/smoke.test.js && node tests/battle.test.js && node tests/bots.test.js"
   },
   "type": "commonjs",
-  "version": "2.28.0-newcomers"
+  "version": "2.29.0-higuruma"
 }

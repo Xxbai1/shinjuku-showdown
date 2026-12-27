@@ -42,6 +42,8 @@ const PALETTES = {
   megumi: { hair: 0x14161f, hairShade: 0x05060a, hairLight: 0x3a4668, skin: 0xf6d8b8, skinShade: 0xd9a276, outfit: 0x232c4e, outfitShade: 0x161d38, outfitDark: 0x0e1428, pants: 0x1c2447, pantsShade: 0x12172e, accent: 0x5a7aff, aura: 0x2a3a8a, eye: 0x1c2a4a, marking: 0x14161f, shoe: 0x6e4a2a },
   nobara: { hair: 0xc45e2a, hairShade: 0x8a3a14, hairLight: 0xff9a5e, skin: 0xffe0c2, skinShade: 0xe0aa7e, outfit: 0x2a3460, outfitShade: 0x1c2447, outfitDark: 0x141a30, pants: 0x1a1a22, pantsShade: 0x101014, accent: 0xff8a4a, aura: 0xff8a4a, eye: 0x7a3a1e, marking: 0x5e2a14, shoe: 0x6e4a2a },
   yuki: { hair: 0xf2d06e, hairShade: 0xc9a83a, hairLight: 0xffe89a, skin: 0xffe3c4, skinShade: 0xe0aa7e, outfit: 0x14161c, outfitShade: 0x0a0c10, outfitDark: 0x05070a, pants: 0x2a4a7a, pantsShade: 0x1c3458, accent: 0xffd94d, aura: 0xffd94d, eye: 0x5e4a1e, marking: 0x8a6a1e, shoe: 0x14161c },
+  // Higuruma: black suit, white shirt, black tie, gold court accent.
+  higuruma: { hair: 0x14161f, hairShade: 0x05060a, hairLight: 0x3d4458, skin: 0xf0d0aa, skinShade: 0xdcb088, outfit: 0x171a20, outfitShade: 0x0c0e12, outfitDark: 0x05070a, pants: 0x1a1d24, pantsShade: 0x0e1014, accent: 0xe8c85e, aura: 0xe8c85e, eye: 0x2a2e38, marking: 0x8a7a8e, shoe: 0x14161c },
   kenjaku: { hair: 0x232838, hairShade: 0x10131f, hairLight: 0x4a5478, skin: 0xf0cda6, skinShade: 0xd4a87c, outfit: 0x232a4a, outfitShade: 0x161c36, outfitDark: 0x0e1226, pants: 0x1c2242, pantsShade: 0x12172e, accent: 0xc792ff, aura: 0xa86ee8, eye: 0x2a2138, marking: 0x6e5a6e, shoe: 0xf0ead8 },
 };
 
@@ -61,6 +63,7 @@ const BODY_PROFILES = {
   megumi:  { leg: 80, torso: 53, shoulder: 10, lean: 2, crouch: 3, arm: 1.0, spread: 0.98 },
   nobara:  { leg: 76, torso: 50, shoulder: 10, lean: 6, crouch: 5, arm: 1.0, spread: 1.05 },
   yuki:    { leg: 83, torso: 54, shoulder: 12, lean: 5, crouch: 4, arm: 1.06, spread: 1.1 },
+  higuruma:{ leg: 82, torso: 55, shoulder: 12, lean: 2, crouch: 3, arm: 1.03, spread: 0.98 }, // tired lawyer, slight slouch
 };
 
 /** Independent head/face shapes (Phase 2: Gojo + Yuji first). */
@@ -79,6 +82,7 @@ const HEAD_PROFILES = {
   megumi: { jaw: 0.9, cheek: 13, chin: 17, eye: 3.2, brow: 0x14161f },
   nobara: { jaw: 0.88, cheek: 13.5, chin: 16, eye: 3.5, brow: 0x5e2a14 },
   yuki: { jaw: 0.92, cheek: 13.5, chin: 16.5, eye: 3.4, brow: 0x8a6a1e },
+  higuruma: { jaw: 0.94, cheek: 13.5, chin: 17.5, eye: 3.0, brow: 0x2a2e38 }, // tired face, dark circles in signatureHead
 };
 function poly(g, pts, color, alpha = 1) {
   g.fillStyle(color, alpha);
@@ -297,10 +301,10 @@ export class AnimationController {
         }
       }
     }
-    if (['nanami', 'maki', 'megumi', 'nobara', 'yuki'].includes(fighter.characterId)) {
+    if (['nanami', 'maki', 'megumi', 'nobara', 'yuki', 'higuruma'].includes(fighter.characterId)) {
       const form = (fighter.buffs?.statuses || []).some((s) =>
         ['nanami-overtime', 'maki-asura', 'nobara-array', 'yuki-limit'].includes(s.statusId));
-      const baseLean = { nanami: 3, maki: 10, megumi: 2, nobara: 6, yuki: 5 }[fighter.characterId];
+      const baseLean = { nanami: 3, maki: 10, megumi: 2, nobara: 6, yuki: 5, higuruma: 2 }[fighter.characterId];
       if (state === 'idle') { lean = baseLean + (form ? 7 : 0); crouch = form ? 8 : 4; bob = Math.sin(t * (form ? 6.4 : 3.2) + fighter.slot) * 2; }
       if (state === 'run') { lean = baseLean + 11 + (form ? 6 : 0); bob = Math.abs(Math.sin(t * 15)) * -4; }
       if (state === 'guard' || state === 'blockstun') { crouch = 12; lean = 0; }
@@ -559,7 +563,7 @@ export class AnimationController {
             line(g, [[x + f * 40, cy - 30],
               [x + f * reach, cy + 26]], 2.2, 0x5a8ab0, alpha * 0.5 * fade);
           }
-        } else if (['nanami', 'maki', 'megumi', 'nobara', 'yuki'].includes(fighter.characterId)) {
+        } else if (['nanami', 'maki', 'megumi', 'nobara', 'yuki', 'higuruma'].includes(fighter.characterId)) {
           // Per-character normal arcs synced to hitbox fronts:
           // nanami blunt crescent, maki dual slash, megumi shadow
           // claw, nobara hammer shock, yuki mass fist cone.
@@ -570,6 +574,7 @@ export class AnimationController {
             megumi: { main: 0x5a7aff, deep: 0x1c2a6e, reach: [0, 103, 110, 121, 128] },
             nobara: { main: 0xff8a4a, deep: 0xa83a1e, reach: [0, 114, 121, 134, 142] },
             yuki: { main: 0xffd94d, deep: 0xa87a1e, reach: [0, 110, 117, 130, 138] },
+            higuruma: { main: 0xe8c85e, deep: 0x8a6a1e, reach: [0, 121, 129, 142, 150] },
           }[fighter.characterId];
           const cy = groundY - [0, 102, 98, 106, 92][stageNo];
           const reach = cfg.reach[stageNo];
@@ -1538,7 +1543,7 @@ export class AnimationController {
           g.fillCircle(hx + Math.sin(t * 5 + hi * 3) * 7, hy - 8 - rise, 2.4);
         }
       });
-    } else if (['nanami', 'maki', 'megumi', 'nobara', 'yuki'].includes(id)) {
+    } else if (['nanami', 'maki', 'megumi', 'nobara', 'yuki', 'higuruma'].includes(id)) {
       this.#newcomerSignature(g, fighter, p, x, groundY, shoulderX, shoulderY, headX, headY, alpha, t);
     } else if (id === 'yuji') {
       // Hood behind neck + red shoes stance already; hood silhouette.
@@ -1632,6 +1637,25 @@ export class AnimationController {
           2.2, 0x9fe8ff, alpha * 0.85);
       }
       line(g, [[headX - f * 1, headY - 4], [headX + f * 2, headY - 4]], 2.6, 0xc9a24d, alpha);
+    } else if (id === 'higuruma') {
+      // Tired face: heavy dark circles + droopy lids over the eyes.
+      for (const off of [-9, 10]) {
+        g.fillStyle(0x8a7a8e, alpha * 0.55);
+        g.fillEllipse(headX + f * off, headY + 5, 15, 7.5);
+        g.fillStyle(0x6e5e7a, alpha * 0.5);
+        g.fillEllipse(headX + f * off, headY + 7.5, 11, 4.6);
+        line(g, [[headX + f * off - 6, headY - 5], [headX + f * off + 6, headY - 4]],
+          2.6, 0x2a2e38, alpha * 0.95);
+      }
+      // Faint gold scales glint above the head while sword is held.
+      if (fighter.executionerSword) {
+        const pulse = 0.65 + 0.35 * Math.sin(t * 9);
+        line(g, [[headX - 20, headY - 34], [headX + 20, headY - 38]],
+          2.6, 0xe8c85e, alpha * pulse);
+        g.fillStyle(0xe8c85e, alpha * pulse);
+        g.fillEllipse(headX - 20, headY - 26, 15, 6);
+        g.fillEllipse(headX + 20, headY - 30, 15, 6);
+      }
     } else if (id === 'mahito') {
       // Stitch seam crossing the whole face + neck, glowing faintly
       // as soul-form stacks build (reference look).
@@ -2897,7 +2921,7 @@ export class AnimationController {
         2, p.hairLight, alpha * 0.7);
       return;
     }
-    if (['nanami', 'maki', 'megumi', 'nobara', 'yuki'].includes(fighter.characterId)) {
+    if (['nanami', 'maki', 'megumi', 'nobara', 'yuki', 'higuruma'].includes(fighter.characterId)) {
       const id = fighter.characterId;
       if (id === 'megumi') {
         // Sea-urchin spikes all over.
@@ -2938,6 +2962,27 @@ export class AnimationController {
         poly(g, [[headX + f * 16, headY - 5], [headX + f * 11, headY - 7],
           [headX + f * 14 + sway * 0.6, headY + 14]], p.hairShade, alpha);
         line(g, [[headX - 9, headY - 20], [headX + 8, headY - 21]], 2.4, p.hairLight, alpha * 0.9);
+      } else if (id === 'higuruma') {
+        // Messy black hair drooping over the forehead, uneven locks,
+        // side locks to the jaw — exhausted lawyer, never spiky.
+        poly(g, [[headX - 17, headY - 2], [headX - 15, headY - 18], [headX - 4, headY - 23],
+          [headX + 9, headY - 22], [headX + 16, headY - 14], [headX + 17, headY - 1],
+          [headX + 11, headY - 9], [headX + 4, headY - 3], [headX - 3, headY - 10],
+          [headX - 10, headY - 3]], p.hair, alpha);
+        const locks = [[-13, -16, 6, 7], [-7, -9, 2, 7], [-2, -3, 5, 7],
+          [3, 4, 1, 7], [8, 11, 4, 6], [13, 16, 8, 6]];
+        for (const [bx, tx, ty, w] of locks) {
+          poly(g, [[headX + bx * f - w / 2, headY - 13],
+            [headX + tx * f + sway * 0.6, headY + ty + lift],
+            [headX + bx * f + w / 2, headY - 13],
+            [headX + bx * f, headY - 17]], p.hair, alpha);
+        }
+        poly(g, [[headX - f * 16, headY - 4], [headX - f * 11, headY - 6],
+          [headX - f * 14 + sway, headY + 18]], p.hairShade, alpha);
+        poly(g, [[headX + f * 15, headY - 5], [headX + f * 10, headY - 7],
+          [headX + f * 13 + sway * 0.7, headY + 15]], p.hair, alpha);
+        line(g, [[headX - 9, headY - 20], [headX + 7, headY - 21]],
+          2.2, p.hairLight, alpha * 0.85);
       } else {
         // Yuki long blond: cap + front locks (back mass in signature).
         poly(g, [[headX - 17, headY - 2], [headX - 15, headY - 19], [headX - 4, headY - 24],
@@ -3231,7 +3276,7 @@ export class AnimationController {
         [x + dir * 4, groundY - 2], [x - dir * 10, groundY - 4]],
         0x232c44, alpha);
     }
-    if (['nanami', 'maki', 'megumi', 'nobara', 'yuki'].includes(fighter.characterId)) {
+    if (['nanami', 'maki', 'megumi', 'nobara', 'yuki', 'higuruma'].includes(fighter.characterId)) {
       const id = fighter.characterId;
       if (id === 'nanami') {
         segment(g, x + dir * 62, groundY - 6, x + dir * 128, groundY - 3, 13, 11, 0xd8cdb4, alpha);
@@ -3253,6 +3298,18 @@ export class AnimationController {
           line(g, [[x - dir * (30 + i * 16), groundY - 8], [x - dir * (38 + i * 16), groundY - 2]],
             2.6, 0xc8ccd4, alpha);
         }
+      } else if (id === 'higuruma') {
+        line(g, [[x + dir * 58, groundY - 6], [x + dir * 104, groundY - 3]], 6, 0x6e4a2a, alpha);
+        segment(g, x + dir * 100, groundY - 13, x + dir * 114, groundY - 2, 15, 15, 0x8a5a34, alpha);
+        g.fillStyle(0xc9a24d, alpha);
+        g.fillCircle(x + dir * 102, groundY - 11, 3); g.fillCircle(x + dir * 112, groundY - 4, 3);
+        for (let i = 0; i < 3; i += 1) {
+          poly(g, [[x - dir * (24 + i * 22), groundY - 9], [x - dir * (8 + i * 22), groundY - 11],
+            [x - dir * (6 + i * 22), groundY - 2], [x - dir * (22 + i * 22), groundY - 1]],
+            0xf2ead8, alpha * 0.92);
+        }
+        poly(g, [[x + dir * 10, groundY - 18], [x + dir * 34, groundY - 8],
+          [x + dir * 26, groundY - 3], [x + dir * 6, groundY - 6]], 0x14161c, alpha);
       } else {
         g.fillStyle(0xd8cdb4, alpha);
         g.fillCircle(x + dir * 96, groundY - 14, 19);
@@ -4301,6 +4358,7 @@ export class AnimationController {
       megumi: { frontHand: [24, 22], backHand: [8, 28], frontFoot: [24, 0], backFoot: [-26, 0], blade: 40 },
       nobara: { frontHand: [32, -22], backHand: [-18, 18], frontFoot: [26, 0], backFoot: [-27, 0], blade: -52 },
       yuki: { frontHand: [30, 10], backHand: [-22, 20], frontFoot: [27, 0], backFoot: [-29, 0], blade: 20 },
+      higuruma: { frontHand: [28, 16], backHand: [-18, 26], frontFoot: [24, 0], backFoot: [-26, 0], blade: 46 },
     };
     const idle = idleBy[id];
     if (state === 'run') {
@@ -4330,6 +4388,7 @@ export class AnimationController {
       if (id === 'maki') return { ...idle, frontHand: [48, -30 + sway], backHand: [-48, -18 - sway] };
       if (id === 'megumi') return { ...idle, frontHand: [20, 30], backHand: [2, 34] };
       if (id === 'nobara') return { ...idle, frontHand: [30, -66 + sway], backHand: [-24, 8] };
+      if (id === 'higuruma') return { ...idle, frontHand: [34, -58 + sway], backHand: [-20, 24], blade: -70 }; // gavel raised: 结审
       return { ...idle, frontHand: [44, -44 + sway], backHand: [-30, 16] };
     }
     if (state === 'attack' && fighter.attackId) {
@@ -4380,6 +4439,17 @@ export class AnimationController {
           backHand: [-18 + ex * 20, 18], blade,
           frontFoot: [26 + ex * 16, fighter.grounded ? 0 : -16],
           backFoot: [-27 - ex * 8, fighter.grounded ? 0 : -30] };
+      }
+      if (id === 'higuruma') {
+        // Heavy gavel chops: overhead / horizontal / rising / slam.
+        const blade = stage === 'ground2' ? -76 + ex * 136
+          : stage === 'ground3' ? 70 - ex * 128
+            : stage === 'ground4' || stage === 'air2' ? -102 + ex * 172
+              : -68 + ex * 126;
+        return { frontHand: [27 - pull * 28 + ex * 56, 2 - pull * 30 + ex * 22],
+          backHand: [-17 + ex * 20, 24], blade,
+          frontFoot: [24 + ex * 17, fighter.grounded ? 0 : -16],
+          backFoot: [-26 - ex * 8, fighter.grounded ? 0 : -30] };
       }
       // Yuki virtual-mass punches/kick.
       if (stage === 'ground3') return { frontHand: [12 - ex * 20, 22],
@@ -4553,6 +4623,106 @@ export class AnimationController {
         g.lineStyle(3, 0xff8a4a, alpha * 0.5);
         g.strokeEllipse(x, groundY - 80, 140, 192);
       }
+    } else if (id === 'higuruma') {
+      const sword = fighter.executionerSword
+        || fighter.skillId === 'higuruma-executioner';
+      // Judgeman shikigami floating behind: pale eye-body, scales
+      // beam tilting with the defendant's charges, tendril tails.
+      const jx = x - f * 74 + Math.sin(t * 1.7 + fighter.slot) * 5;
+      const jy = groundY - 178 + Math.sin(t * 2.3 + fighter.slot) * 7;
+      const tilt = Math.sin(t * 1.9) * 7;
+      g.fillStyle(0xe8c85e, alpha * 0.14);
+      g.fillEllipse(jx, jy, 118, 148);
+      for (let i = -1; i <= 1; i += 1) {
+        line(g, [[jx + i * 14, jy + 34],
+          [jx + i * 20 + Math.sin(t * 3 + i * 2) * 7, jy + 66],
+          [jx + i * 13, jy + 88]], 6.5, 0xd8cdb4, alpha * 0.92);
+      }
+      g.fillStyle(0xe8dcc0, alpha * 0.97);
+      g.fillEllipse(jx, jy, 58, 78);
+      g.fillStyle(0xd8cdb4, alpha * 0.9);
+      g.fillEllipse(jx - f * 10, jy + 12, 40, 58);
+      g.fillStyle(0xffffff, alpha * 0.98);
+      g.fillEllipse(jx + f * 4, jy - 8, 32, 44);
+      g.fillStyle(0x1c2733, alpha * 0.98);
+      g.fillCircle(jx + f * 9, jy - 8, 8.6);
+      g.fillStyle(0xffffff, alpha * 0.95);
+      g.fillCircle(jx + f * 12, jy - 12, 2.8);
+      line(g, [[jx - 52, jy - 52 + tilt], [jx + 52, jy - 52 - tilt]],
+        4.4, 0xc9a24d, alpha * 0.97);
+      line(g, [[jx, jy - 40], [jx, jy - 56]], 4.4, 0xc9a24d, alpha * 0.97);
+      g.fillStyle(0xc9a24d, alpha);
+      g.fillCircle(jx, jy - 58, 5);
+      for (const side of [-1, 1]) {
+        const px = jx + side * 52;
+        const py = jy - 52 - side * tilt;
+        line(g, [[px, py], [px - 15, py + 27]], 2.4, 0xc9a24d, alpha * 0.92);
+        line(g, [[px, py], [px + 15, py + 27]], 2.4, 0xc9a24d, alpha * 0.92);
+        g.fillStyle(0xc9a24d, alpha * 0.97);
+        g.fillEllipse(px, py + 29, 38, 11);
+        g.fillStyle(0xffe89a, alpha * 0.9);
+        g.fillEllipse(px, py + 27, 26, 6);
+      }
+      // White shirt V + black tie + suit lapels over the torso.
+      poly(g, [[shoulderX - 13, shoulderY - 1], [shoulderX + 13, shoulderY - 1],
+        [x + f * 3, hipY + 8], [x - f * 5, hipY + 8]], 0xf2f4f6, alpha);
+      poly(g, [[shoulderX - 15, shoulderY - 2], [shoulderX - 3, shoulderY + 16],
+        [x - f * 7, hipY + 10], [x - 17, hipY + 8]], 0x1e2129, alpha);
+      poly(g, [[shoulderX + 15, shoulderY - 2], [shoulderX + 3, shoulderY + 16],
+        [x + f * 9, hipY + 10], [x + 17, hipY + 8]], 0x101216, alpha);
+      const tieSway = Math.sin(t * 4.2 + fighter.slot) * 3
+        - Math.max(-8, Math.min(8, (fighter.vx || 0) * 0.8));
+      poly(g, [[shoulderX + f * 2 - 4.6, shoulderY + 6],
+        [shoulderX + f * 2 + 4.6, shoulderY + 6],
+        [shoulderX + f * 2 + tieSway, shoulderY + 52],
+        [shoulderX + f * 2 - 3.6 + tieSway, shoulderY + 44]],
+        0x14161c, alpha);
+      poly(g, [[x - 16, hipY + 2], [x + 16, hipY + 2],
+        [x + 16, hipY + 9], [x - 16, hipY + 9]], 0x14161c, alpha);
+      poly(g, [[x - 6, hipY + 2], [x + 6, hipY + 2],
+        [x + 6, hipY + 9], [x - 6, hipY + 9]], 0xc9a24d, alpha);
+      // Evidence papers in the back hand.
+      poly(g, [[backX - 11, backY - 15], [backX + 10, backY - 18],
+        [backX + 12, backY + 9], [backX - 9, backY + 12]],
+        0xf2ead8, alpha * 0.96);
+      line(g, [[backX - 7, backY - 8], [backX + 7, backY - 10]],
+        2, 0x8a7a5a, alpha * 0.9);
+      line(g, [[backX - 7, backY - 1], [backX + 7, backY - 3]],
+        2, 0x8a7a5a, alpha * 0.9);
+      // Front hand: gavel (grows huge on U) or Executioner's Sword.
+      const ang = ((pose.blade ?? 46) * Math.PI) / 180;
+      const dx = f * Math.cos(ang); const dy = Math.sin(ang);
+      if (sword) {
+        const tipX = handX + dx * 104; const tipY = handY + dy * 104;
+        line(g, [[handX - dx * 16, handY - dy * 16], [handX, handY]],
+          6, 0x2a2118, alpha);
+        poly(g, [[handX - dy * 4.4, handY + dx * 4.4],
+          [handX + dy * 4.4, handY - dx * 4.4], [tipX, tipY]],
+          0xeaf6ff, alpha);
+        line(g, [[handX, handY], [tipX - dx * 8, tipY - dy * 8]],
+          2.2, 0xe8c85e, alpha * 0.95);
+        line(g, [[handX - dy * 13, handY + dx * 13],
+          [handX + dy * 13, handY - dx * 13]], 5.4, 0xc9a24d, alpha);
+        const pulse = 0.55 + 0.45 * Math.sin(t * 11);
+        g.fillStyle(0xe8c85e, alpha * 0.35 * pulse);
+        g.fillCircle(tipX, tipY, 15);
+      } else {
+        const big = fighter.state === 'skill'
+          && fighter.skillId === 'higuruma-gavel' ? 1.85 : 1;
+        const headHx = handX + dx * 50 * big;
+        const headHy = handY + dy * 50 * big;
+        line(g, [[handX - dx * 13, handY - dy * 13], [headHx, headHy]],
+          6.4 * big, 0x6e4a2a, alpha);
+        segment(g, headHx - dy * 19 * big, headHy + dx * 19 * big,
+          headHx + dy * 19 * big, headHy - dx * 19 * big,
+          17 * big, 17 * big, 0x8a5a34, alpha);
+        g.fillStyle(0xc9a24d, alpha);
+        g.fillCircle(headHx - dy * 17 * big, headHy + dx * 17 * big, 4.6 * big);
+        g.fillCircle(headHx + dy * 17 * big, headHy - dx * 17 * big, 4.6 * big);
+        g.fillStyle(0xe8c85e, alpha * 0.9);
+        g.fillCircle(headHx, headHy, 4.2 * big);
+      }
+      if (has('confiscation')) { /* never on higuruma himself */ }
     } else if (id === 'yuki') {
       const form = has('yuki-limit');
       // Long blond hair down the back + jacket over shoulder.
@@ -4601,6 +4771,24 @@ export class AnimationController {
         g.strokeCircle(handX, handY, 17);
       }
     }
+    // 罪状 pips over the defendant (gold scales, red at >=3 guilty).
+    if (fighter.crimeCharges > 0) {
+      const guilty = fighter.crimeCharges >= 3;
+      for (let i = 0; i < Math.min(5, fighter.crimeCharges); i += 1) {
+        const mx = x - 28 + i * 14;
+        const my = groundY - 196 + Math.sin(t * 5 + i) * 2.4;
+        g.fillStyle(guilty ? 0xff3355 : 0xe8c85e, alpha * 0.97);
+        g.fillEllipse(mx, my, 12, 15);
+        g.fillStyle(0x2a2118, alpha * 0.95);
+        g.fillCircle(mx, my - 1, 2.6);
+      }
+      if (fighter.confiscated) {
+        g.lineStyle(3.4, 0xe8c85e, alpha * (0.6 + 0.4 * Math.sin(t * 8)));
+        g.strokeEllipse(x, groundY - 84, 126, 190);
+        line(g, [[x - 34, groundY - 150], [x + 34, groundY - 58]],
+          4.4, 0xff3355, alpha * 0.9);
+      }
+    }
     // Ratio line / nail marks drawn on the victim.
     if (fighter.overtimeMarks > 0 || fighter.nailMarks > 0) {
       const marks = fighter.nailMarks || fighter.overtimeMarks;
@@ -4622,7 +4810,7 @@ export class AnimationController {
     if (fighter.characterId === 'mahito') return this.#mahitoPose(fighter, t);
     if (fighter.characterId === 'kenjaku') return this.#kenjakuPose(fighter, t);
     if (fighter.characterId === 'toji') return this.#tojiPose(fighter, t);
-    if (['nanami', 'maki', 'megumi', 'nobara', 'yuki'].includes(fighter.characterId)) return this.#newcomerPose(fighter, t);
+    if (['nanami', 'maki', 'megumi', 'nobara', 'yuki', 'higuruma'].includes(fighter.characterId)) return this.#newcomerPose(fighter, t);
     const { state, stateTick } = fighter;
     const idle = {
       frontHand: [27, 14], backHand: [-17, 21],

@@ -130,6 +130,12 @@ export const VICTORY = {
     ink: '#fffbe8',
     lines: ['你喜欢什么样的女人？……算了，赢了再聊。', '星之怒的质量，可不是开玩笑的。', '凰轮，辛苦了。黑洞就不开了——这次。'],
   },
+  higuruma: {
+    name: '日车宽见', title: '是日车宽见赢了！',
+    accent: '#e8c85e', accent2: '#5e4a1e', glow: 'rgba(232,200,94,.5)',
+    ink: '#fffbe8',
+    lines: ['本案——结审。', '罪状确凿，无可辩驳。……下班。', '法庭之上，没有侥幸。'],
+  },
   kenjaku: {
     name: '羂索',
     title: '是羂索赢了！',

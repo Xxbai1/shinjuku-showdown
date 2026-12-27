@@ -62,6 +62,11 @@ export const STATUS_EFFECTS = {
   'yuki-passive': { type: 'special', icon: '星', name: '星之怒', maxStacks: 1, canStack: false, modifier: { attack: 0.12 }, description: '虚拟质量强化物理攻击，移速不降' },
   'yuki-limit': { type: 'buff', icon: '怒', name: '星之怒・极限输出', maxStacks: 1, canStack: false, modifier: { attack: 0.50 }, description: '15秒攻击+50%，普攻破防' },
   'garuda-bind': { type: 'debuff', icon: '缚', name: '凰轮重缚', maxStacks: 1, canStack: false, modifier: {}, description: '被凰轮缠绕定身' },
+  'higuruma-passive': { type: 'special', icon: '判', name: '审判记录', maxStacks: 1, canStack: false, modifier: {}, description: '敌人用技能/打中日车积罪状（上限5）；罪状≥3解锁处刑人一剑' },
+  'crime-charge': { type: 'debuff', icon: '罪', name: '罪状', maxStacks: 5, canStack: true, modifier: {}, description: '审判记录的罪状：≥3条可在领域审判中被判有罪' },
+  'confiscation': { type: 'debuff', icon: '没', name: '术式没收', maxStacks: 1, canStack: false, modifier: {}, description: '诛伏赐死内技能被没收封印，只能普攻/移动/格挡' },
+  'executioner-sword': { type: 'buff', icon: '剑', name: '处刑人之剑', maxStacks: 1, canStack: false, modifier: { attack: 0.10 }, description: '有罪判决后获得：H处刑人一剑强化' },
+  'evidence-slow': { type: 'debuff', icon: '证', name: '证据缠身', maxStacks: 1, canStack: false, modifier: { speed: -0.35 }, description: '证据提交命中：减速2.5秒' },
   'black-flash-stack': { type: 'special', icon: '黑', name: '黑闪连锁', maxStacks: 9, canStack: true, modifier: { attack: 0.03 }, description: '黑闪连锁叠层' },
 };
 
@@ -91,6 +96,7 @@ export const CHARACTER_MECHANICS = {
   megumi: { passiveMechanic: 'megumi-passive', uniqueResources: [] },
   nobara: { passiveMechanic: 'nobara-passive', uniqueResources: ['nail-mark'] },
   yuki: { passiveMechanic: 'yuki-passive', uniqueResources: [] },
+  higuruma: { passiveMechanic: 'higuruma-passive', uniqueResources: ['crime-charge'] },
   sukuna: {
     passiveMechanic: 'king-of-curses', uniqueResources: ['slash-mark'],
     stackMechanics: { slashMark: { maxStacks: 5, decayTicks: 480, consumeBonus: 70 } },

@@ -97,20 +97,30 @@
     <section id="screen-battle" class="screen battle-screen">
       <div class="hud">
         <div class="hud-side hud-left">
-          <div class="hud-name" id="hud-name-1">PLAYER 1</div>
-          <div class="hp-track"><div class="hp-fill" id="hp-1"></div><div class="hp-ghost" id="hp-ghost-1"></div></div>
-          <div class="posture-track" title="架势"><div class="posture-fill" id="posture-1"></div></div>
-          <div class="energy-track"><div class="energy-fill" id="energy-1"></div></div>
+          <div class="hud-main">
+            <div class="hud-avatar" id="hud-avatar-1"></div>
+            <div class="hud-bars">
+              <div class="hud-name" id="hud-name-1">PLAYER 1</div>
+              <div class="hp-track"><div class="hp-ghost" id="hp-ghost-1"></div><div class="hp-fill" id="hp-1"></div><div class="bar-segments"></div><div class="hp-num" id="hp-num-1"></div></div>
+              <div class="posture-track" title="架势"><div class="posture-fill" id="posture-1"></div><div class="bar-segments is-fine"></div></div>
+              <div class="energy-track"><div class="energy-fill" id="energy-1"></div><div class="energy-ticks" id="energy-ticks-1"></div></div>
+            </div>
+          </div>
           <div class="team-row" id="team-1"></div>
           <div class="status-row" id="status-1"></div>
           <div class="combo" id="combo-1"></div>
         </div>
         <div class="hud-timer" id="hud-timer">99</div>
         <div class="hud-side hud-right">
-          <div class="hud-name" id="hud-name-2">PLAYER 2</div>
-          <div class="hp-track"><div class="hp-fill" id="hp-2"></div><div class="hp-ghost" id="hp-ghost-2"></div></div>
-          <div class="posture-track" title="架势"><div class="posture-fill" id="posture-2"></div></div>
-          <div class="energy-track"><div class="energy-fill" id="energy-2"></div></div>
+          <div class="hud-main">
+            <div class="hud-avatar" id="hud-avatar-2"></div>
+            <div class="hud-bars">
+              <div class="hud-name" id="hud-name-2">PLAYER 2</div>
+              <div class="hp-track"><div class="hp-ghost" id="hp-ghost-2"></div><div class="hp-fill" id="hp-2"></div><div class="bar-segments"></div><div class="hp-num" id="hp-num-2"></div></div>
+              <div class="posture-track" title="架势"><div class="posture-fill" id="posture-2"></div><div class="bar-segments is-fine"></div></div>
+              <div class="energy-track"><div class="energy-fill" id="energy-2"></div><div class="energy-ticks" id="energy-ticks-2"></div></div>
+            </div>
+          </div>
           <div class="team-row is-right" id="team-2"></div>
           <div class="status-row" id="status-2"></div>
           <div class="combo" id="combo-2"></div>

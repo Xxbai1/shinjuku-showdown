@@ -34,6 +34,7 @@ export const DOMAIN_BACKGROUND_SKILLS = [
   'jogo-coffin-iron-mountain',
   'kenjaku-womb-profusion',
   'megumi-shadow-garden',
+  'higuruma-deadly-sentencing',
 ];
 
 function seed(i) {
@@ -127,6 +128,7 @@ export class DomainBackgrounds {
       case 'jogo-coffin-iron-mountain': this.#jogo(g, t, cover); return true;
       case 'kenjaku-womb-profusion': this.#kenjaku(g, t, cover); return true;
       case 'megumi-shadow-garden': this.#megumi(g, t, cover); return true;
+      case 'higuruma-deadly-sentencing': this.#higuruma(g, t, cover); return true;
       default: return false;
     }
   }
@@ -147,6 +149,7 @@ export class DomainBackgrounds {
       'jogo-coffin-iron-mountain': 0xff8a2a,
       'kenjaku-womb-profusion': 0xc792ff,
       'megumi-shadow-garden': 0x5a7aff,
+      'higuruma-deadly-sentencing': 0xe8c85e,
     }[skillId] || 0xffffff;
     const t = timeMs / 1000;
     if (phase === 'in') {
@@ -1006,6 +1009,66 @@ export class DomainBackgrounds {
       g.strokeEllipse(x, GY + 16 + seed(i * 31 + 3) * 60,
         40 + phase * 190, 10 + phase * 26);
     }
+    // Boiling shadow swamp: bubbles bursting + tendrils reaching up.
+    for (let i = 0; i < 22; i += 1) {
+      const x = seed(i * 17 + 4) * W;
+      const ph = (t * 0.55 + seed(i * 17 + 9)) % 1;
+      const r = 6 + ph * 26;
+      fill(g, 0x16224e, A * 0.8 * (1 - ph * 0.4));
+      g.fillEllipse(x, GY + 18 + seed(i * 17 + 2) * 54, r * 2, r * 0.72);
+      stroke(g, 2.2, 0x5a7aff, A * (1 - ph) * 0.7);
+      g.strokeEllipse(x, GY + 18 + seed(i * 17 + 2) * 54, r * 2.3, r * 0.82);
+      if (ph > 0.82) { // burst droplets
+        fill(g, 0x2a3a8a, A * 0.9);
+        g.fillCircle(x - 12, GY + 2 + seed(i * 17 + 2) * 54, 3.4);
+        g.fillCircle(x + 10, GY - 4 + seed(i * 17 + 2) * 54, 2.8);
+        g.fillCircle(x, GY - 12 + seed(i * 17 + 2) * 54, 3);
+      }
+    }
+    for (let i = 0; i < 9; i += 1) {
+      const x = 120 + i * 210 + seed(i * 23) * 70;
+      const reach = 90 + Math.sin(t * 1.6 + i * 2.1) * 42 + seed(i * 23 + 1) * 60;
+      stroke(g, 9 - (i % 3) * 2, 0x05070f, 0.92 * A);
+      g.beginPath(); g.moveTo(x, GY + 16);
+      g.lineTo(x + Math.sin(t * 2 + i) * 26, GY - reach * 0.55);
+      g.lineTo(x + Math.sin(t * 2.6 + i * 1.4) * 40, GY - reach);
+      g.strokePath();
+      fill(g, 0x05070f, 0.92 * A);
+      g.fillCircle(x + Math.sin(t * 2.6 + i * 1.4) * 40, GY - reach, 8);
+      fill(g, 0xffd94d, 0.85 * A);
+      g.fillCircle(x + Math.sin(t * 2.6 + i * 1.4) * 40 + 3, GY - reach - 2, 2.2);
+    }
+    // Mahoraga wheel silhouette turning behind the moon + elephant/deer.
+    {
+      const wx = 960; const wy = 168;
+      stroke(g, 10, 0x0a0f24, 0.55 * A);
+      g.strokeCircle(wx, wy, 196);
+      for (let i = 0; i < 8; i += 1) {
+        const a = t * 0.22 + (i / 8) * Math.PI * 2;
+        stroke(g, 6, 0x0a0f24, 0.5 * A);
+        g.lineBetween(wx, wy, wx + Math.cos(a) * 196, wy + Math.sin(a) * 196);
+        fill(g, 0x0a0f24, 0.6 * A);
+        g.fillCircle(wx + Math.cos(a) * 196, wy + Math.sin(a) * 196, 17);
+      }
+      // Elephant silhouette left, deer right, half-submerged.
+      fill(g, 0x05070f, 0.9 * A);
+      g.fillEllipse(150, 540, 260, 190);
+      g.fillEllipse(268, 512, 120, 130);
+      stroke(g, 20, 0x05070f, 0.9 * A);
+      g.beginPath(); g.moveTo(318, 540); g.lineTo(372, 596);
+      g.lineTo(398, 556); g.strokePath();
+      fill(g, 0x9fe0ff, 0.8 * A); g.fillCircle(292, 496, 4);
+      fill(g, 0x05070f, 0.9 * A);
+      g.fillEllipse(1780, 556, 150, 92);
+      g.fillCircle(1862, 500, 34);
+      stroke(g, 6, 0x05070f, 0.9 * A);
+      g.beginPath(); g.moveTo(1852, 476); g.lineTo(1832, 420);
+      g.lineTo(1844, 384); g.strokePath();
+      g.beginPath(); g.moveTo(1840, 438); g.lineTo(1872, 412); g.strokePath();
+      g.beginPath(); g.moveTo(1836, 404); g.lineTo(1808, 382); g.strokePath();
+      fill(g, 0x51ff9e, 0.9 * A); g.fillCircle(1844, 382, 4.4);
+      g.fillCircle(1874, 500, 3.6);
+    }
     // Shadow droplets rising.
     for (let i = 0; i < 34; i += 1) {
       const speed = 12 + seed(i * 7 + 1) * 22;
@@ -1014,5 +1077,132 @@ export class DomainBackgrounds {
       fill(g, 0x2a3a8a, 0.55 * A); g.fillCircle(x, y, 3 + seed(i * 7 + 4) * 5);
     }
     vignette(g, 0x02040c, A);
+  }
+
+  #higuruma(g, t, A) {
+    // Deadly Sentencing: a solemn courtroom — dark wood panelling,
+    // marble columns, the judge's bench, giant Judgeman eye with
+    // tilting scales above it, charge-record boards, defendant
+    // stand, gallery silhouettes, drifting case papers.
+    bands(g, [[0x14100a, 0], [0x241a10, 200], [0x32220f, 420], [0x3e2a14, 560]], GY, A);
+    // Wall panels + gold trim lines.
+    for (let i = 0; i < 8; i += 1) {
+      const x = 60 + i * 235;
+      fill(g, 0x2e2012, 0.85 * A); g.fillRect(x, 70, 190, 470);
+      stroke(g, 3, 0x8a6a3a, 0.65 * A); g.strokeRect(x, 70, 190, 470);
+      stroke(g, 1.8, 0xc9a24d, 0.4 * A); g.strokeRect(x + 14, 84, 162, 442);
+    }
+    // Marble columns.
+    for (const cx of [150, 520, 1400, 1770]) {
+      fill(g, 0xd8d2c4, 0.92 * A); g.fillRect(cx - 34, 40, 68, 580);
+      fill(g, 0xb8b0a0, 0.92 * A); g.fillRect(cx + 8, 40, 26, 580);
+      for (let i = -2; i <= 2; i += 1) {
+        stroke(g, 2.4, 0x9a9284, 0.55 * A);
+        g.lineBetween(cx + i * 13, 60, cx + i * 13, 600);
+      }
+      fill(g, 0xc9a24d, 0.95 * A);
+      g.fillRect(cx - 46, 30, 92, 22); g.fillRect(cx - 46, 596, 92, 24);
+    }
+    // Hanging lamps with warm glow.
+    for (const lx of [340, 960, 1580]) {
+      stroke(g, 3, 0x2a2118, 0.9 * A); g.lineBetween(lx, 0, lx, 74);
+      fill(g, 0xffd94d, 0.16 * A); g.fillCircle(lx, 104, 86);
+      poly(g, [[lx - 42, 108], [lx + 42, 108], [lx + 20, 72], [lx - 20, 72]],
+        0x8a6a2a, 0.97 * A);
+      fill(g, 0xffe89a, (0.85 + 0.15 * Math.sin(t * 7 + lx)) * A);
+      g.fillCircle(lx, 110, 13);
+    }
+    // Giant Judgeman above the bench: eye-body + tilting scales.
+    const jx = 960; const jy = 212 + Math.sin(t * 1.6) * 8;
+    const tilt = Math.sin(t * 1.35) * 16;
+    fill(g, 0xe8c85e, 0.13 * A); g.fillEllipse(jx, jy, 430, 380);
+    for (let i = -2; i <= 2; i += 1) {
+      path(g, [[jx + i * 42, jy + 96],
+        [jx + i * 56 + Math.sin(t * 2.4 + i * 1.8) * 13, jy + 168],
+        [jx + i * 40, jy + 224]], 17, 0xd8cdb4, 0.92 * A);
+    }
+    fill(g, 0xe8dcc0, 0.98 * A); g.fillEllipse(jx, jy, 196, 252);
+    fill(g, 0xd8cdb4, 0.9 * A); g.fillEllipse(jx - 34, jy + 34, 132, 188);
+    fill(g, 0xffffff, 0.99 * A); g.fillEllipse(jx, jy - 24, 108, 146);
+    fill(g, 0x1c2733, 0.99 * A); g.fillCircle(jx + Math.sin(t * 0.9) * 14, jy - 24, 29);
+    fill(g, 0xffffff, 0.95 * A);
+    g.fillCircle(jx + 10 + Math.sin(t * 0.9) * 14, jy - 36, 9);
+    // Scales beam over the eye.
+    path(g, [[jx - 300, jy - 168 + tilt], [jx + 300, jy - 168 - tilt]],
+      11, 0xc9a24d, 0.98 * A);
+    path(g, [[jx, jy - 128], [jx, jy - 182]], 11, 0xc9a24d, 0.98 * A);
+    fill(g, 0xe8c85e, A); g.fillCircle(jx, jy - 188, 15);
+    for (const side of [-1, 1]) {
+      const px = jx + side * 300;
+      const py = jy - 168 - side * tilt;
+      path(g, [[px, py], [px - 52, py + 92]], 5, 0xc9a24d, 0.95 * A);
+      path(g, [[px, py], [px + 52, py + 92]], 5, 0xc9a24d, 0.95 * A);
+      path(g, [[px, py], [px, py + 92]], 4, 0xc9a24d, 0.8 * A);
+      fill(g, 0xc9a24d, 0.98 * A); g.fillEllipse(px, py + 98, 132, 30);
+      fill(g, 0xffe89a, 0.9 * A); g.fillEllipse(px, py + 92, 96, 17);
+    }
+    // Judge's bench: long dark-wood desk, gold crest, gavel rest.
+    fill(g, 0x3a2812, 0.98 * A); g.fillRect(430, 470, 1060, 150);
+    fill(g, 0x54381a, 0.98 * A); g.fillRect(406, 448, 1108, 34);
+    fill(g, 0x2a1c0c, 0.98 * A); g.fillRect(430, 560, 1060, 60);
+    for (let i = 0; i < 6; i += 1) {
+      const x = 486 + i * 168;
+      stroke(g, 3, 0x8a6a3a, 0.7 * A); g.strokeRect(x, 496, 128, 104);
+    }
+    fill(g, 0xc9a24d, 0.97 * A); g.fillCircle(960, 548, 34);
+    fill(g, 0x2a2118, 0.97 * A); g.fillCircle(960, 548, 25);
+    fill(g, 0xe8c85e, A); g.fillEllipse(960, 542, 30, 38);
+    fill(g, 0x1c2733, A); g.fillCircle(960, 540, 7);
+    // Charge-record boards flanking the bench.
+    for (const bx of [238, 1546]) {
+      fill(g, 0x1c1610, 0.96 * A); g.fillRect(bx, 210, 136, 240);
+      stroke(g, 4, 0xc9a24d, 0.9 * A); g.strokeRect(bx, 210, 136, 240);
+      fill(g, 0xe8c85e, 0.95 * A); g.fillRect(bx + 14, 226, 108, 17);
+      for (let r = 0; r < 6; r += 1) {
+        const lit = (r + Math.floor(t * 0.7)) % 3 !== 0;
+        fill(g, lit ? 0xf2ead8 : 0x6e5e4a, 0.9 * A);
+        g.fillRect(bx + 16, 262 + r * 30, 74 + seed(bx + r) * 30, 9);
+        fill(g, r < 3 ? 0xff3355 : 0xe8c85e, 0.95 * A);
+        g.fillCircle(bx + 116, 266 + r * 30, 6.4);
+      }
+    }
+    // Defendant stand + witness box silhouettes.
+    for (const sx of [330, 1590]) {
+      fill(g, 0x2e2012, 0.95 * A); g.fillRect(sx - 84, 512, 168, 108);
+      fill(g, 0x54381a, 0.95 * A); g.fillRect(sx - 96, 496, 192, 22);
+      for (let i = -3; i <= 3; i += 1) {
+        stroke(g, 4, 0x8a6a3a, 0.75 * A);
+        g.lineBetween(sx + i * 22, 518, sx + i * 22, 616);
+      }
+    }
+    // Gallery silhouettes along the back.
+    for (let i = 0; i < 22; i += 1) {
+      const x = 70 + i * 86 + seed(i * 3) * 26;
+      if (x > 560 && x < 1360) continue;
+      const bob = Math.sin(t * 2 + i * 1.4) * 3;
+      fill(g, 0x0e0a06, 0.88 * A);
+      g.fillCircle(x, 452 + bob, 17);
+      g.fillEllipse(x, 492 + bob, 52, 44);
+    }
+    // Drifting case papers.
+    for (let i = 0; i < 26; i += 1) {
+      const speed = 14 + seed(i * 7 + 1) * 26;
+      const y = 640 - ((seed(i * 7 + 2) * 680 + t * speed) % 680);
+      const x = seed(i * 7 + 3) * W + Math.sin(t * 1.4 + i * 2.1) * 34;
+      const rot = Math.sin(t * 2 + i) * 0.6;
+      const pts = ellipsePoly(x, y, 13, 18, rot, 4);
+      poly(g, pts, 0xf2ead8, A * (0.35 + seed(i) * 0.45));
+    }
+    // Polished wood floor + red carpet to the bench.
+    floor(g, 0x4a3418, 0x241708, 0xc9a24d, A);
+    poly(g, [[760, GY], [1160, GY], [1330, H], [590, H]], 0x7a1e2e, 0.92 * A);
+    poly(g, [[800, GY], [1120, GY], [1250, H], [670, H]], 0x8e2438, 0.9 * A);
+    for (let i = 0; i < 12; i += 1) {
+      stroke(g, 2.2, 0x2a1c0c, 0.55 * A);
+      g.lineBetween(i * 175, GY + 4, i * 175 - 60, H);
+    }
+    stroke(g, 3, 0xe8c85e, 0.65 * A);
+    g.lineBetween(760, GY, 590, H); g.lineBetween(1160, GY, 1330, H);
+    vignette(g, 0x0a0602, A);
   }
 }

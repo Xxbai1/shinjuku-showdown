@@ -422,6 +422,25 @@ export class SkillEffects {
             g.lineStyle(5, 0xffd94d, 0.7);
             g.lineBetween(proj.x - dir * r * 2.4, proj.y + 8, proj.x - dir * r, proj.y + 2);
             g.lineBetween(proj.x - dir * r * 2.1, proj.y - 12, proj.x - dir * r, proj.y - 6);
+          } else if (proj.effect === 'higuruma-evidence') {
+            // Evidence bundle: fluttering charge papers with red seals.
+            for (let i = 0; i < 4; i += 1) {
+              const px = proj.x - dir * i * 17;
+              const py = proj.y + Math.sin(t * 16 + i * 1.9) * 11 + (i - 1.5) * 7;
+              const rot = Math.sin(t * 13 + i * 2.2) * 0.5;
+              const c = Math.cos(rot); const sn = Math.sin(rot);
+              const pts = [[-13, -17], [13, -17], [13, 17], [-13, 17]]
+                .map(([lx, ly]) => ({ x: px + lx * c - ly * sn, y: py + lx * sn + ly * c }));
+              g.fillStyle(0xf2ead8, 0.97 - i * 0.1);
+              g.fillPoints(pts, true);
+              g.lineStyle(2, 0x8a7a5a, 0.9 - i * 0.1);
+              g.lineBetween(px - 8 * c, py - 6 - 8 * sn, px + 8 * c, py - 6 + 8 * sn);
+              g.lineBetween(px - 8 * c, py + 1 - 8 * sn, px + 8 * c, py + 1 + 8 * sn);
+              g.fillStyle(0xc2183a, 0.95 - i * 0.1);
+              g.fillCircle(px + 6 * c, py + 9 + 6 * sn, 4.2);
+            }
+            g.lineStyle(3.4, 0xe8c85e, 0.65);
+            g.lineBetween(proj.x - dir * 86, proj.y + 8, proj.x - dir * 30, proj.y + 2);
           } else if (proj.effect === 'megumi-max-elephant') {
             g.lineStyle(6, 0x57c8ff, 0.85);
             g.lineBetween(proj.x - dir * 90, proj.y, proj.x + dir * 40, proj.y);
@@ -2609,7 +2628,7 @@ export class SkillEffects {
   drawNewcomerCast(g, fighters, timeMs) {
     const t = timeMs / 1000;
     for (const fighter of fighters || []) {
-      if (!['nanami', 'maki', 'megumi', 'nobara', 'yuki'].includes(fighter.characterId)) continue;
+      if (!['nanami', 'maki', 'megumi', 'nobara', 'yuki', 'higuruma'].includes(fighter.characterId)) continue;
       if (fighter.state !== 'skill') continue;
       const f = fighter.facing;
       const tick = fighter.stateTick;
@@ -2727,7 +2746,54 @@ export class SkillEffects {
           g.strokeEllipse(x + f * (60 + 260 * k * p), y - 92 + Math.sin(k * 6 - t * 16) * 18,
             54, 30);
         }
-      } else if (['maki-limit', 'yuki-rct', 'nanami-rct'].includes(id) && tick < 40) {
+      } else if (id === 'higuruma-gavel' && tick >= 10 && tick < 34) {
+        // Giant gavel slam: gold shockwave rings + ground cracks.
+        const p = Math.min(1, (tick - 10) / 6);
+        g.lineStyle(6, 0xe8c85e, 0.85 * (1 - p * 0.4));
+        g.strokeEllipse(x + f * 150, y + 6, 120 + p * 300, 24 + p * 34);
+        g.lineStyle(3.4, 0xffffff, 0.9 * (1 - p * 0.4));
+        g.strokeEllipse(x + f * 150, y + 6, 80 + p * 220, 17 + p * 24);
+        for (let i = -2; i <= 2; i += 1) {
+          if (!i) continue;
+          g.lineStyle(3.2 - Math.abs(i) * 0.6, 0xe8c85e, 0.8);
+          g.lineBetween(x + f * 150, y + 4,
+            x + f * (150 + i * 62 * p), y + 10 + Math.abs(i) * 3);
+        }
+        arc(210, 0x8a6a1e, 14, -1.5 + p * 1.9, -0.5 + p * 1.9, 0.42);
+        arc(198, 0xe8c85e, 8, -1.5 + p * 1.9, -0.5 + p * 1.9, 0.82);
+      } else if (id === 'higuruma-evidence' && tick >= 8 && tick < 30) {
+        arc(140, 0x8a6a1e, 11, -1.3, -0.2, 0.42);
+        arc(131, 0xe8c85e, 6.4, -1.3, -0.2, 0.8);
+        for (let i = 0; i < 5; i += 1) {
+          const phase = (t * 1.6 + i / 5) % 1;
+          g.fillStyle(0xf2ead8, 0.9 * (1 - phase));
+          g.fillRect(x + f * (50 + phase * 90) - 8,
+            y - 116 + Math.sin(i * 2.6 + t * 9) * 20 - 11, 16, 22);
+        }
+      } else if (id === 'higuruma-adjourn' && tick < 38) {
+        const p = Math.min(1, tick / 14);
+        g.lineStyle(4.4, 0xe8c85e, 0.85);
+        g.strokeEllipse(x, y - 88, 120 + p * 150, 196 + p * 60);
+        g.lineStyle(3, 0xffffff, 0.8);
+        g.strokeEllipse(x, y + 5, 130 + p * 260, 26 + p * 26);
+        for (let i = 0; i < 8; i += 1) {
+          const phase = (t * 1.2 + i / 8) % 1;
+          g.fillStyle(0xf2ead8, 0.85 * (1 - phase));
+          g.fillRect(x + Math.sin(i * 2.8) * (52 + phase * 60) - 7,
+            y - 16 - phase * 160 - 10, 14, 20);
+        }
+      } else if (id === 'higuruma-deadly-sentencing' && tick < 40) {
+        // Pre-cinematic seal: scales beam + court ring closing in.
+        const p = Math.min(1, tick / 22);
+        g.lineStyle(4, 0xe8c85e, 0.9);
+        g.lineBetween(x - 120 * p, y - 216, x + 120 * p, y - 216 + Math.sin(t * 6) * 12);
+        for (const side of [-1, 1]) {
+          g.fillStyle(0xc9a24d, 0.95);
+          g.fillEllipse(x + side * 120 * p, y - 188, 52, 15);
+        }
+        g.lineStyle(3.6, 0xe8c85e, 0.7);
+        g.strokeEllipse(x, y + 6, 180 + p * 320, 34 + p * 30);
+      } else if (['maki-limit', 'yuki-rct', 'nanami-rct', 'higuruma-rct'].includes(id) && tick < 40) {
         const color = id === 'maki-limit' ? 0xa8ffc8 : 0x51ff9e;
         for (let i = 0; i < 9; i += 1) {
           const phase = (t * 0.95 + i / 9) % 1;

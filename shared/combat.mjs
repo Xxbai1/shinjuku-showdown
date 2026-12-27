@@ -159,6 +159,8 @@ export const COMBATANTS = {
   megumi: { id: 'megumi', accent: '#4a6fd8', walkScale: 1.02, damageScale: 0.98, maxHp: 2450, faction: '咒术师', passiveRegenHpPerSecond: 0, energyRegenPerSecond: 16.5 },
   nobara: { id: 'nobara', accent: '#ff8a4a', walkScale: 1.04, damageScale: 1.0, maxHp: 2400, faction: '咒术师', passiveRegenHpPerSecond: 0, energyRegenPerSecond: 15.5 },
   yuki: { id: 'yuki', accent: '#ffd94d', walkScale: 1.03, damageScale: 1.06, maxHp: 2600, faction: '咒术师', passiveRegenHpPerSecond: 0, energyRegenPerSecond: 16 },
+  // Higuruma: tired lawyer, HP2500, gavel mid-range heavy posture.
+  higuruma: { id: 'higuruma', accent: '#e8c85e', walkScale: 1.0, damageScale: 1.02, maxHp: 2500, faction: '咒术师', passiveRegenHpPerSecond: 0, energyRegenPerSecond: 15.5 },
 
 };
 
@@ -201,6 +203,9 @@ export const NORMAL_PROFILES = {
   nobara:  { frameScale: 0.95, rangeScale: 1.05, damageScale: 0.95, stepInScale: 1.05 },
   // Yuki: virtual-mass heavy normals, mid speed, huge per-hit.
   yuki:    { frameScale: 1.08, rangeScale: 1.02, damageScale: 1.22, stepInScale: 1.1 },
+  // Higuruma: slow heavy gavel, medium reach (~121/129/142/150px),
+  // extra posture damage applied server-side on clean/blocked hits.
+  higuruma:{ frameScale: 1.14, rangeScale: 1.12, damageScale: 1.08, stepInScale: 0.9 },
 };
 
 // Back-compat alias (v2.19 name).

@@ -206,6 +206,18 @@ class BotBrain {
     const def = fighter.skills.definition(kind);
     if (!def) return null;
     if (!fighter.grounded && def.airAllowed === false) return null;
+    // 诛伏赐死没收: sealed skills are never pressed (no spam).
+    if (fighter.status.has('confiscation')
+      && ['skill1', 'skill2', 'special', 'ultimate', 'domain'].includes(kind)) {
+      return null;
+    }
+    // 处刑人一剑门槛: only press H when it can actually fire.
+    if (def.id === 'higuruma-executioner' && !fighter.executionerSword) {
+      const foe = sim.nearestEnemy(fighter);
+      const charges = foe && foe.crimeOwner === fighter.slot
+        ? foe.crimeCharges : 0;
+      if (charges < 3) return null;
+    }
     return fighter.skills.canUse(kind, fighter, sim.tickCount).ok ? def : null;
   }
 
@@ -308,6 +320,28 @@ class BotBrain {
       && this.roll(p.skillRate)) {
       pressed.push('rct');
       return;
+    }
+    // 被没收中: 技能全封, 拉开距离格挡等审判, 不白送罪状.
+    if (fighter.status.has('confiscation')) {
+      this.moveDir = dist < 420 ? -toward : 0;
+      if (dist < 460 && fighter.grounded && this.roll(p.guardChance + 0.25)) {
+        this.guardUntilTick = tick + 16 + Math.floor(this.rand() * 14);
+        this.moveDir = 0;
+      }
+      return;
+    }
+    // 日车: 罪状够了就处刑; 罪状≥2 优先开领域等有罪判决.
+    if (fighter.characterId === 'higuruma' && this.roll(p.skillRate)) {
+      const charges = enemy.crimeOwner === fighter.slot
+        ? enemy.crimeCharges : 0;
+      if ((charges >= 3 || fighter.executionerSword)
+        && dist < 520 && this.#canUse(sim, fighter, 'ultimate')) {
+        pressed.push('ultimate'); return;
+      }
+      if (charges >= 2 && fighter.grounded && !sim.domain
+        && this.#canUse(sim, fighter, 'domain')) {
+        pressed.push('domain'); return;
+      }
     }
     // 钉崎: 有印记就引爆/共鸣, 层数够了开奥义.
     if (fighter.characterId === 'nobara' && enemy.nailMarks > 0

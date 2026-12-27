@@ -17,6 +17,7 @@ import { MAKI_SKILLS } from './skills/maki.mjs';
 import { MEGUMI_SKILLS } from './skills/megumi.mjs';
 import { NOBARA_SKILLS } from './skills/nobara.mjs';
 import { YUKI_SKILLS } from './skills/yuki.mjs';
+import { HIGURUMA_SKILLS } from './skills/higuruma.mjs';
 
 export const SKILL_KINDS = [
   'skill1', 'skill2', 'special', 'ultimate', 'domain', 'rct', // T awakening removed: now passives
@@ -37,6 +38,7 @@ export const CHARACTER_SKILLS = {
   megumi: MEGUMI_SKILLS,
   nobara: NOBARA_SKILLS,
   yuki: YUKI_SKILLS,
+  higuruma: HIGURUMA_SKILLS,
 };
 
 export function skillsFor(characterId) {

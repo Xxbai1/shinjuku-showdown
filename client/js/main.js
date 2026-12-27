@@ -51,7 +51,7 @@ const keyName = (actionId) => settings.label(actionId);
 const VOICE_NAMES = { gojo: '五条悟', yuji: '虎杖悠仁', yuta: '乙骨忧太',
   sukuna: '宿傩', mahito: '真人', jogo: '漏瑚', kenjaku: '羂索', kashimo: '鹿紫云一',
   toji: '伏黑甚尔', nanami: '七海建人', maki: '禅院真希',
-  megumi: '伏黑惠', nobara: '钉崎野蔷薇', yuki: '九十九由基' };
+  megumi: '伏黑惠', nobara: '钉崎野蔷薇', yuki: '九十九由基', higuruma: '日车宽见' };
 // Characters with recorded announcement mp3s. Toji has none yet:
 // 车轮播报只显示字幕、不请求缺失文件、不报错（字幕兜底）。
 const VOICE_AVAILABLE = new Set(['gojo', 'yuji', 'yuta', 'sukuna',
@@ -189,9 +189,11 @@ function buildSkillBar(characterId) {
   const subSlot = `<div class="skill-slot is-substitution" id="skill-substitution"
     title="${isToji
       ? '无影闪身：硬直/防御硬直/被击飞时闪身到对手身后（18体力，CD5秒，现身无敌约1秒）'
-      : '替身术：硬直/防御硬直/被击飞时瞬移到对手身后（25蓝，CD7秒）'}">
+      : characterId === 'higuruma'
+        ? '上诉闪身：硬直/防御硬直/被击飞时闪身到对手身后（25蓝，CD7秒）'
+        : '替身术：硬直/防御硬直/被击飞时瞬移到对手身后（25蓝，CD7秒）'}">
     <span class="skill-key">${keyName('substitution')}</span>
-    <span class="skill-icon">${isToji ? '影' : '🪵'}</span>
+    <span class="skill-icon">${isToji ? '影' : characterId === 'higuruma' ? '诉' : '🪵'}</span>
     <span class="skill-cost">${isToji ? 18 : 25}</span>
     <div class="skill-cd" id="skill-cd-substitution"></div>
   </div>`;
@@ -241,8 +243,22 @@ function updateSkillBar(snapshot) {
     const freeDomain = kind === 'domain' && meFighter.buffs?.freeDomain;
     const costEl = slotEl.querySelector('.skill-cost');
     if (costEl) costEl.textContent = freeDomain ? '免费' : (skill.cost > 0 ? skill.cost : '1次');
+    const foeFighter = snapshot.fighters.find(
+      (f) => f.slot !== meFighter.slot && f.active !== false);
+    const executionerLocked = skill.id === 'higuruma-executioner'
+      && !meFighter.executionerSword
+      && !(foeFighter && foeFighter.crimeOwner === meFighter.slot
+        && foeFighter.crimeCharges >= 3);
+    const confiscated = meFighter.confiscated
+      && ['skill1', 'skill2', 'special', 'ultimate', 'domain'].includes(kind);
     slotEl.classList.toggle('is-unaffordable',
-      (!freeDomain && meFighter.energy < skill.cost) || remaining > 0 || rctSpent);
+      (!freeDomain && meFighter.energy < skill.cost) || remaining > 0
+      || rctSpent || executionerLocked || confiscated);
+    if (executionerLocked) {
+      slotEl.title = `处刑人一剑未解锁：敌人罪状需≥3（当前 ${foeFighter?.crimeOwner === meFighter.slot ? foeFighter.crimeCharges : 0} 条）或等有罪判决`;
+    } else if (confiscated) {
+      slotEl.title = '术式已被诛伏赐死没收：只能普攻/格挡/移动，等审判';
+    }
     slotEl.classList.toggle('is-spent', Boolean(rctSpent));
     const myOrbs = (snapshot.projectiles || [])
       .filter((proj) => proj.ownerSlot === meFighter.slot);
@@ -276,6 +292,28 @@ function updateHud(snapshot) {
     const hpPct = Math.max(0, (fighter.hp / fighter.maxHp) * 100);
     $(`hud-name-${hudSlot}`).textContent =
       `${fighter.name} · ${character ? character.nameZh : ''}${['toji', 'maki'].includes(fighter.characterId) ? ' · 体力' : ''}${fighter.slot === getState().youSlot ? '（你）' : ''}`;
+    // Avatar frame + theme accent + energy cost ticks (rebuilt only
+    // when the displayed character changes, e.g. relay swap-in).
+    const sideEl = $(`hud-avatar-${hudSlot}`)?.closest('.hud-side');
+    if (sideEl && sideEl.dataset.characterId !== fighter.characterId) {
+      sideEl.dataset.characterId = fighter.characterId;
+      sideEl.style.setProperty('--hud-accent',
+        character?.accent || '#57c8ff');
+      $(`hud-avatar-${hudSlot}`).innerHTML = portraitSvg(fighter.characterId);
+      const kit = skillsFor(fighter.characterId);
+      const tickKinds = [['skill1', 'U'], ['skill2', 'I'],
+        ['special', 'L'], ['ultimate', 'H'], ['domain', 'G']];
+      $(`energy-ticks-${hudSlot}`).innerHTML = tickKinds
+        .filter(([kind]) => kit[kind] && kit[kind].cost > 0)
+        .map(([kind, label]) => {
+          const pct = Math.min(100, kit[kind].cost);
+          const pos = hudSlot === 2 ? `right:${pct}%` : `left:${pct}%`;
+          return `<span class="energy-tick" data-cost="${kit[kind].cost}"
+            style="${pos}" title="${label} ${kit[kind].name} 耗蓝${kit[kind].cost}"><i>${label}</i></span>`;
+        }).join('');
+    }
+    const hpNum = $(`hp-num-${hudSlot}`);
+    if (hpNum) hpNum.textContent = `${Math.ceil(fighter.hp)}`;
     const hpFill = $(`hp-${hudSlot}`);
     hpFill.style.width = `${hpPct}%`;
     hpFill.classList.toggle('is-low', hpPct <= 30);
@@ -293,6 +331,13 @@ function updateHud(snapshot) {
     energyFill.classList.toggle('is-stamina',
       ['toji', 'maki'].includes(fighter.characterId));
     energyFill.title = ['toji', 'maki'].includes(fighter.characterId) ? '体力' : '咒力';
+    const ticksEl = $(`energy-ticks-${hudSlot}`);
+    if (ticksEl) {
+      for (const tick of ticksEl.children) {
+        tick.classList.toggle('is-lit',
+          fighter.energy >= Number(tick.dataset.cost));
+      }
+    }
     const statusEl = $(`status-${hudSlot}`);
     const statuses = fighter.buffs?.statuses || [];
     const statusHtml = statuses.map((s) => {
@@ -761,6 +806,8 @@ const network = new NetworkSync(socket, {
         'fusion-missing': `虚式・茈需要苍（${keyName('skill1')}）与赫（${keyName('skill2')}）同时在场才能融合`,
         'rct-used': '反转术式本局已经用过了', 'rct-full': 'HP 已满，不需要反转术式',
         'rct-state': '反转术式只能在地面自由行动时使用', 'rct-dead': '已倒下，无法使用反转术式', burnout: '术式熔断中，暂时无法使用术式',
+        confiscated: '术式已被诛伏赐死没收！只能普攻/格挡/移动，等审判',
+        'executioner-locked': `处刑人一剑未解锁：敌人罪状需≥3（当前 ${event.charges ?? 0} 条），或等有罪判决`, 
       };
       toast(reasons[event.reason] || '技能无法释放');
     }

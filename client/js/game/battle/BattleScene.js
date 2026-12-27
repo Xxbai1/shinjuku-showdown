@@ -112,6 +112,19 @@ export class BattleScene extends PhaserScene {
       const gojo = state.fighters.find((f) => f.characterId === 'gojo');
       target = gojo ? { zoom: 1.45, cx: gojo.x, cy: gojo.y - 140 }
         : { zoom: 1, cx: 960, cy: 360 };
+    } else if (state.phase === 'domain-cinematic' && state.domainCinematic) {
+      // 诛伏赐死长动画: slow push-in on Higuruma, gavel-freeze close,
+      // then ease back to the full courtroom.
+      const owner = state.fighters.find(
+        (f) => f.slot === state.domainCinematic.ownerSlot);
+      const k = Math.min(1, (state.phaseTick || 0)
+        / (state.domainCinematic.totalTicks || 270));
+      const push = Math.sin(Math.min(1, k * 1.12) * Math.PI * 0.74);
+      target = owner
+        ? { zoom: 0.92 + push * 0.42,
+          cx: owner.x + (960 - owner.x) * k * 0.55,
+          cy: 350 - push * 36 }
+        : { zoom: 0.94, cx: 960, cy: 350 };
     } else if (state.phase === 'entrance') {
       target = { zoom: 0.94, cx: 960, cy: 350 };
     } else if (intro && this.introFx) {
@@ -172,7 +185,14 @@ export class BattleScene extends PhaserScene {
   #updateDomainVisual(state, time) {
     const IN_MS = 520;
     const OUT_MS = 420;
-    const active = state.phase === 'fight' ? state.domain : null;
+    // Courtroom rises during Higuruma's long cinematic too, then
+    // seamlessly becomes the active domain background.
+    const active = state.phase === 'fight' ? state.domain
+      : state.phase === 'domain-cinematic' && state.domainCinematic
+        ? { ownerSlot: state.domainCinematic.ownerSlot,
+          skillId: state.domainCinematic.skillId,
+          remainingTicks: 900, durationTicks: 900 }
+        : null;
     let dv = this.domainVisual;
     if (active) {
       const ageTicks = Math.max(0,
@@ -1083,6 +1103,27 @@ export class BattleScene extends PhaserScene {
         this.cameras.main.flash(260, 90, 122, 255, false);
         this.spawnDust(event.x, ARENA.groundY, 30);
         break;
+      case 'summon-spawn': {
+        // 影子沸腾升起: shadow splash + ring at the emergence pool.
+        const shikigami = ['divine-dog', 'nue', 'max-elephant',
+          'round-deer', 'rabbits', 'shadow-clone', 'mahoraga']
+          .includes(event.kind);
+        if (shikigami) {
+          soundFX.skill('dash');
+          this.impactFx.ring(event.x, ARENA.groundY + 5,
+            { color: 0x5a7aff, maxRadius: event.kind === 'mahoraga' ? 340 : 200,
+              width: 6, speed: 11 });
+          this.spawnSparks(event.x, ARENA.groundY - 30, 0x5a7aff,
+            event.kind === 'mahoraga' ? 34 : 16);
+          this.spawnDust(event.x, ARENA.groundY, 10);
+        }
+        break;
+      }
+      case 'shikigami-down':
+        this.spawnSparks(event.x, event.y, 0x5a7aff, 22);
+        this.impactFx.ring(event.x, ARENA.groundY + 5,
+          { color: 0x5a7aff, maxRadius: 170, width: 5, speed: 10 });
+        break;
       case 'shikigami-attack':
         this.spawnSparks(event.targetX, event.targetY,
           event.kind === 'nue' ? 0xffe14d : event.kind === 'mahoraga' ? 0xffd94d : 0x5a7aff, 12);
@@ -1210,6 +1251,83 @@ export class BattleScene extends PhaserScene {
       case 'field-expire':
         this.spawnSparks(event.x, event.y,
           event.skillId === 'gojo-blue' ? 0x2288ff : 0xff2244, 8);
+        break;
+      case 'crime-charge':
+        this.spawnDamageNumber(event.x, event.y - 60,
+          `罪状×${event.charges}`, event.charges >= 3);
+        this.spawnSparks(event.x, event.y, 0xe8c85e, 10);
+        break;
+      case 'crime-decay':
+        this.spawnDamageNumber(event.x, event.y - 60,
+          event.charges > 0 ? `罪状×${event.charges}` : '罪状清除', false);
+        break;
+      case 'evidence-slow':
+        this.spawnDamageNumber(event.x, event.y - 90, '证据缠身！', false);
+        break;
+      case 'confiscation':
+        soundFX.skill('dash');
+        this.spawnDamageNumber(event.x, event.y - 90,
+          '术式没收！技能封印', true);
+        this.impactFx.ring(event.x, ARENA.groundY + 5,
+          { color: 0xe8c85e, maxRadius: 340, width: 8, speed: 13 });
+        break;
+      case 'trial-verdict':
+        if (event.guilty) {
+          soundFX.ko();
+          this.spawnDamageNumber(event.x, event.y - 110,
+            `有罪！罪状×${event.charges}`, true);
+          this.cameras.main.flash(240, 255, 220, 120, false);
+          this.cameras.main.shake(240, 0.008);
+        } else {
+          this.spawnDamageNumber(event.x, event.y - 110,
+            `无罪——领域解除（罪状×${event.charges}）`, true);
+        }
+        break;
+      case 'executioner-sword':
+        this.spawnDamageNumber(event.x, event.y - 80,
+          '处刑人之剑！H强化', true);
+        this.spawnSparks(event.x, event.y, 0xe8c85e, 26);
+        break;
+      case 'executioner':
+        soundFX.dash();
+        this.spawnDamageNumber(event.x, event.y - 150,
+          `有罪——处刑！${event.sword ? '（处刑人之剑）' : ''}`, true);
+        this.impactFx.dust(event.fromX, ARENA.groundY,
+          { count: 20, spread: 320 });
+        break;
+      case 'executioner-whiff':
+        soundFX.dash();
+        this.spawnDamageNumber(event.x, event.y - 170, '处刑落空', false);
+        break;
+      case 'adjourn':
+        soundFX.skill('dash');
+        this.spawnDamageNumber(event.x, event.y - 80, '休庭！', true);
+        this.impactFx.ring(event.x, ARENA.groundY + 5,
+          { color: 0xe8c85e, maxRadius: 280, width: 7, speed: 13 });
+        break;
+      case 'appeal-flash':
+        this.spawnDamageNumber(event.x, event.y - 170, '上诉闪身', false);
+        for (let i = 0; i < 8; i += 1) {
+          this.effects.push({ kind: 'heal',
+            x: event.x + (Math.random() - 0.5) * 110,
+            y: event.y - 30 - Math.random() * 90,
+            vx: (Math.random() - 0.5) * 2.4, vy: -1.6 - Math.random() * 2,
+            life: 1, decay: 0.02, color: 0xf2ead8 });
+        }
+        break;
+      case 'domain-cinematic-start':
+        soundFX.skill('domain');
+        if (this.manga) {
+          this.manga.speedLines(event.x, event.y - 120,
+            { intensity: 1.6, color: 0xe8c85e });
+        }
+        break;
+      case 'domain-cinematic-end':
+        soundFX.ko();
+        this.cameras.main.flash(200, 255, 230, 150, false);
+        this.cameras.main.shake(220, 0.007);
+        this.spawnDamageNumber(event.x, event.y - 210,
+          '开庭！术式没收 · 每3秒审判', true);
         break;
       case 'domain-clash':
         soundFX.ko();
@@ -1406,7 +1524,7 @@ export class BattleScene extends PhaserScene {
       const isYou = f.slot === youSlot;
       const relation = !state.team || !me ? 'foe'
         : isYou ? 'you' : f.side === me.side ? 'ally' : 'foe';
-      const label = `${isYou ? '▼ ' : ''}${f.name}${f.disconnected ? '（断线）' : ''}${f.buffs?.domainImmune ? ' · 天与咒缚・免疫' : ''}`;
+      const label = `${isYou ? '▼ ' : ''}${f.name}${f.disconnected ? '（断线）' : ''}${f.buffs?.domainImmune ? ' · 天与咒缚・免疫' : ''}${f.crimeCharges > 0 ? ` · 罪状×${f.crimeCharges}` : ''}${f.confiscated ? ' · 术式没收' : ''}${f.executionerSword ? ' · 处刑人之剑' : ''}`;
       if (plate.text !== label) plate.setText(label);
       plate.setColor(relation === 'you' ? '#ffd94d'
         : relation === 'ally' ? '#7fd4ff' : '#ff8a9a');
@@ -1488,6 +1606,106 @@ export class BattleScene extends PhaserScene {
         this.entranceTexts[key].setVisible(false);
       }
     }
+  }
+
+  /**
+   * 诛伏赐死长动画 overlay (~4.5s, server phase domain-cinematic):
+   * courtroom rises (domain background), Judgeman scales tilt,
+   * 「领域展开・诛伏赐死」 title, charge-reading + rules subtitles,
+   * gavel-strike freeze. Driven purely by snapshot tick/charges so
+   * both players and spectators see the identical sequence; any
+   * press skips for everyone (server-side).
+   */
+  #drawDomainCinematic(state) {
+    if (!this.cineTexts) this.cineTexts = {};
+    const active = state.phase === 'domain-cinematic'
+      && state.domainCinematic;
+    const mk = (key, style) => {
+      if (!this.cineTexts[key]) {
+        this.cineTexts[key] = this.add.text(0, 0, '', style)
+          .setOrigin(0.5, 0.5).setDepth(7);
+      }
+      return this.cineTexts[key];
+    };
+    if (!active) {
+      for (const txt of Object.values(this.cineTexts)) txt.setVisible(false);
+      return;
+    }
+    const cine = state.domainCinematic;
+    const k = Math.min(1, (state.phaseTick || 0) / (cine.totalTicks || 270));
+    const scale = this.camScale ?? this.viewScale;
+    const cx = (this.camOx ?? this.offsetX) + 640 * scale;
+    const top = (this.camOy ?? this.offsetY);
+    const fade = Math.min(1, k * 6) * (k > 0.93 ? (1 - k) / 0.07 : 1);
+    // Letterbox bars (screen-space text bands).
+    const barTop = mk('barTop', { fontFamily: 'Arial', fontSize: '10px',
+      backgroundColor: '#060402' });
+    const barBot = mk('barBot', { fontFamily: 'Arial', fontSize: '10px',
+      backgroundColor: '#060402' });
+    for (const [bar, yy] of [[barTop, 26], [barBot, 694]]) {
+      bar.setText(' '.repeat(220));
+      bar.setPosition(cx, top + yy * scale);
+      bar.setScale(scale * 1.6, scale * 4.6);
+      bar.setAlpha(0.92 * fade);
+      bar.setVisible(true);
+    }
+    // Title beats.
+    const title = mk('title', { fontFamily: 'Arial, sans-serif',
+      fontSize: '76px', fontStyle: 'bold', color: '#ffe89a',
+      stroke: '#1c1206', strokeThickness: 10, align: 'center' });
+    const titleText = k < 0.16 ? '领 域 展 开'
+      : '领域展开・诛伏赐死';
+    if (title.text !== titleText) title.setText(titleText);
+    const titleIn = Math.min(1, Math.max(0, (k - 0.1) / 0.12));
+    title.setPosition(cx, top + (150 - (1 - titleIn) * 46) * scale);
+    title.setScale(scale * (0.8 + titleIn * 0.34));
+    title.setAlpha(fade * Math.min(1, k * 8));
+    title.setVisible(true);
+    // Subtitle beats: charge reading -> rules -> gavel freeze.
+    const sub = mk('sub', { fontFamily: 'Arial, sans-serif',
+      fontSize: '30px', fontStyle: 'bold', color: '#ffffff',
+      stroke: '#0a0602', strokeThickness: 6, align: 'center',
+      backgroundColor: 'rgba(10,6,2,0.72)',
+      padding: { x: 22, y: 10 } });
+    const charges = cine.charges ?? 0;
+    const subText = k < 0.34
+      ? `「被告——罪状 ${charges} 条，记录在案。」`
+      : k < 0.58
+        ? '法庭规则：领域内技能被没收封印 · 每3秒开庭审判'
+        : k < 0.8
+          ? (charges >= 3
+            ? '罪状≥3 —— 有罪判决后，日车获得处刑人之剑'
+            : '罪状不足3 —— 无罪则领域提前结束 · 乖乖等审判可减罪状')
+          : '「开庭。」——法槌落下，审判开始';
+    if (sub.text !== subText) sub.setText(subText);
+    sub.setPosition(cx, top + 612 * scale);
+    sub.setScale(scale);
+    sub.setAlpha(fade);
+    sub.setVisible(true);
+    // Charge pips row under the title.
+    const pips = mk('pips', { fontFamily: 'Arial, sans-serif',
+      fontSize: '34px', fontStyle: 'bold',
+      color: charges >= 3 ? '#ff5a7a' : '#e8c85e',
+      stroke: '#0a0602', strokeThickness: 6, align: 'center' });
+    const pipText = '罪状 ' + '●'.repeat(Math.min(5, charges))
+      + '○'.repeat(Math.max(0, 5 - charges))
+      + (charges >= 3 ? '  有罪线已达' : '');
+    if (pips.text !== pipText) pips.setText(pipText);
+    pips.setPosition(cx, top + 228 * scale);
+    pips.setScale(scale);
+    pips.setAlpha(fade * Math.min(1, Math.max(0, (k - 0.2) / 0.1)));
+    pips.setVisible(true);
+    // Skip hint.
+    const hint = mk('hint', { fontFamily: 'Arial, sans-serif',
+      fontSize: '19px', color: '#cfd6ff',
+      stroke: '#0a0c1c', strokeThickness: 4, align: 'center' });
+    if (hint.text !== '按任意键跳过长动画（全员同步）') {
+      hint.setText('按任意键跳过长动画（全员同步）');
+    }
+    hint.setPosition(cx, top + 664 * scale);
+    hint.setScale(scale);
+    hint.setAlpha(0.9 * fade);
+    hint.setVisible(true);
   }
 
   update(time) {
@@ -1638,6 +1856,7 @@ export class BattleScene extends PhaserScene {
     });
     guard('nameplates', () => this.#drawNameplates(state));
     guard('entrance-text', () => this.#drawEntranceText(state));
+    guard('domain-cinematic', () => this.#drawDomainCinematic(state));
     this.effects = this.effects.filter((fx) => fx.life > 0);
     for (const fx of this.effects) {
       fx.life -= fx.decay;

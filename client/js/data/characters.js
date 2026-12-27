@@ -37,6 +37,7 @@ export const CHARACTERS = [
   { id: 'megumi', name: 'Megumi Fushiguro', nameZh: '伏黑惠', title: '十种影法术', accent: '#4a6fd8', hp: 2450, faction: '咒术师', description: '十种影法术：玉犬/鵺独立攻击本体同时行动，满象水流击退，H调伏仪式召唤不可控魔虚罗敌我都打，G嵌合暗翳庭不完整领域影子沼泽+影分身。', tags: ['式神', '魔虚罗', '影子领域'], stats: { power: 85, speed: 84, range: 88 } },
   { id: 'nobara', name: 'Nobara Kugisaki', nameZh: '钉崎野蔷薇', title: '刍灵咒法', accent: '#ff8a4a', hp: 2400, faction: '咒术师', description: '刍灵咒法：命中积咒钉印记（上限5），簪引爆、共鸣无视距离与格挡，奥义全部印记转连续灵魂伤害。G百钉咒阵上限8，R不屈意志致命伤保留1HP。', tags: ['咒钉印记', '共鸣', '不屈意志'], stats: { power: 86, speed: 88, range: 82 } },
   { id: 'yuki', name: 'Yuki Tsukumo', nameZh: '九十九由基', title: '特级咒术师', accent: '#ffd94d', hp: 2600, faction: '咒术师', description: '星之怒：虚拟质量强化物理攻击不降移速，星怒重拳强制破防，凰轮重炮贯穿。H黑洞吸引全场持续毁灭、自身也死亡同归于尽，G极限输出15秒攻击+50%普攻破防。', tags: ['星之怒', '破防', '黑洞'], stats: { power: 97, speed: 85, range: 72 } },
+  { id: 'higuruma', name: 'Hiromi Higuruma', nameZh: '日车宽见', title: '诛伏赐死', accent: '#e8c85e', hp: 2500, faction: '咒术师', description: '审判记录：敌人用技能/打中日车积罪状（上限5），法槌架势伤害高。H处刑人一剑罪状≥3才解锁；G诛伏赐死长动画后法庭降临15秒没收敌人技能，每3秒审判——有罪获处刑人之剑，无罪领域提前结束。', tags: ['罪状审判', '没收术式', '处刑人一剑'], stats: { power: 89, speed: 80, range: 84 } },
   { id: 'kenjaku', name: 'Kenjaku', nameZh: '羂索', title: '千年术师', accent: '#c792ff', hp: 2600, faction: '反派阵营', description: '咒灵操术与重力，千年布局的幕后黑手。', tags: ['咒灵操术', '重力', '漩涡'], stats: { power: 89, speed: 82, range: 84 } },
 ];
 

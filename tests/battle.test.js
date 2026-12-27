@@ -1464,9 +1464,9 @@ async function newcomerTests() {
     sim.setInput(slot, {}, [key]);
     return step(sim, ticks);
   };
-  // Roster 14 + HP/passives
+  // Roster 15 + HP/passives
   const { characterIds } = require('../server/config');
-  assert.equal(characterIds.length, 14, 'roster 14');
+  assert.equal(characterIds.length, 15, 'roster 15');
   for (const [id, hp] of [['nanami', 2600], ['maki', 2650], ['megumi', 2450],
     ['nobara', 2400], ['yuki', 2600]]) {
     const s = makeSim(id, 'yuji');
@@ -1549,6 +1549,9 @@ async function newcomerTests() {
   sim.fighters[0].x = 500; sim.fighters[1].x = 900;
   cast(sim, 1, 'skill1', 40);
   assert.ok(sim.summons.some((m) => m.kind === 'divine-dog'), 'dog summoned');
+  const dogSnap = sim.snapshot().summons.find((m) => m.kind === 'divine-dog');
+  assert.ok(dogSnap && dogSnap.ageTicks >= 0 && 'attackAnimTicks' in dogSnap,
+    'summon anim clocks in snapshot (shadow-rise + bite keyframe)');
   sim.setInput(1, { left: true }, []);
   const yujiHp = sim.fighters[1].hp;
   step(sim, 300);
@@ -1745,6 +1748,249 @@ async function newcomerTests() {
     assert.doesNotMatch(svg, /<text[^>]*>[一-鿿]<\/text>/, `${id} not template`);
   }
   console.log('✓ newcomers: nanami crit/form, maki immunity/scar/counter, megumi shikigami/mahoraga/domain, nobara marks/resonance/undying, yuki guard-break/black-hole-draw, copy U/I x5, bots x5, portraits x5');
+}
+
+
+async function higurumaTests() {
+  const cast = (sim, slot, key, ticks = 80) => {
+    sim.setInput(slot, {}, [key]);
+    return step(sim, ticks);
+  };
+  // Roster/HP/passive + normal profile (slow heavy gavel, mid reach)
+  const { characterIds } = require('../server/config');
+  assert.ok(characterIds.includes('higuruma'), 'higuruma in roster');
+  let sim = makeSim('higuruma', 'yuji');
+  assert.equal(sim.fighters[0].maxHp, 2500, 'higuruma HP 2500');
+  assert.ok(sim.fighters[0].status.has('higuruma-passive'), 'trial record passive');
+  const { attackFor } = require('../shared/combat.mjs');
+  const g1 = attackFor('higuruma', 'ground1');
+  assert.ok(g1.startup >= 7 && g1.damage >= 55, 'gavel normals slow+heavy');
+
+  // 罪状: enemy skill use +1, clean hit on Higuruma +1, cap 5
+  sim = makeSim('higuruma', 'yuji');
+  sim.fighters[0].x = 700; sim.fighters[1].x = 900;
+  cast(sim, 2, 'skill1', 40);
+  assert.equal(sim.fighters[1].crimeCharges, 1, 'skill use adds charge');
+  sim.fighters[0].x = 700; sim.fighters[1].x = 780;
+  sim.fighters[1].fsm.transition('idle'); sim.fighters[1].stunTicks = 0;
+  sim.setInput(2, {}, ['attack']); step(sim, 30);
+  assert.equal(sim.fighters[1].crimeCharges, 2, 'hitting higuruma adds charge');
+  assert.equal(sim.snapshot().fighters[1].crimeCharges, 2, 'charges in snapshot');
+
+  // U gavel +1 charge & heavy posture; I evidence +2 & slow
+  sim = makeSim('higuruma', 'yuji');
+  sim.fighters[0].x = 700; sim.fighters[1].x = 850;
+  sim.setInput(2, { down: true }, []); step(sim, 3);
+  cast(sim, 1, 'skill1', 50);
+  assert.equal(sim.fighters[1].crimeCharges, 1, 'U blocked still +1 charge');
+  assert.ok(sim.fighters[1].posture >= 25,
+    `gavel posture heavy, got ${sim.fighters[1].posture}`);
+  sim = makeSim('higuruma', 'yuji');
+  sim.fighters[0].x = 650; sim.fighters[1].x = 1000;
+  cast(sim, 1, 'skill2', 90);
+  assert.equal(sim.fighters[1].crimeCharges, 2, 'I evidence +2 charges');
+  assert.ok(sim.fighters[1].status.has('evidence-slow'), 'I slows');
+
+  // L adjourn: invuln + knockback + energy back
+  sim = makeSim('higuruma', 'yuji');
+  sim.fighters[0].x = 700; sim.fighters[1].x = 850;
+  sim.fighters[0].energy.value = 50;
+  const foeHpL = sim.fighters[1].hp;
+  const evL = cast(sim, 1, 'special', 30);
+  assert.ok(evL.some((e) => e.type === 'adjourn'), 'adjourn event');
+  assert.ok(sim.fighters[1].hp < foeHpL, 'adjourn knocks back with damage');
+  assert.ok(sim.fighters[0].energy.value > 50, 'adjourn restores energy');
+
+  // H gate: locked below 3 charges, scaling damage at >=3, consumes
+  sim = makeSim('higuruma', 'yuji');
+  sim.fighters[0].energy.value = 100;
+  let ev = cast(sim, 1, 'ultimate', 12);
+  assert.ok(ev.some((e) => e.type === 'skill-denied'
+    && e.reason === 'executioner-locked'), 'H locked without charges');
+  sim.fighters[1].crimeCharges = 4; sim.fighters[1].crimeOwner = 1;
+  sim.fighters[0].x = 700; sim.fighters[1].x = 900;
+  const hpH = sim.fighters[1].hp;
+  ev = cast(sim, 1, 'ultimate', 60);
+  const execEv = ev.find((e) => e.type === 'executioner');
+  assert.ok(execEv && execEv.damage === 320 + 4 * 90, 'H scales with charges');
+  assert.ok(hpH - sim.fighters[1].hp > 600, 'H damage lands');
+  assert.equal(sim.fighters[1].crimeCharges, 0, 'H consumes charges');
+
+  // G long cinematic: phase, freeze, snapshot, skip -> domain+confiscation
+  sim = makeSim('higuruma', 'yuji');
+  sim.fighters[1].crimeCharges = 4; sim.fighters[1].crimeOwner = 1;
+  sim.fighters[0].energy.value = 100;
+  ev = cast(sim, 1, 'domain', 40);
+  assert.equal(sim.phase, 'domain-cinematic', 'cinematic phase');
+  assert.ok(ev.some((e) => e.type === 'domain-cinematic-start'
+    && e.totalTicks === 270 && e.charges === 4), 'cinematic start event');
+  const snapCine = sim.snapshot().domainCinematic;
+  assert.ok(snapCine && snapCine.totalTicks === 270
+    && snapCine.charges === 4, 'cinematic in snapshot');
+  const timeFrozen = sim.timeLeftTicks;
+  const xFrozen = sim.fighters[1].x;
+  step(sim, 90);
+  assert.equal(sim.phase, 'domain-cinematic', 'cinematic lasts ~4.5s');
+  assert.equal(sim.timeLeftTicks, timeFrozen, 'timer frozen in cinematic');
+  assert.equal(sim.fighters[1].x, xFrozen, 'fighters frozen in cinematic');
+  sim.setInput(2, {}, ['attack']); // any player any key skips for all
+  ev = step(sim, 5);
+  assert.equal(sim.phase, 'fight', 'skip resumes fight');
+  assert.ok(ev.some((e) => e.type === 'domain-cinematic-skip'), 'skip event');
+  assert.ok(sim.domain && sim.domain.def.id === 'higuruma-deadly-sentencing',
+    'courtroom domain active after skip');
+  assert.ok(sim.fighters[1].status.has('confiscation'), 'skills confiscated');
+  assert.equal(sim.snapshot().fighters[1].confiscated, true,
+    'confiscation in snapshot');
+  // Confiscated: skills denied, normals still work
+  ev = cast(sim, 2, 'skill1', 10);
+  assert.ok(ev.some((e) => e.type === 'skill-denied'
+    && e.reason === 'confiscated'), 'confiscated skill denied');
+  sim.fighters[0].x = 700; sim.fighters[1].x = 780;
+  sim.fighters[1].fsm.transition('idle'); sim.fighters[1].stunTicks = 0;
+  sim.setInput(2, {}, ['attack']); step(sim, 30);
+  assert.ok(sim.fighters[1].crimeCharges >= 4,
+    'normal hitting higuruma in domain still adds charge');
+  // Trial guilty at 3s: sword granted, confiscation continues
+  ev = step(sim, 220);
+  assert.ok(ev.some((e) => e.type === 'trial-verdict' && e.guilty),
+    'guilty verdict');
+  assert.ok(sim.fighters[0].executionerSword, 'executioner sword granted');
+  assert.ok(sim.domain, 'domain continues after guilty');
+  assert.ok(sim.fighters[1].status.has('confiscation'),
+    'confiscation continues after guilty');
+  // Empowered H with sword
+  sim.fighters[0].energy.value = 100;
+  sim.fighters[0].x = 700; sim.fighters[1].x = 900;
+  sim.fighters[1].fsm.transition('idle'); sim.fighters[1].stunTicks = 0;
+  ev = cast(sim, 1, 'ultimate', 60);
+  const swordEv = ev.find((e) => e.type === 'executioner');
+  assert.ok(swordEv && swordEv.sword, 'sword H fires');
+  assert.ok(!sim.fighters[0].executionerSword, 'sword consumed by H');
+
+  // Innocent: cinematic plays out fully, trial ends domain + burnout
+  sim = makeSim('higuruma', 'yuji');
+  sim.fighters[1].crimeCharges = 1; sim.fighters[1].crimeOwner = 1;
+  sim.fighters[0].energy.value = 100;
+  cast(sim, 1, 'domain', 40);
+  assert.equal(sim.phase, 'domain-cinematic', 'cinematic again');
+  ev = step(sim, 300); // full 270-tick cinematic, no skip
+  assert.equal(sim.phase, 'fight', 'cinematic ends into fight');
+  assert.ok(sim.domain, 'domain active after full cinematic');
+  ev = step(sim, 220);
+  assert.ok(ev.some((e) => e.type === 'trial-verdict' && !e.guilty),
+    'innocent verdict');
+  assert.equal(sim.domain, null, 'innocent ends domain early');
+  assert.ok(sim.fighters[0].status.has('technique-burnout'),
+    'innocent burns out higuruma');
+  assert.ok(!sim.fighters[1].status.has('confiscation'),
+    'confiscation lifted on innocent');
+
+  // Clash: G into enemy domain cancels, NO cinematic
+  sim = makeSim('gojo', 'higuruma');
+  sim.fighters[0].energy.value = 100; sim.fighters[1].energy.value = 100;
+  cast(sim, 1, 'domain', 60);
+  assert.ok(sim.domain, 'gojo domain up');
+  ev = cast(sim, 2, 'domain', 60);
+  assert.ok(ev.some((e) => e.type === 'domain-clash'), 'domains clash');
+  assert.equal(sim.phase, 'fight', 'no cinematic on clash');
+  assert.equal(sim.domain, null, 'both domains cancelled');
+
+  // Domain-immune defendant cannot be confiscated/tried
+  sim = makeSim('higuruma', 'toji');
+  sim.fighters[0].energy.value = 100;
+  cast(sim, 1, 'domain', 40);
+  sim.setInput(2, {}, ['attack']); step(sim, 5);
+  assert.ok(sim.domain, 'domain up vs toji');
+  assert.ok(!sim.fighters[1].status.has('confiscation'),
+    'toji not confiscated (domain cannot detect him)');
+  ev = step(sim, 220);
+  assert.ok(!ev.some((e) => e.type === 'trial-verdict'),
+    'no trial for immune defendant');
+  assert.ok(sim.domain, 'domain runs on vs immune');
+
+  // R heal 35% once; P appeal flash substitution
+  sim = makeSim('higuruma', 'yuji');
+  sim.fighters[0].hp = 1000;
+  cast(sim, 1, 'rct', 60);
+  assert.equal(sim.fighters[0].hp, 1875, 'R heals 35%');
+  sim = makeSim('higuruma', 'yuji');
+  sim.fighters[0].x = 700; sim.fighters[1].x = 800;
+  sim.setInput(2, {}, ['attack']); step(sim, 16);
+  sim.setInput(1, {}, ['substitution']);
+  ev = step(sim, 12);
+  assert.ok(ev.some((e) => e.type === 'substitution'
+    && e.characterId === 'higuruma'), 'appeal flash substitution');
+  assert.ok(ev.some((e) => e.type === 'appeal-flash'), 'appeal papers event');
+
+  // Yuta copies U (close) / I (far)
+  for (const [dist, expect] of [[180, 'higuruma-gavel'],
+    [700, 'higuruma-evidence']]) {
+    sim = makeSim('yuta', 'higuruma');
+    sim.fighters[0].x = 600; sim.fighters[1].x = 600 + dist;
+    sim.fighters[0].energy.value = 100;
+    cast(sim, 1, 'special', 45);
+    assert.equal(sim.fighters[0].storedCopy?.skillId, expect,
+      `copy higuruma ${expect}`);
+    sim.fighters[0].energy.value = 100;
+    cast(sim, 1, 'special', 90);
+  }
+
+  // Bot higuruma finishes idle dummy; bot never presses sealed skills
+  const { BotBrain } = require('../server/battle/BotBrain');
+  {
+    let seed = 7;
+    const rng = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+    sim = new BattleSimulation([
+      { name: '木桩', characterId: 'yuji', side: 'school' },
+      { name: '人机・日车', characterId: 'higuruma', side: 'curse', isBot: true, botDifficulty: 'hard' },
+    ], { intro: false });
+    const brain = new BotBrain('hard', rng);
+    for (let i = 0; i < 60 * 110 && sim.phase !== 'end'; i += 1) {
+      const input = brain.decide(sim, 2);
+      sim.setInput(2, input.keys, input.pressed);
+      sim.tick();
+    }
+    assert.ok(sim.fighters[1].record.skillsUsed > 0, 'bot higuruma uses skills');
+    assert.equal(sim.phase, 'end', 'bot higuruma finishes dummy');
+  }
+  {
+    // Confiscated bot: no skill presses while sealed.
+    let seed = 13;
+    const rng = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+    sim = makeSim('higuruma', 'yuji');
+    sim.fighters[1].crimeCharges = 4; sim.fighters[1].crimeOwner = 1;
+    sim.fighters[0].energy.value = 100;
+    cast(sim, 1, 'domain', 40);
+    sim.setInput(1, {}, ['attack']); step(sim, 5); // skip cinematic
+    assert.ok(sim.fighters[1].status.has('confiscation'), 'bot sealed setup');
+    const brain = new BotBrain('hard', rng);
+    let sealedPresses = 0;
+    for (let i = 0; i < 170; i += 1) {
+      const input = brain.decide(sim, 2);
+      if (sim.fighters[1].status.has('confiscation')) {
+        sealedPresses += input.pressed.filter((a) =>
+          ['skill1', 'skill2', 'special', 'ultimate', 'domain'].includes(a)).length;
+      }
+      sim.setInput(2, input.keys, input.pressed);
+      sim.tick();
+    }
+    assert.equal(sealedPresses, 0, 'confiscated bot presses no skills');
+  }
+
+  // Dedicated portrait + entrance/victory lines
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const tmpP = path.join(os.tmpdir(), `portraits-hg-${process.pid}.mjs`);
+  fs.copyFileSync(path.join(__dirname, '..', 'client/js/ui/portraits.js'), tmpP);
+  const { portraitSvg } = await import(tmpP);
+  assert.match(portraitSvg('higuruma'), /portrait-higuruma/,
+    'higuruma dedicated portrait');
+  const tmpE = path.join(os.tmpdir(), `entrance-hg-${process.pid}.mjs`);
+  fs.copyFileSync(path.join(__dirname, '..', 'client/js/game/battle/EntranceFx.js'), tmpE);
+  const { ENTRANCE_LINES } = await import(tmpE);
+  assert.equal(ENTRANCE_LINES.higuruma.line, '「开庭。」', 'entrance line');
+  console.log('✓ higuruma: charges skill-use/hit/U/I, adjourn, H gate+scaling, cinematic freeze/skip, confiscation, guilty sword, innocent burnout, clash no-cinematic, immune no-trial, R/P, copy U/I, bot + sealed bot, portrait/entrance');
 }
 
 async function victoryTests() {
@@ -2995,6 +3241,7 @@ function skillRedesignTests() {
   await kenjakuTests();
   await tojiTests();
   await newcomerTests();
+  await higurumaTests();
   await victoryTests();
   mapTransitionTests();
 
@@ -3117,7 +3364,7 @@ function stagePlatformTests() {
   // Normal differentiation: kashimo fastest, yuta longest, yuji heaviest
   const total = (id) => { const a = attackFor(id, 'ground1'); return a.startup + a.active + a.recovery; };
   const ids = Object.keys(NORMAL_PROFILES);
-  assert.equal(ids.length, 14);
+  assert.equal(ids.length, 15);
   assert.ok(ids.every((id) => total('kashimo') <= total(id)), 'kashimo fastest');
   assert.ok(ids.every((id) => attackReach(attackFor('yuta', 'ground4')) >= attackReach(attackFor(id, 'ground4'))), 'yuta longest');
   assert.ok(ids.every((id) => attackFor('yuki', 'ground1').damage >= attackFor(id, 'ground1').damage), 'yuki virtual-mass heaviest');

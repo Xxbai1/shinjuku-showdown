@@ -20,6 +20,7 @@ export const ENTRANCE_LINES = {
   megumi: { name: '伏黑惠', line: '「玉犬——出来。」', color: '#5a7aff' },
   nobara: { name: '钉崎野蔷薇', line: '「钉子准备好了，你呢？」', color: '#ff8a4a' },
   yuki: { name: '九十九由基', line: '「你喜欢什么样的女人？」', color: '#ffd94d' },
+  higuruma: { name: '日车宽见', line: '「开庭。」', color: '#e8c85e' },
 };
 
 const easeOut = (k) => 1 - (1 - k) ** 3;
@@ -38,6 +39,7 @@ export function entranceOffset(characterId, k, facing) {
     case 'megumi': return { dx: 0, dy: 26 * (1 - e) }; // 自影中升起
     case 'nobara': return { dx: -facing * 170 * (1 - e), dy: -46 * (1 - e) * e * 4 }; // 扛锤跳入
     case 'yuki': return { dx: -facing * 150 * (1 - e), dy: -70 * (1 - e) * e * 4 }; // 骑凰轮落下
+    case 'higuruma': return { dx: -facing * 110 * (1 - e), dy: 0 }; // 提槌缓步入庭
     case 'yuta': return { dx: -facing * 200 * (1 - e), dy: 0 }; // 提刀走入
     case 'sukuna': return { dx: facing * 60 * (1 - e), dy: 0 }; // 撕裂空间走出
     default: return { dx: 0, dy: 0 };
@@ -280,6 +282,44 @@ export function drawEntrance(g, fighter, k, timeMs) {
           y - 60 - ((t * 90 + i * 31) % 150) * e, 3);
       }
       g.lineStyle(3, 0xffd94d, 0.65 * fade);
+      g.strokeEllipse(x, y + 8, 190 * e + 30, 30);
+      break;
+    }
+    case 'higuruma': {
+      // 法庭升起: bench silhouette + Judgeman scales-eye behind him,
+      // gavel ring + charge papers drifting.
+      g.fillStyle(0x2a2118, 0.85 * fade);
+      g.fillRect(x - 150 * e, y - 66, 300 * e, 66);
+      g.fillStyle(0x5e4a2a, 0.9 * fade);
+      g.fillRect(x - 162 * e, y - 78, 324 * e, 14);
+      const jx = x - facing * 96; const jy = y - 190 + Math.sin(t * 2.2) * 6;
+      g.fillStyle(0xe8dcc0, 0.95 * fade);
+      g.fillEllipse(jx, jy, 64 * e + 8, 84 * e + 8);
+      g.fillStyle(0xffffff, 0.98 * fade);
+      g.fillEllipse(jx, jy - 6, 34, 44);
+      g.fillStyle(0x1c2733, 0.98 * fade);
+      g.fillCircle(jx + facing * 4, jy - 6, 9);
+      g.lineStyle(4, 0xc9a24d, 0.95 * fade);
+      g.lineBetween(jx - 58 * e, jy - 52, jx + 58 * e, jy - 52 + Math.sin(t * 1.8) * 10);
+      for (const side of [-1, 1]) {
+        const px = jx + side * 58 * e;
+        const py = jy - 52 + side * Math.sin(t * 1.8) * 5;
+        g.lineStyle(2.6, 0xc9a24d, 0.9 * fade);
+        g.lineBetween(px, py, px - 16, py + 30);
+        g.lineBetween(px, py, px + 16, py + 30);
+        g.fillStyle(0xc9a24d, 0.95 * fade);
+        g.fillEllipse(px, py + 32, 40, 12);
+      }
+      for (let i = 0; i < 6; i += 1) {
+        const px = x + Math.sin(i * 2.4 + t * 1.6) * 120 * e;
+        const py = y - 40 - ((t * 46 + i * 37) % 150) * e;
+        g.fillStyle(0xf2ead8, 0.85 * fade);
+        g.fillRect(px - 9, py - 12, 18, 24);
+        g.lineStyle(1.8, 0x8a7a5a, 0.8 * fade);
+        g.lineBetween(px - 6, py - 5, px + 6, py - 5);
+        g.lineBetween(px - 6, py + 1, px + 6, py + 1);
+      }
+      g.lineStyle(3, 0xe8c85e, 0.65 * fade);
       g.strokeEllipse(x, y + 8, 190 * e + 30, 30);
       break;
     }
