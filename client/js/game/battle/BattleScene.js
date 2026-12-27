@@ -323,6 +323,17 @@ export class BattleScene extends PhaserScene {
           this.spawnDamageNumber(event.x, event.y - 110, '捌', true);
           if (this.manga) this.manga.speedLines(event.x, event.y, { intensity: 1.6, color: 0xff3355 });
         }
+        if (event.skillId === 'sukuna-dismantle') {
+          // 解十字围杀命中: slash scar + 解 mark per connecting slash.
+          this.clawMarks = this.clawMarks || [];
+          this.clawMarks.push({ x: event.x, y: event.y, life: 1 });
+          if (this.clawMarks.length > 8) this.clawMarks.shift();
+          this.impactFx.burst(event.x, event.y, {
+            count: 30, color: [0xff3355, 0x1a050c, 0xffffff], speed: 9, size: 5, streak: true,
+          });
+          this.spawnDamageNumber(event.x, event.y - 110, '解', true);
+          if (this.manga) this.manga.speedLines(event.x, event.y, { intensity: 1.1, color: 0xff3355 });
+        }
         if (event.skillId === 'yuji-blood-edge') {
           // Blood blade bursts on impact: blood spray + slash ring.
           this.impactFx.burst(event.x, event.y, {
@@ -707,6 +718,12 @@ export class BattleScene extends PhaserScene {
         if (this.clawMarks.length > 6) this.clawMarks.shift();
         break;
       }
+      case 'cross-slash-start': // 解锁定十字: ring on the locked point
+        this.impactFx.ring(event.x, event.y, {
+          color: 0xff3355, maxRadius: 90, width: 4, speed: 8,
+        });
+        this.spawnDamageNumber(event.x, event.y - 150, '解・十字围杀', true);
+        break;
       case 'copy-skill':
         this.spawnDamageNumber(event.x, event.y - 190, `复制术式：${event.copiedName}`, true);
         break;

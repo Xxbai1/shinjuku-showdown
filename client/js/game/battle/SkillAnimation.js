@@ -571,7 +571,30 @@ export function poseForSkill(fighter) {
   }
 
   switch (def.animation) {
-    case 'point': // Dismantle / Blue: two-finger point
+    case 'dismantle-cross': { // 解十字围杀: four finger-flick cuts,
+      // one per incoming slash (top -> bottom -> left -> right),
+      // timed to the 9-tick stagger after the 9-tick startup.
+      const keys = [
+        [0, 18, 8, -14, 26], [9, 34, -58, -20, 30], // raise, flick down (top slash)
+        [14, 46, 30, -16, 24], [18, 30, 52, -22, 18], // sweep up (bottom slash)
+        [23, -6, -20, -30, 30], [27, 62, -16, -18, 26], // cut right (left slash)
+        [32, 66, 14, -14, 22], [36, 2, 6, -26, 30], // cut back left (right slash)
+        [41, 24, 14, -16, 24],
+      ];
+      let a = keys[0]; let b = keys[keys.length - 1];
+      for (let i = 1; i < keys.length; i += 1) {
+        if (t <= keys[i][0]) { a = keys[i - 1]; b = keys[i]; break; }
+      }
+      const k = Math.max(0, Math.min(1, (t - a[0]) / Math.max(1, b[0] - a[0])));
+      const e = k * k * (3 - 2 * k);
+      const mix = (x, y) => x + (y - x) * e;
+      return {
+        frontHand: [mix(a[1], b[1]), mix(a[2], b[2])],
+        backHand: [mix(a[3], b[3]), mix(a[4], b[4])],
+        ...feet,
+      };
+    }
+    case 'point': // Blue: two-finger point
       return {
         frontHand: [30 - pull * 22 + extend * 58, -8 - pull * 6],
         backHand: [-18, 24], ...feet,

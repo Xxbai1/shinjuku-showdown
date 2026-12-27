@@ -1726,6 +1726,56 @@ class BattleSimulation {
     return true;
   }
 
+  /**
+   * 宿傩 U「解」十字围杀: four slash projectiles converge on the
+   * target's position locked at cast time, arriving one after
+   * another from top / bottom / left / right. Each slash is a real
+   * projectile (blockable chip+posture, flash-step dodgeable);
+   * delayed slashes telegraph from their spawn edge. `def.damage`
+   * is per-slash. Yuta's copy reuses this with boosted damage.
+   */
+  #spawnCrossSlash(fighter, def) {
+    const cross = def.projectile.crossSlash;
+    const target = this.nearestEnemy(fighter);
+    const cx = Math.max(ARENA.minX, Math.min(ARENA.maxX,
+      target ? target.x : fighter.x + fighter.facing * 420));
+    const cy = Math.max(70, Math.min(ARENA.groundY - 40,
+      target ? target.y - 78 : fighter.y - 96));
+    const speed = def.projectile.speed;
+    // [name, spawn offset from center, velocity, hit push direction]
+    const dirs = [
+      ['top', 0, -cross.offset, 0, speed, 0],
+      ['bottom', 0, cross.offset, 0, -speed, 0],
+      ['left', -cross.offset, 0, speed, 0, 1],
+      ['right', cross.offset, 0, -speed, 0, -1],
+    ];
+    dirs.forEach(([slashDir, ox, oy, vx, vy, hitDir], i) => {
+      this.projectileSeq += 1;
+      this.projectiles.push({
+        id: this.projectileSeq,
+        ownerSlot: fighter.slot,
+        skillId: def.id,
+        effect: def.effect,
+        x: cx + ox, y: cy + oy, vx, vy,
+        radius: def.projectile.radius,
+        lifeTicks: def.projectile.lifeTicks,
+        gravity: 0,
+        explosionRadius: 0,
+        pullRadius: 0, pullStrength: 0, pushRadius: 0, pushStrength: 0,
+        piercing: false, homing: false, homingTurn: 0, speed,
+        def, hasHit: false, hitSlots: [],
+        state: 'projectile', ageTicks: 0, travelTicks: 0,
+        lingerTicks: 0, reserved: false,
+        delayTicks: i * cross.staggerTicks,
+        slashDir, hitDir, targetX: cx, targetY: cy,
+      });
+    });
+    this.events.push({
+      type: 'cross-slash-start', slot: fighter.slot, skillId: def.id,
+      x: cx, y: cy,
+    });
+  }
+
   #executeSkill(fighter, opponent) {
     const def = fighter.skillDef;
     if (!def) return;
@@ -1758,6 +1808,12 @@ class BattleSimulation {
           // Recasting replaces the owner's existing orb of the same kind.
           this.projectiles = this.projectiles.filter(
             (old) => !(old.ownerSlot === fighter.slot && old.skillId === def.id));
+        }
+        if (proj.crossSlash) {
+          // 解十字围杀: four converging slashes, no single projectile
+          // (awakening damage scale still applies per slash).
+          this.#spawnCrossSlash(fighter, def);
+          break;
         }
         let spawnDef = def;
         if (def.id === 'kenjaku-gravity-collapse') {
@@ -1929,7 +1985,12 @@ class BattleSimulation {
         const boost = this.domain && this.domain.ownerSlot === fighter.slot ? 1.3 : 1;
         this.events.push({ type: 'copy-skill', slot: fighter.slot,
           copiedName: copied ? copied.name : '无', x: fighter.x, y: fighter.y });
-        if (copied && copied.type === 'projectile') {
+        if (copied && copied.type === 'projectile' && copied.projectile.crossSlash) {
+          // Copying 解: same four-direction cross slash, boosted.
+          this.#spawnCrossSlash(fighter, {
+            ...copied, damage: Math.round(copied.damage * boost),
+          });
+        } else if (copied && copied.type === 'projectile') {
           this.projectileSeq += 1;
           const proj = copied.projectile;
           this.projectiles.push({
@@ -2023,6 +2084,14 @@ class BattleSimulation {
         proj.vx = 0;
         if (proj.fusionTicks <= 0) fusionDone.push(proj);
         else survivors.push(proj);
+        continue;
+      }
+
+      // Delayed slashes (解十字围杀) wait at their spawn edge,
+      // telegraphing, before flying in. No movement, no hits.
+      if (proj.delayTicks > 0) {
+        proj.delayTicks -= 1;
+        survivors.push(proj);
         continue;
       }
 
@@ -2147,7 +2216,8 @@ class BattleSimulation {
           const blocked = CombatSystem.isBlocking(target, owner);
           this.#applyDamage(owner, target, proj.def, blocked, {
             source: proj.def.kind === 'ultimate' ? 'ultimate' : 'projectile',
-            dir: Math.sign(proj.vx) || owner.facing,
+            dir: proj.hitDir !== undefined
+              ? proj.hitDir : (Math.sign(proj.vx) || owner.facing),
             x: proj.x, y: proj.y,
           });
           if (proj.explosionRadius) this.#explode(proj, owner, target.slot);
@@ -3206,6 +3276,10 @@ class BattleSimulation {
         radius: proj.radius,
         state: proj.state,
         lingerTicks: proj.lingerTicks || 0,
+        delayTicks: proj.delayTicks || 0,
+        slashDir: proj.slashDir || null,
+        targetX: proj.targetX !== undefined ? Math.round(proj.targetX) : null,
+        targetY: proj.targetY !== undefined ? Math.round(proj.targetY) : null,
       })),
       voidZones: this.voidZones.map((z) => ({
         x: Math.round(z.x), radius: z.radius, remainingTicks: z.remainingTicks,

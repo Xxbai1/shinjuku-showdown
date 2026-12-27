@@ -115,7 +115,8 @@ class RoomManager {
     const player = room.players.find((p) => p.socketId === socketId);
     if (isTeamMode(room.mode) || isRelayMode(room.mode)) {
       // 真人车轮/团战: one human, one character.
-      // One human, one character. Faction + no-duplicate enforced here.
+      // v2.21: free pick on either side; only same-team duplicates
+      // are rejected (validatePick).
       const teammatePicks = room.players
         .filter((p) => p.socketId !== socketId && p.side === player.side)
         .map((p) => p.characterId).filter(Boolean);
@@ -152,8 +153,13 @@ class RoomManager {
       return { error: `${SIDES[side].label}已经满员了。` };
     }
     player.side = side;
-    player.characterId = null; // factions are disjoint: pick again
-    player.team = [];
+    // v2.21 free pick: keep the character across sides, unless a new
+    // teammate already has it (same-team duplicate rule).
+    if (player.characterId && room.players.some((p) => p !== player
+      && p.side === side && p.characterId === player.characterId)) {
+      player.characterId = null;
+      player.team = [];
+    }
     player.ready = false;
     this.#refreshPhase(room);
     return { room };
@@ -176,7 +182,8 @@ class RoomManager {
     return { room };
   }
 
-  /** 车轮战: host swaps which player is 咒术高专 / 诅咒方; clears picks. */
+  /** 车轮战: host swaps which side is 咒术高专 / 诅咒方; picks kept
+   *  (free pick), ready flags cleared. */
   swapSides(socketId) {
     const room = this.#roomOf(socketId);
     if (!room) return { error: '你不在任何房间中。' };
@@ -186,13 +193,14 @@ class RoomManager {
     if (!player.isHost) return { error: '只有房主可以交换阵营。' };
     for (const p of room.players) {
       p.side = p.side === 'school' ? 'curse' : 'school';
-      p.team = []; p.characterId = null; p.ready = false;
+      p.ready = false;
     }
     this.#refreshPhase(room);
     return { room };
   }
 
-  /** Host picks mode (1v1 / 车轮 / 团战); clears picks so factions re-apply. */
+  /** Host picks mode (1v1 / 车轮 / 团战); clears picks (team sizes
+   *  and duplicate rules change with the mode). */
   selectMode(socketId, mode) {
     const room = this.#roomOf(socketId);
     if (!room) return { error: '你不在任何房间中。' };

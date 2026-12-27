@@ -19,5 +19,5 @@
     "test": "node tests/keybinds.test.mjs && node tests/smoke.test.js && node tests/battle.test.js"
   },
   "type": "commonjs",
-  "version": "2.20.2-blood-platform"
+  "version": "2.21.0-dismantle-free-pick"
 }

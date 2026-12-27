@@ -1289,9 +1289,11 @@ function teamTests() {
     ['school', 'curse', 'school', 'curse'], 'auto-balanced sides');
   assert.match(rooms.joinRoom('p5', room.id, '多余').error, /房间已满（4\/4）/);
   assert.equal(rooms.selectMode('p2', 'team3').error, '只有房主可以选择模式。');
-  // Faction + duplicate teammate picks rejected server-side.
-  assert.match(rooms.selectCharacter('host', 'sukuna').error, /不属于咒术高专/);
-  assert.match(rooms.selectCharacter('p2', 'gojo').error, /不属于诅咒方/);
+  // v2.21 free pick server-side; duplicate teammate picks rejected.
+  assert.equal(rooms.selectCharacter('host', 'sukuna').error, undefined,
+    'school side may pick sukuna (free pick)');
+  assert.equal(rooms.selectCharacter('p2', 'gojo').error, undefined,
+    'curse side may pick gojo (free pick)');
   rooms.selectCharacter('host', 'gojo');
   assert.match(rooms.selectCharacter('p3', 'gojo').error, /队友已经选了/);
   rooms.selectCharacter('p3', 'yuji');
@@ -1303,20 +1305,20 @@ function teamTests() {
   rooms.setReady('host', true); rooms.setReady('p2', true); rooms.setReady('p3', true);
   assert.equal(room.phase, 'lobby');
   assert.equal(rooms.setReady('p4', true).room.phase, 'ready-check');
-  console.log('✓ team lobby 2v2: 4 humans, auto sides, faction/dup/full enforced, all-ready starts');
+  console.log('✓ team lobby 2v2: 4 humans, auto sides, free-pick/dup/full enforced, all-ready starts');
 
-  // Switch side in a 3v3 room with space; pick clears on switch.
+  // Switch side in a 3v3 room with space; pick kept on switch.
   const rooms2 = new RoomManager();
   const room2 = rooms2.createRoom('h', 'H', 'team3');
   rooms2.joinRoom('g', room2.id, 'G'); // curse
   rooms2.selectCharacter('g', 'sukuna');
   const switched = rooms2.selectSide('g', 'school');
   assert.equal(switched.room.players[1].side, 'school');
-  assert.equal(switched.room.players[1].characterId, null, 'pick cleared on side switch');
+  assert.equal(switched.room.players[1].characterId, 'sukuna', 'pick kept on side switch (free pick)');
   for (let i = 0; i < 4; i += 1) rooms2.joinRoom(`x${i}`, room2.id, `X${i}`);
   assert.equal(room2.players.length, 6);
   assert.match(rooms2.joinRoom('x9', room2.id, 'X9').error, /房间已满（6\/6）/);
-  console.log('✓ team lobby 3v3: side switch clears pick, 6-human capacity');
+  console.log('✓ team lobby 3v3: side switch keeps pick, 6-human capacity');
 
   const makeTeamSim = (mode = 'team2') => {
     const players = mode === 'team3'
@@ -1464,6 +1466,68 @@ function teamTests() {
   console.log('✓ team disconnect: fighter stands, can be KO’d, battle continues');
 }
 
+function dismantleTests() {
+  // 解十字围杀: 4 slashes from top/bottom/left/right, sequential.
+  let sim = makeSim('sukuna', 'yuji');
+  sim.fighters[0].x = 500; sim.fighters[1].x = 1100;
+  const hp0 = sim.fighters[1].hp;
+  sim.setInput(1, {}, ['skill1']);
+  let ev = step(sim, 12); // startup 9 -> slashes spawn
+  assert.ok(ev.some((e) => e.type === 'cross-slash-start'), 'cross-slash start event');
+  const slashes = sim.projectiles.filter((p) => p.skillId === 'sukuna-dismantle');
+  assert.equal(slashes.length, 4, 'four slashes spawned');
+  assert.deepEqual(slashes.map((p) => p.slashDir),
+    ['top', 'bottom', 'left', 'right'], 'order top/bottom/left/right');
+  assert.ok(slashes[0].vy > 0 && slashes[1].vy < 0
+    && slashes[2].vx > 0 && slashes[3].vx < 0, 'velocities converge on target');
+  assert.deepEqual(slashes.map((p) => p.delayTicks > 0),
+    [false, true, true, true], 'staggered arrival (telegraph delays)');
+  const snapProj = sim.snapshot().projectiles
+    .filter((p) => p.skillId === 'sukuna-dismantle');
+  assert.equal(snapProj.length, 4, 'snapshot syncs 4 slashes');
+  assert.ok(snapProj.every((p) => p.slashDir && p.targetX === 1100),
+    'snapshot carries slashDir + locked point');
+  ev = step(sim, 90);
+  const hits = ev.filter((e) => e.type === 'hit' && e.skillId === 'sukuna-dismantle');
+  assert.equal(hits.length, 4, `all four slashes connect (got ${hits.length})`);
+  const dealt = hp0 - sim.fighters[1].hp;
+  assert.ok(dealt >= 70 && dealt <= 95, `total ~84 (21x4, combo-scaled), dealt ${dealt}`);
+
+  // Blocked: chip damage + posture, no full hits.
+  sim = makeSim('sukuna', 'yuji');
+  sim.fighters[0].x = 500; sim.fighters[1].x = 1100;
+  sim.fighters[1].facing = -1;
+  sim.setInput(2, { down: true }, []); step(sim, 3);
+  const bhp = sim.fighters[1].hp;
+  sim.setInput(1, {}, ['skill1']);
+  ev = step(sim, 90);
+  assert.ok(ev.some((e) => e.type === 'block'), 'slashes can be blocked');
+  assert.ok(bhp - sim.fighters[1].hp <= 16,
+    `blocked chip only, lost ${bhp - sim.fighters[1].hp}`);
+  assert.ok(sim.fighters[1].posture > 0, 'blocking slashes builds posture');
+
+  // Flash-step away from the locked point: slashes whiff.
+  sim = makeSim('sukuna', 'yuji');
+  sim.fighters[0].x = 500; sim.fighters[1].x = 1100;
+  sim.setInput(1, {}, ['skill1']);
+  step(sim, 12);
+  sim.fighters[1].x = 1700; // left the locked point entirely
+  const whp = sim.fighters[1].hp;
+  ev = step(sim, 90);
+  assert.equal(sim.fighters[1].hp, whp, 'leaving locked point dodges all slashes');
+
+  // Yuta copies 解: same four-direction cross slash.
+  sim = makeSim('yuta', 'sukuna');
+  sim.fighters[0].x = 500; sim.fighters[1].x = 1100;
+  sim.setInput(1, {}, ['special']); // L copy
+  ev = step(sim, 40);
+  assert.ok(ev.some((e) => e.type === 'cross-slash-start' && e.slot === 1),
+    'yuta copy spawns cross slash');
+  assert.ok(sim.projectiles.some((p) => p.skillId === 'sukuna-dismantle'
+    && p.ownerSlot === 1), 'copied slashes owned by yuta');
+  console.log('✓ dismantle: cross slash top/bottom/left/right, ~84 total, block chip+posture, dodge, yuta copy');
+}
+
 function relayTests() {
   const RoomManager = require('../server/rooms/RoomManager');
   // Lobby: relay2 = 4 humans auto-balanced, relay3 = 6 humans.
@@ -1479,9 +1543,12 @@ function relayTests() {
   assert.equal(rooms.selectMode('a2', 'relay3').error, '只有房主可以选择模式。');
   assert.equal(rooms.selectMode('a1', 'team2').error, '未知模式。', '团战入口已删除');
   assert.equal(new RoomManager().createRoom('x', 'X', 'team3').mode, '1v1', '团战不可达');
-  // Faction + duplicate teammate picks rejected; one human one character.
-  assert.match(rooms.selectCharacter('a1', 'sukuna').error, /不属于咒术高专/);
-  assert.match(rooms.selectCharacter('b1', 'gojo').error, /不属于诅咒方/);
+  // v2.21 free pick: cross-faction picks allowed on both sides;
+  // only same-team duplicates rejected. One human one character.
+  assert.equal(rooms.selectCharacter('a1', 'sukuna').error, undefined,
+    'school side may pick sukuna (free pick)');
+  assert.equal(rooms.selectCharacter('b1', 'gojo').error, undefined,
+    'curse side may pick gojo (free pick)');
   rooms.selectCharacter('a1', 'gojo');
   assert.match(rooms.selectCharacter('a2', 'gojo').error, /队友已经选了/);
   rooms.selectCharacter('a2', 'yuji');
@@ -1493,20 +1560,20 @@ function relayTests() {
   rooms.setReady('a1', true); rooms.setReady('b1', true); rooms.setReady('a2', true);
   assert.equal(room.phase, 'lobby', 'not full-ready yet');
   assert.equal(rooms.setReady('b2', true).room.phase, 'ready-check');
-  console.log('✓ relay lobby 2v2: 4 humans, auto sides, faction/dup/full, queue order, all-ready');
+  console.log('✓ relay lobby 2v2: 4 humans, auto sides, free-pick/dup/full, queue order, all-ready');
 
-  // relay3 capacity + side switch with space clears pick.
+  // relay3 capacity + side switch keeps pick (free pick).
   const rooms2 = new RoomManager();
   const room2 = rooms2.createRoom('h', 'H', 'relay3');
   rooms2.joinRoom('g', room2.id, 'G'); // curse
   rooms2.selectCharacter('g', 'sukuna');
   const switched = rooms2.selectSide('g', 'school');
   assert.equal(switched.room.players[1].side, 'school');
-  assert.equal(switched.room.players[1].characterId, null, 'pick cleared on side switch');
+  assert.equal(switched.room.players[1].characterId, 'sukuna', 'pick kept on side switch (free pick)');
   for (let i = 0; i < 4; i += 1) rooms2.joinRoom(`x${i}`, room2.id, `X${i}`);
   assert.equal(room2.players.length, 6);
   assert.match(rooms2.joinRoom('x9', room2.id, 'X9').error, /房间已满（6\/6）/);
-  console.log('✓ relay lobby 3v3: side switch clears pick, 6-human capacity');
+  console.log('✓ relay lobby 3v3: side switch keeps pick, 6-human capacity');
 
   const makeRelaySim = (mode = 'relay2') => {
     const players = mode === 'relay3'
@@ -1658,7 +1725,7 @@ async function relayNetTest() {
       { roomId: created3.room.id, playerName: 'P7' })).ok, false, '7th rejected: full');
     seventh.close();
     assert.equal((await request(six[0], 'player:select',
-      { characterId: 'sukuna' })).ok, false, 'school cannot pick sukuna');
+      { characterId: 'sukuna' })).ok, true, 'school may pick sukuna (free pick)');
     const picks3 = ['gojo', 'sukuna', 'yuji', 'mahito', 'yuta', 'jogo'];
     for (let i = 0; i < 6; i += 1) {
       assert.equal((await request(six[i], 'player:select',
@@ -1676,7 +1743,7 @@ async function relayNetTest() {
     assert.deepEqual(battles3[0].snapshot.team.sides.map((x) => x.members.map((m) => m.name)),
       [['A1', 'A2', 'A3'], ['B1', 'B2', 'B3']], 'queue order by lobby slots');
     for (const sk of six) sk.close();
-    console.log('✓ relay net 3v3: 6 clients, capacity/faction/dup, starters + queue');
+    console.log('✓ relay net 3v3: 6 clients, capacity/free-pick/dup, starters + queue');
 
     // ---- 车轮 2v2: four clients, waiting invalid, KO swap, wipe, rematch ----
     const four = [];
@@ -1891,14 +1958,15 @@ function combatReworkTests() {
   const { CHARACTER_SKILLS } = require('../shared/CharacterSkills.mjs');
   const { COMBATANTS } = require('../shared/combat.mjs');
   // Regen tiers + CD cuts
-  assert.equal(COMBATANTS.gojo.energyRegenPerSecond, 20);
-  assert.equal(COMBATANTS.yuta.energyRegenPerSecond, 16);
-  assert.equal(COMBATANTS.kenjaku.energyRegenPerSecond, 14);
-  assert.equal(COMBATANTS.yuji.energyRegenPerSecond, 13);
-  assert.equal(CHARACTER_SKILLS.yuta.domain.cooldownTicks, 2520, 'yuta domain CD 60s->42s');
-  assert.equal(CHARACTER_SKILLS.gojo.domain.cooldownTicks, 1176, 'gojo domain CD 28s->19.6s');
-  assert.equal(CHARACTER_SKILLS.sukuna.skill1.cooldownTicks, 105, 'dismantle CD -30%');
-  console.log('✓ rework: regen tiers 20/16/14/13, CDs -30%');
+  // v2.21: regen +15% (tiers kept), all skill CDs another -10%.
+  assert.equal(COMBATANTS.gojo.energyRegenPerSecond, 23);
+  assert.equal(COMBATANTS.yuta.energyRegenPerSecond, 18.4);
+  assert.equal(COMBATANTS.kenjaku.energyRegenPerSecond, 16.1);
+  assert.equal(COMBATANTS.yuji.energyRegenPerSecond, 15);
+  assert.equal(CHARACTER_SKILLS.yuta.domain.cooldownTicks, 2268, 'yuta domain CD 42s->37.8s');
+  assert.equal(CHARACTER_SKILLS.gojo.domain.cooldownTicks, 1058, 'gojo domain CD 19.6s->17.6s');
+  assert.equal(CHARACTER_SKILLS.sukuna.skill1.cooldownTicks, 94, 'dismantle CD -10% again');
+  console.log('✓ rework: regen tiers 23/18.4/16.1/15 (+15%), CDs -10% again');
 
   // Chip damage 12% and can kill
   let sim = makeSim('yuji', 'gojo');
@@ -2382,6 +2450,7 @@ function combatSystemsTests() {
   console.log('✓ systems: substitution/air-tech/pursuit/parry/guard-push/cancel/air2/hitstop');
 }
 
+  dismantleTests();
   stagePlatformTests();
   combatSystemsTests();
   combatReworkTests();

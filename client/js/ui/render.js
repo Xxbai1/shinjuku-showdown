@@ -191,32 +191,25 @@ export function render({ onSelectCharacter, onSelectMap, onSelectMode, onSelectS
     card.addEventListener('click', () => onSelectMap && onSelectMap(card.dataset.map));
   }
 
+  // v2.21 free pick: every mode can pick any character. Faction
+  // names stay as classification filter labels only.
   const teamMode = isFactionMode(room.mode);
-  const mineSide = me()?.side;
-  if (teamMode) {
-    $('faction-filter').innerHTML = `<span class="faction-btn is-active">${SIDES[mineSide]?.label || ''}专属阵容</span>`
-      + (isRelayMode(room.mode)
-        ? '<span class="faction-note">真人车轮：每人选一个本阵营角色，同队不能重复；出场顺序按上方槽位，点空位可换边</span>'
-        : '<span class="faction-note">只能选本阵营角色，同队不能重复；点上方空位可换边</span>');
-    const roster = SIDES[mineSide]?.roster || [];
-    $('character-grid').innerHTML = CHARACTERS
-      .filter((c) => roster.includes(c.id))
-      .map((c) => characterCardHtml(c, room)).join('');
-  } else {
-    const factions = ['全部', ...new Set(CHARACTERS.map((c) => c.faction))];
-    const activeFaction = window.__factionFilter || '全部';
-    $('faction-filter').innerHTML = factions.map((f) =>
-      `<button type="button" class="faction-btn ${f === activeFaction ? 'is-active' : ''}" data-faction="${f}">${f}</button>`).join('');
-    for (const btn of document.querySelectorAll('[data-faction]')) {
-      btn.addEventListener('click', () => {
-        window.__factionFilter = btn.dataset.faction;
-        render({ onSelectCharacter, onSelectMap, onSelectMode, onSelectSide, onSwapSides, onReorderTeam });
-      });
-    }
-    $('character-grid').innerHTML = CHARACTERS
-      .filter((c) => activeFaction === '全部' || c.faction === activeFaction)
-      .map((c) => characterCardHtml(c, room)).join('');
+  const factions = ['全部', ...new Set(CHARACTERS.map((c) => c.faction))];
+  const activeFaction = window.__factionFilter || '全部';
+  $('faction-filter').innerHTML = factions.map((f) =>
+    `<button type="button" class="faction-btn ${f === activeFaction ? 'is-active' : ''}" data-faction="${f}">${f}</button>`).join('')
+    + (teamMode
+      ? '<span class="faction-note">任意选角（阵营只是分类名）；同队不能重复，出场顺序按上方槽位，点空位可换边</span>'
+      : '');
+  for (const btn of document.querySelectorAll('[data-faction]')) {
+    btn.addEventListener('click', () => {
+      window.__factionFilter = btn.dataset.faction;
+      render({ onSelectCharacter, onSelectMap, onSelectMode, onSelectSide, onSwapSides, onReorderTeam });
+    });
   }
+  $('character-grid').innerHTML = CHARACTERS
+    .filter((c) => activeFaction === '全部' || c.faction === activeFaction)
+    .map((c) => characterCardHtml(c, room)).join('');
   for (const card of document.querySelectorAll('[data-character]')) {
     card.addEventListener('click', () => onSelectCharacter(card.dataset.character));
   }

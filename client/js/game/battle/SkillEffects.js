@@ -13,21 +13,70 @@ export class SkillEffects {
     for (const proj of projectiles || []) {
       const dir = proj.vx >= 0 ? 1 : -1;
       switch (proj.effect) {
-        case 'slash-wave': {
-          g.lineStyle(10, 0x1a050c, 0.85);
-          g.beginPath();
-          g.arc(proj.x, proj.y, 38, dir === 1 ? -1.25 : Math.PI - 1.25, dir === 1 ? 1.25 : Math.PI + 1.25, dir !== 1);
-          g.strokePath();
-          g.lineStyle(7, 0xffffff, 0.9);
-          g.beginPath();
-          g.arc(proj.x, proj.y, 34, dir === 1 ? -1.2 : Math.PI - 1.2,
-            dir === 1 ? 1.2 : Math.PI + 1.2, dir !== 1);
-          g.strokePath();
-          g.lineStyle(3, 0xff3355, 0.85);
-          g.beginPath();
-          g.arc(proj.x - dir * 12, proj.y, 26, dir === 1 ? -1.1 : Math.PI - 1.1,
-            dir === 1 ? 1.1 : Math.PI + 1.1, dir !== 1);
-          g.strokePath();
+        case 'cross-slash': {
+          // 解十字围杀: each slash flies in from top/bottom/left/right
+          // toward the locked point. Delayed slashes telegraph with a
+          // faint aim line + edge diamond so the defender can react.
+          const angle = Math.atan2(proj.vy || 0, proj.vx || dir);
+          const ux = Math.cos(angle); const uy = Math.sin(angle);
+          const px = -uy; const py = ux;
+          if (proj.delayTicks > 0) {
+            const pulse = 0.35 + 0.3 * Math.sin(t * 18);
+            if (proj.targetX !== null && proj.targetX !== undefined) {
+              g.lineStyle(2, 0xff3355, pulse * 0.55);
+              g.lineBetween(proj.x, proj.y, proj.targetX, proj.targetY);
+              // Locked-point crosshair.
+              g.lineStyle(2.4, 0xff3355, pulse);
+              g.lineBetween(proj.targetX - 26, proj.targetY, proj.targetX + 26, proj.targetY);
+              g.lineBetween(proj.targetX, proj.targetY - 26, proj.targetX, proj.targetY + 26);
+            }
+            // Spawn-edge diamond marker pointing inward.
+            g.lineStyle(3, 0xff2244, 0.55 + pulse * 0.5);
+            g.beginPath();
+            g.moveTo(proj.x + ux * 30, proj.y + uy * 30);
+            g.lineTo(proj.x + px * 15, proj.y + py * 15);
+            g.lineTo(proj.x - ux * 18, proj.y - uy * 18);
+            g.lineTo(proj.x - px * 15, proj.y - py * 15);
+            g.closePath();
+            g.strokePath();
+            break;
+          }
+          // Space-tear trail: jagged dark rift with red edges.
+          for (let i = 1; i <= 5; i += 1) {
+            const tx = proj.x - ux * i * 30 + px * Math.sin(t * 26 + i * 2.4) * 7;
+            const ty = proj.y - uy * i * 30 + py * Math.sin(t * 26 + i * 2.4) * 7;
+            const w = 40 - i * 5;
+            g.lineStyle(8 - i, 0x12020a, 0.8 - i * 0.13);
+            g.lineBetween(tx - px * w, ty - py * w, tx + px * w, ty + py * w);
+            g.lineStyle(2.4, 0xff3355, 0.85 - i * 0.14);
+            g.lineBetween(tx - px * w, ty - py * w, tx + px * w * 0.35, ty + py * w * 0.35);
+          }
+          // Direction afterimages: shrinking ghost arcs behind.
+          for (let i = 3; i >= 1; i -= 1) {
+            const gx = proj.x - ux * i * 34;
+            const gy = proj.y - uy * i * 34;
+            g.lineStyle(6, 0xff2244, 0.34 - i * 0.09);
+            g.beginPath();
+            g.arc(gx, gy, 48 - i * 5, angle - 1.2, angle + 1.2, false);
+            g.strokePath();
+          }
+          // Main blade arc: black outer, red body, white cutting edge,
+          // opening toward the travel direction.
+          g.lineStyle(13, 0x1a050c, 0.95);
+          g.beginPath(); g.arc(proj.x, proj.y, 50, angle - 1.28, angle + 1.28, false); g.strokePath();
+          g.lineStyle(8, 0xff2244, 0.97);
+          g.beginPath(); g.arc(proj.x, proj.y, 46, angle - 1.24, angle + 1.24, false); g.strokePath();
+          g.lineStyle(3.2, 0xffffff, 0.98);
+          g.beginPath(); g.arc(proj.x, proj.y, 42, angle - 1.18, angle + 1.18, false); g.strokePath();
+          // Blade tips flare past the arc ends.
+          for (const s of [-1, 1]) {
+            const ta = angle + s * 1.28;
+            const tipX = proj.x + Math.cos(ta) * 50;
+            const tipY = proj.y + Math.sin(ta) * 50;
+            g.lineStyle(3.4, 0xff5577, 0.9);
+            g.lineBetween(tipX, tipY,
+              tipX + Math.cos(ta + s * 0.5) * 26, tipY + Math.sin(ta + s * 0.5) * 26);
+          }
           break;
         }
         case 'homing-slash': {
