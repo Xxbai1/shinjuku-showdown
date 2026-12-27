@@ -50,7 +50,8 @@ const keyName = (actionId) => settings.label(actionId);
 // ---- 团战倒下播报 / 车轮换人演出（缓速字幕+分段音频+登场特写）----
 const VOICE_NAMES = { gojo: '五条悟', yuji: '虎杖悠仁', yuta: '乙骨忧太',
   sukuna: '宿傩', mahito: '真人', jogo: '漏瑚', kenjaku: '羂索', kashimo: '鹿紫云一',
-  toji: '伏黑甚尔' };
+  toji: '伏黑甚尔', nanami: '七海建人', maki: '禅院真希',
+  megumi: '伏黑惠', nobara: '钉崎野蔷薇', yuki: '九十九由基' };
 // Characters with recorded announcement mp3s. Toji has none yet:
 // 车轮播报只显示字幕、不请求缺失文件、不报错（字幕兜底）。
 const VOICE_AVAILABLE = new Set(['gojo', 'yuji', 'yuta', 'sukuna',
@@ -184,7 +185,7 @@ function buildSkillBar(characterId) {
       <span class="skill-icon">${passive.icon}</span>
       <span class="skill-cost">被动</span>
     </div>` : '';
-  const isToji = characterId === 'toji';
+  const isToji = characterId === 'toji' || characterId === 'maki'; // 体力条
   const subSlot = `<div class="skill-slot is-substitution" id="skill-substitution"
     title="${isToji
       ? '无影闪身：硬直/防御硬直/被击飞时闪身到对手身后（18体力，CD5秒，现身无敌约1秒）'
@@ -209,8 +210,10 @@ function updateSkillBar(snapshot) {
   if (!skillBarKit) return;
   const meFighter = snapshot.fighters.find((f) => f.slot === getState().youSlot);
   if (!meFighter) return;
-  const subTotal = skillBarCharacterId === 'toji' ? 300 : 420;
-  const subCost = skillBarCharacterId === 'toji' ? 18 : 25;
+  const subTotal = ['toji', 'maki'].includes(skillBarCharacterId) ? 300
+    : skillBarCharacterId === 'megumi' ? 360 : 420;
+  const subCost = ['toji', 'maki'].includes(skillBarCharacterId) ? 18
+    : skillBarCharacterId === 'megumi' ? 20 : 25;
   const subCd = $('skill-cd-substitution');
   if (subCd) subCd.style.height = meFighter.substitutionCd > 0
     ? `${Math.min(100, (meFighter.substitutionCd / subTotal) * 100)}%` : '0%';
@@ -272,7 +275,7 @@ function updateHud(snapshot) {
     const character = characterById(fighter.characterId);
     const hpPct = Math.max(0, (fighter.hp / fighter.maxHp) * 100);
     $(`hud-name-${hudSlot}`).textContent =
-      `${fighter.name} · ${character ? character.nameZh : ''}${fighter.characterId === 'toji' ? ' · 体力' : ''}${fighter.slot === getState().youSlot ? '（你）' : ''}`;
+      `${fighter.name} · ${character ? character.nameZh : ''}${['toji', 'maki'].includes(fighter.characterId) ? ' · 体力' : ''}${fighter.slot === getState().youSlot ? '（你）' : ''}`;
     const hpFill = $(`hp-${hudSlot}`);
     hpFill.style.width = `${hpPct}%`;
     hpFill.classList.toggle('is-low', hpPct <= 30);
@@ -287,8 +290,9 @@ function updateHud(snapshot) {
     const energyFill = $(`energy-${hudSlot}`);
     energyFill.style.width = `${fighter.energy}%`;
     energyFill.classList.toggle('is-full', fighter.energy >= 100);
-    energyFill.classList.toggle('is-stamina', fighter.characterId === 'toji');
-    energyFill.title = fighter.characterId === 'toji' ? '体力' : '咒力';
+    energyFill.classList.toggle('is-stamina',
+      ['toji', 'maki'].includes(fighter.characterId));
+    energyFill.title = ['toji', 'maki'].includes(fighter.characterId) ? '体力' : '咒力';
     const statusEl = $(`status-${hudSlot}`);
     const statuses = fighter.buffs?.statuses || [];
     const statusHtml = statuses.map((s) => {
@@ -738,6 +742,12 @@ const network = new NetworkSync(socket, {
     if (event.type === 'rct-heal') {
       showBanner(event.skillId === 'toji-body'
         ? `超常肉体！HP +${event.healed} · 体力 +${event.energyRestored || 40}`
+        : event.skillId === 'maki-limit'
+          ? '肉体极限！异常解除 · 体力回满'
+          : event.skillId === 'megumi-round-deer'
+            ? `圆鹿！HP +${event.healed}`
+            : event.skillId === 'yuki-rct'
+              ? `反转术式！HP +${event.healed} · 异常解除`
         : event.slot === getState().youSlot
           ? `反转术式！HP 回满（+${event.healed}）`
           : `反转术式！（+${event.healed}）`, 1200);
@@ -745,7 +755,8 @@ const network = new NetworkSync(socket, {
     if (event.type === 'skill-denied' && event.slot === getState().youSlot) {
       soundFX.denied();
       const reasons = {
-        energy: skillBarCharacterId === 'toji' ? '体力不足' : '咒力不足', cooldown: '技能冷却中',
+        energy: ['toji', 'maki'].includes(skillBarCharacterId) ? '体力不足' : '咒力不足', cooldown: '技能冷却中',
+        passive: '被动触发，无法手动释放',
         'ground-only': '该技能只能地面释放', 'already-used': '该技能每局只能用一次',
         'fusion-missing': `虚式・茈需要苍（${keyName('skill1')}）与赫（${keyName('skill2')}）同时在场才能融合`,
         'rct-used': '反转术式本局已经用过了', 'rct-full': 'HP 已满，不需要反转术式',

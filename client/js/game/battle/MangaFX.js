@@ -167,6 +167,11 @@ export class MangaFX {
       jogo: { accent: 0xff7a1f, iris: 0xff7a1f, inner: 0xffe45e, oneEye: true },
       kenjaku: { accent: 0xc792ff, iris: 0x2a2138, inner: 0x9b5ee8, stitchBrow: true },
       toji: { accent: 0x8fb8d8, iris: 0x2a2e38, inner: 0x5a8ab0, scar: true },
+      nanami: { accent: 0x2fd4c4, iris: 0x1c2733, inner: 0xc9a24d, goggles: true },
+      maki: { accent: 0x3fae6a, iris: 0x1e5e3a, inner: 0x7affb0 },
+      megumi: { accent: 0x5a7aff, iris: 0x1c2a4a, inner: 0x8aa8ff },
+      nobara: { accent: 0xff8a4a, iris: 0x7a3a1e, inner: 0xffc98a },
+      yuki: { accent: 0xffd94d, iris: 0x5e4a1e, inner: 0xffe89a },
     };
     const cfg = EYES[characterId] || EYES.sukuna;
     const accent = cfg.accent;

@@ -153,6 +153,12 @@ export const COMBATANTS = {
   // Toji: no cursed energy — the gauge is 体力 (stamina), regen 20/s.
   // 天与咒缚 passive speed is in status.mjs (toji-passive +7%).
   toji: { id: 'toji', accent: '#8fb8d8', walkScale: 1.06, damageScale: 1.04, maxHp: 2700, faction: '天与咒缚', passiveRegenHpPerSecond: 0, energyRegenPerSecond: 20 },
+  nanami: { id: 'nanami', accent: '#35d0c0', walkScale: 1.0, damageScale: 1.03, maxHp: 2600, faction: '咒术师', passiveRegenHpPerSecond: 0, energyRegenPerSecond: 15 },
+  // Maki: fully awakened Heavenly Restriction — stamina gauge like Toji.
+  maki: { id: 'maki', accent: '#3fae6a', walkScale: 1.08, damageScale: 1.04, maxHp: 2650, faction: '天与咒缚', passiveRegenHpPerSecond: 0, energyRegenPerSecond: 20 },
+  megumi: { id: 'megumi', accent: '#4a6fd8', walkScale: 1.02, damageScale: 0.98, maxHp: 2450, faction: '咒术师', passiveRegenHpPerSecond: 0, energyRegenPerSecond: 16.5 },
+  nobara: { id: 'nobara', accent: '#ff8a4a', walkScale: 1.04, damageScale: 1.0, maxHp: 2400, faction: '咒术师', passiveRegenHpPerSecond: 0, energyRegenPerSecond: 15.5 },
+  yuki: { id: 'yuki', accent: '#ffd94d', walkScale: 1.03, damageScale: 1.06, maxHp: 2600, faction: '咒术师', passiveRegenHpPerSecond: 0, energyRegenPerSecond: 16 },
 
 };
 
@@ -184,6 +190,17 @@ export const NORMAL_PROFILES = {
   // 游云/万里锁轮换). Reach ~135/144/160/169px. Hunt (G) multiplies
   // frameScale by a further 0.82 via attackFor(..., hunt).
   toji:    { frameScale: 0.85, rangeScale: 1.25, damageScale: 1.15, stepInScale: 1.2 },
+  // Nanami: slow heavy blunt-blade normals, medium-long reach
+  // (fronts ~132/140/156/165px); overtime form frameScale x0.82.
+  nanami:  { frameScale: 1.15, rangeScale: 1.22, damageScale: 1.12, stepInScale: 0.9 },
+  // Maki: fast heavy dual-blade normals, long reach (~139/148/164/173).
+  maki:    { frameScale: 0.82, rangeScale: 1.28, damageScale: 1.08, stepInScale: 1.15 },
+  // Megumi: plain body normals — the shikigami do the heavy work.
+  megumi:  { frameScale: 1.02, rangeScale: 0.95, damageScale: 0.90, stepInScale: 1.0 },
+  // Nobara: hammer normals, mid speed/reach; every hit plants a nail.
+  nobara:  { frameScale: 0.95, rangeScale: 1.05, damageScale: 0.95, stepInScale: 1.05 },
+  // Yuki: virtual-mass heavy normals, mid speed, huge per-hit.
+  yuki:    { frameScale: 1.08, rangeScale: 1.02, damageScale: 1.22, stepInScale: 1.1 },
 };
 
 // Back-compat alias (v2.19 name).

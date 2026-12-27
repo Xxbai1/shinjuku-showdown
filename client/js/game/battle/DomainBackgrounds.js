@@ -33,6 +33,7 @@ export const DOMAIN_BACKGROUND_SKILLS = [
   'mahito-self-embodiment',
   'jogo-coffin-iron-mountain',
   'kenjaku-womb-profusion',
+  'megumi-shadow-garden',
 ];
 
 function seed(i) {
@@ -125,6 +126,7 @@ export class DomainBackgrounds {
       case 'mahito-self-embodiment': this.#mahito(g, t, cover); return true;
       case 'jogo-coffin-iron-mountain': this.#jogo(g, t, cover); return true;
       case 'kenjaku-womb-profusion': this.#kenjaku(g, t, cover); return true;
+      case 'megumi-shadow-garden': this.#megumi(g, t, cover); return true;
       default: return false;
     }
   }
@@ -144,6 +146,7 @@ export class DomainBackgrounds {
       'mahito-self-embodiment': 0x9fd8d2,
       'jogo-coffin-iron-mountain': 0xff8a2a,
       'kenjaku-womb-profusion': 0xc792ff,
+      'megumi-shadow-garden': 0x5a7aff,
     }[skillId] || 0xffffff;
     const t = timeMs / 1000;
     if (phase === 'in') {
@@ -948,5 +951,68 @@ export class DomainBackgrounds {
       g.lineBetween(x - 20, y, x + 20, y);
     }
     vignette(g, 0x07030f, A);
+  }
+
+  #megumi(g, t, A) {
+    // Chimera Shadow Garden: a flooded shadow swamp under a drowned
+    // moon — black water, rising shikigami silhouettes, ripples.
+    bands(g, [[0x060a1c, 0], [0x0c1430, 240], [0x101c44, 460]], GY, A);
+    // Drowned moon + halo.
+    fill(g, 0x5a7aff, 0.16 * A); g.fillCircle(960, 168, 150);
+    fill(g, 0xdfe8ff, 0.9 * A); g.fillCircle(960, 168, 82);
+    fill(g, 0xb8c8ee, 0.75 * A); g.fillCircle(928, 148, 58);
+    fill(g, 0x8aa8dd, 0.5 * A);
+    g.fillCircle(990, 196, 16); g.fillCircle(936, 190, 11); g.fillCircle(968, 132, 9);
+    // Shikigami silhouettes rising from the swamp.
+    const beasts = [[260, 470, 1], [560, 520, 0.7], [1360, 500, 0.85], [1660, 450, 1.1]];
+    beasts.forEach(([x, y, sc], i) => {
+      const rise = Math.sin(t * 0.9 + i * 1.7) * 10;
+      fill(g, 0x05070f, 0.92 * A);
+      g.fillEllipse(x, y + rise, 190 * sc, 120 * sc);
+      g.fillCircle(x + 74 * sc, y - 58 * sc + rise, 42 * sc);
+      poly(g, [[x + 52 * sc, y - 92 * sc + rise], [x + 66 * sc, y - 140 * sc + rise],
+        [x + 84 * sc, y - 90 * sc + rise]], 0x05070f, 0.92 * A);
+      poly(g, [[x + 86 * sc, y - 88 * sc + rise], [x + 104 * sc, y - 130 * sc + rise],
+        [x + 114 * sc, y - 82 * sc + rise]], 0x05070f, 0.92 * A);
+      fill(g, i % 2 ? 0xffd94d : 0xff4a4a, 0.95 * A);
+      g.fillCircle(x + 88 * sc, y - 62 * sc + rise, 4.6 * sc);
+      stroke(g, 3, 0x5a7aff, 0.5 * A);
+      g.strokeEllipse(x, GY - 6, 280 * sc, 34);
+    });
+    // Nue silhouettes circling the moon.
+    for (let i = 0; i < 5; i += 1) {
+      const a = t * 0.35 + (i / 5) * Math.PI * 2;
+      const x = 960 + Math.cos(a) * (300 + i * 36);
+      const y = 168 + Math.sin(a) * 96;
+      const flap = Math.sin(t * 6 + i * 2) * 12;
+      fill(g, 0x0a0f24, 0.9 * A);
+      poly(g, [[x - 44, y - flap], [x, y + 8], [x + 44, y - flap], [x, y - 10]], 0x0a0f24, 0.9 * A);
+      fill(g, 0xffd94d, 0.9 * A); g.fillCircle(x + 6, y, 2.6);
+    }
+    // Shadow water floor with moon reflection + ripples.
+    floor(g, 0x0a1230, 0x04060f, 0x5a7aff, A);
+    fill(g, 0x5a7aff, 0.2 * A); g.fillEllipse(960, GY + 34, 620, 54);
+    for (let i = 0; i < 26; i += 1) {
+      const x = seed(i * 13 + 2) * W;
+      const y = GY + 12 + seed(i * 13 + 5) * 76;
+      const shimmer = 0.16 + 0.3 * Math.abs(Math.sin(t * 2.4 + i * 1.9));
+      stroke(g, 2.2, i % 4 ? 0x5a7aff : 0xdfe8ff, A * shimmer);
+      g.lineBetween(x - 26, y, x + 26, y);
+    }
+    for (let i = 0; i < 10; i += 1) {
+      const phase = (t * 0.4 + i / 10) % 1;
+      const x = seed(i * 31 + 7) * W;
+      stroke(g, 2.4, 0x8aa8ff, A * (1 - phase) * 0.55);
+      g.strokeEllipse(x, GY + 16 + seed(i * 31 + 3) * 60,
+        40 + phase * 190, 10 + phase * 26);
+    }
+    // Shadow droplets rising.
+    for (let i = 0; i < 34; i += 1) {
+      const speed = 12 + seed(i * 7 + 1) * 22;
+      const y = 660 - ((seed(i * 7 + 2) * 700 + t * speed) % 700);
+      const x = seed(i * 7 + 3) * W + Math.sin(t + i * 2.2) * 20;
+      fill(g, 0x2a3a8a, 0.55 * A); g.fillCircle(x, y, 3 + seed(i * 7 + 4) * 5);
+    }
+    vignette(g, 0x02040c, A);
   }
 }

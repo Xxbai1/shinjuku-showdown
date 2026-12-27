@@ -512,6 +512,198 @@ export function portraitSvg(id) {
       <path d="M84 20 Q98 11 112 11 M122 12 Q136 15 144 24" stroke="#3d4458" stroke-width="3" fill="none"/>
     </svg>`;
   }
+  if (id === 'nanami') {
+    // Blond 3:7 side-part, round goggle sunglasses, beige suit, blue
+    // shirt, yellow-green spotted tie, spotted-cloth blunt blade.
+    return `<svg viewBox="0 0 220 190" role="img" aria-label="七海建人" class="portrait-nanami">
+      <defs><radialGradient id="nn-aura" cx="0.5" cy="0.42" r="0.68">
+        <stop offset="0" stop-color="#2fd4c4" stop-opacity="0.45"/>
+        <stop offset="1" stop-color="#2fd4c4" stop-opacity="0"/></radialGradient>
+      <linearGradient id="nn-suit" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#e3d3ae"/><stop offset="1" stop-color="#b89b6e"/></linearGradient></defs>
+      <ellipse cx="110" cy="94" rx="106" ry="94" fill="url(#nn-aura)"/>
+      <path d="M34 190 L50 122 L86 110 L110 138 L134 110 L170 122 L186 190 Z" fill="url(#nn-suit)"/>
+      <path d="M86 110 L110 138 L134 110 L126 190 L94 190 Z" fill="#3a6ea8"/>
+      <path d="M50 122 L94 190 M170 122 L126 190" stroke="#8a744e" stroke-width="4" fill="none"/>
+      <path d="M102 124 h16 l-3 52 h-10 Z" fill="#a8b83a"/>
+      <g fill="#5e6e1e"><circle cx="108" cy="136" r="2.6"/><circle cx="104" cy="150" r="2.4"/>
+      <circle cx="112" cy="162" r="2.6"/><circle cx="106" cy="172" r="2.2"/></g>
+      <rect x="52" y="178" width="116" height="9" fill="#6e4a2a"/>
+      <rect x="100" y="178" width="20" height="9" fill="#c9a24d"/>
+      <path d="M98 88 h24 v22 q-12 7 -24 0 Z" fill="#e0aa7e"/>
+      <path d="M76 40 Q110 27 144 40 L140 82 Q129 110 110 112 Q91 110 80 82 Z" fill="#f4cf9e"/>
+      <path d="M110 78 L106 91 Q110 94 115 92" stroke="#e0aa7e" stroke-width="2.6" fill="none"/>
+      <path d="M95 101 Q110 105 125 100" stroke="#8a4a56" stroke-width="3.2" fill="none"/>
+      <circle cx="91" cy="68" r="16" fill="#1c2733" stroke="#c9a24d" stroke-width="4"/>
+      <circle cx="129" cy="68" r="16" fill="#1c2733" stroke="#c9a24d" stroke-width="4"/>
+      <path d="M107 66 h6 M75 64 L62 58 M145 64 L158 58" stroke="#c9a24d" stroke-width="4"/>
+      <path d="M82 60 l10 12 M120 60 l10 12" stroke="#9fe8ff" stroke-width="3.4" opacity="0.85"/>
+      <path d="M66 62 Q60 22 96 13 Q134 5 152 30 Q158 46 152 66 L142 38 Q118 26 92 34 Q74 40 66 62 Z" fill="#e8c85e"/>
+      <path d="M92 34 Q80 44 76 58 M142 38 Q120 24 94 30" stroke="#b8942e" stroke-width="3.4" fill="none"/>
+      <path d="M70 24 Q96 12 124 16" stroke="#ffe89a" stroke-width="3.4" fill="none"/>
+      <g transform="rotate(24 178 130)">
+        <rect x="166" y="58" width="24" height="96" rx="7" fill="#d8cdb4"/>
+        <g fill="#8a7a5a"><circle cx="174" cy="76" r="3"/><circle cx="184" cy="94" r="3"/>
+        <circle cx="173" cy="112" r="3"/><circle cx="183" cy="130" r="3"/></g>
+        <rect x="170" y="148" width="16" height="30" fill="#4a3626"/></g>
+      <path d="M160 66 Q196 92 188 140" stroke="#2fd4c4" stroke-width="4" fill="none" opacity="0.8"/>
+      <ellipse cx="164" cy="168" rx="11" ry="9" fill="#f4cf9e"/>
+    </svg>`;
+  }
+  if (id === 'maki') {
+    // Dark-green short hair, black sleeveless high-collar top, silver
+    // belt, muscle lines, dual blades crossed behind.
+    return `<svg viewBox="0 0 220 190" role="img" aria-label="禅院真希" class="portrait-maki">
+      <defs><radialGradient id="mk-aura" cx="0.5" cy="0.42" r="0.68">
+        <stop offset="0" stop-color="#3fae6a" stop-opacity="0.45"/>
+        <stop offset="1" stop-color="#3fae6a" stop-opacity="0"/></radialGradient></defs>
+      <ellipse cx="110" cy="94" rx="106" ry="94" fill="url(#mk-aura)"/>
+      <path d="M28 178 L172 34" stroke="#eaf6ff" stroke-width="7" stroke-linecap="round"/>
+      <path d="M192 178 L52 30" stroke="#cfe8d8" stroke-width="6" stroke-linecap="round"/>
+      <path d="M40 190 L56 150 L164 150 L180 190 Z" fill="#16181f"/>
+      <rect x="54" y="142" width="112" height="10" fill="#c8ccd4"/>
+      <rect x="98" y="142" width="24" height="10" fill="#8a909c"/>
+      <path d="M48 144 L58 104 Q64 90 92 88 L128 88 Q156 90 162 104 L172 144 Z" fill="#14161c"/>
+      <path d="M84 88 L92 74 h36 l8 14 L110 102 Z" fill="#1e2129"/>
+      <path d="M74 112 Q92 122 108 114 M112 114 Q128 122 146 112 M110 116 L110 140 M92 128 L128 128" stroke="#343a48" stroke-width="3" fill="none"/>
+      <path d="M56 106 Q34 116 30 142 L52 148 Q56 128 66 118 Z" fill="#eec39a"/>
+      <path d="M164 106 Q186 116 190 142 L168 148 Q164 128 154 118 Z" fill="#eec39a"/>
+      <path d="M38 122 Q48 118 54 126 M182 122 Q172 118 166 126" stroke="#c98f5f" stroke-width="2.6" fill="none"/>
+      <ellipse cx="36" cy="150" rx="11" ry="10" fill="#eec39a"/>
+      <ellipse cx="184" cy="150" rx="11" ry="10" fill="#eec39a"/>
+      <path d="M98 76 h24 v20 q-12 7 -24 0 Z" fill="#dfa878"/>
+      <path d="M78 38 Q110 26 142 38 L138 80 Q128 106 110 108 Q92 106 82 80 Z" fill="#f6d3ac"/>
+      <ellipse cx="95" cy="68" rx="8" ry="5.4" fill="#fff"/>
+      <ellipse cx="125" cy="68" rx="8" ry="5.4" fill="#fff"/>
+      <circle cx="96" cy="68" r="3.8" fill="#1e5e3a"/>
+      <circle cx="126" cy="68" r="3.8" fill="#1e5e3a"/>
+      <path d="M84 58 L105 63 M136 58 L115 63" stroke="#123d26" stroke-width="4.4" stroke-linecap="round"/>
+      <path d="M110 72 L106 85 Q110 88 114 86" stroke="#dfa878" stroke-width="2.5" fill="none"/>
+      <path d="M94 95 Q110 104 128 93" stroke="#7a3a4a" stroke-width="3.4" fill="none"/>
+      <path d="M70 58 Q62 18 96 10 Q130 3 148 28 Q154 44 148 62 L138 36 L128 56 L116 32 L104 54 L92 32 L82 56 L74 36 Z" fill="#1e4d33"/>
+      <path d="M70 58 L76 88 L84 58 M148 62 L142 88 L136 58" fill="#1e4d33"/>
+      <path d="M86 22 Q104 12 124 15" stroke="#3fae6a" stroke-width="3.2" fill="none"/>
+    </svg>`;
+  }
+  if (id === 'megumi') {
+    // Sea-urchin black hair, dark-blue high-collar uniform, hand-shadow
+    // gesture, divine dog + nue silhouettes in shadow behind.
+    return `<svg viewBox="0 0 220 190" role="img" aria-label="伏黑惠" class="portrait-megumi">
+      <defs><radialGradient id="mg-aura" cx="0.5" cy="0.45" r="0.7">
+        <stop offset="0" stop-color="#2a3a8a" stop-opacity="0.6"/>
+        <stop offset="1" stop-color="#2a3a8a" stop-opacity="0"/></radialGradient></defs>
+      <ellipse cx="110" cy="96" rx="108" ry="96" fill="url(#mg-aura)"/>
+      <g fill="#0e1428" opacity="0.92">
+        <path d="M6 168 Q14 132 44 126 L64 132 L58 150 L70 168 Z"/>
+        <path d="M16 130 L8 108 L30 120 M40 126 L40 102 L54 120" />
+        <circle cx="34" cy="140" r="3.4" fill="#ff4a4a"/>
+        <path d="M156 66 Q186 30 212 40 Q196 58 200 78 Q180 66 168 84 Q162 72 156 66 Z"/>
+        <circle cx="186" cy="54" r="3.2" fill="#ffd94d"/>
+      </g>
+      <path d="M42 190 L58 124 L88 112 L110 140 L132 112 L162 124 L178 190 Z" fill="#232c4e"/>
+      <path d="M88 112 L94 92 h32 l6 20 L110 140 Z" fill="#2e3a66"/>
+      <path d="M110 140 L110 190" stroke="#141a30" stroke-width="3.4"/>
+      <circle cx="110" cy="150" r="3.4" fill="#c9a24d"/>
+      <circle cx="110" cy="166" r="3.4" fill="#c9a24d"/>
+      <path d="M98 84 h24 v20 q-12 7 -24 0 Z" fill="#e3b184"/>
+      <path d="M79 40 Q110 28 141 40 L137 80 Q127 106 110 108 Q93 106 83 80 Z" fill="#f6d8b8"/>
+      <ellipse cx="95" cy="68" rx="7.6" ry="5" fill="#fff"/>
+      <ellipse cx="125" cy="68" rx="7.6" ry="5" fill="#fff"/>
+      <circle cx="95" cy="68" r="3.6" fill="#1c2a4a"/>
+      <circle cx="125" cy="68" r="3.6" fill="#1c2a4a"/>
+      <path d="M84 58 Q95 54 105 58 M115 58 Q125 54 136 58" stroke="#14161f" stroke-width="3.8" fill="none"/>
+      <path d="M110 72 L106 85 Q110 88 114 86" stroke="#e3b184" stroke-width="2.5" fill="none"/>
+      <path d="M98 96 Q110 99 122 95" stroke="#8a4a56" stroke-width="3" fill="none"/>
+      <path d="M68 60 L52 30 L76 42 L74 12 L94 34 L100 4 L112 30 L124 6 L132 34 L150 14 L146 42 L164 30 L150 58 L136 40 L110 34 L84 40 Z" fill="#14161f"/>
+      <path d="M84 28 L92 14 M112 24 L118 10 M132 28 L140 16" stroke="#3a4668" stroke-width="3" fill="none"/>
+      <g fill="#f6d8b8">
+        <ellipse cx="88" cy="162" rx="15" ry="11" transform="rotate(-18 88 162)"/>
+        <ellipse cx="130" cy="162" rx="15" ry="11" transform="rotate(18 130 162)"/>
+      </g>
+      <path d="M80 152 l14 12 M138 152 l-14 12 M96 148 l8 14 M124 148 l-8 14" stroke="#e3b184" stroke-width="3.4" stroke-linecap="round"/>
+      <ellipse cx="110" cy="182" rx="52" ry="8" fill="#0e1428" opacity="0.8"/>
+    </svg>`;
+  }
+  if (id === 'nobara') {
+    // Orange-brown short hair, dark-blue uniform + skirt, black belt,
+    // hammer raised, nails + straw doll.
+    return `<svg viewBox="0 0 220 190" role="img" aria-label="钉崎野蔷薇" class="portrait-nobara">
+      <defs><radialGradient id="nb-aura" cx="0.5" cy="0.42" r="0.68">
+        <stop offset="0" stop-color="#ff8a4a" stop-opacity="0.5"/>
+        <stop offset="1" stop-color="#ff8a4a" stop-opacity="0"/></radialGradient></defs>
+      <ellipse cx="110" cy="94" rx="106" ry="94" fill="url(#nb-aura)"/>
+      <path d="M52 190 L64 146 L156 146 L168 190 Z" fill="#232c4e"/>
+      <path d="M78 150 L74 188 M110 150 L110 190 M142 150 L146 188" stroke="#141a30" stroke-width="3.4"/>
+      <rect x="60" y="136" width="100" height="11" fill="#14161c"/>
+      <rect x="99" y="136" width="22" height="11" fill="#c9a24d"/>
+      <path d="M50 140 L62 104 Q68 90 94 88 L126 88 Q152 90 158 104 L170 140 Z" fill="#2a3460"/>
+      <path d="M88 88 L110 112 L132 88 L124 104 L110 120 L96 104 Z" fill="#1c2447"/>
+      <circle cx="110" cy="126" r="3.4" fill="#c9a24d"/>
+      <path d="M158 104 Q188 92 196 64 L178 54 Q168 80 148 92 Z" fill="#2a3460"/>
+      <ellipse cx="190" cy="56" rx="11" ry="10" fill="#f6d3ac"/>
+      <path d="M190 56 L206 14" stroke="#8a5a34" stroke-width="8" stroke-linecap="round"/>
+      <rect x="188" y="2" width="34" height="18" rx="4" fill="#5a6474" transform="rotate(18 205 11)"/>
+      <path d="M62 104 Q38 118 36 144 L58 148 Q60 126 70 116 Z" fill="#2a3460"/>
+      <ellipse cx="44" cy="152" rx="11" ry="10" fill="#f6d3ac"/>
+      <g stroke="#c8ccd4" stroke-width="3.4" stroke-linecap="round">
+        <path d="M30 128 l-12 -18 M40 124 l-6 -20 M50 124 l2 -20"/>
+      </g>
+      <g fill="#ff8a4a"><circle cx="17" cy="107" r="3.4"/><circle cx="33" cy="101" r="3.4"/><circle cx="53" cy="101" r="3.4"/></g>
+      <path d="M98 76 h24 v20 q-12 7 -24 0 Z" fill="#e8b184"/>
+      <path d="M79 38 Q110 26 141 38 L137 79 Q127 105 110 107 Q93 105 83 79 Z" fill="#ffe0c2"/>
+      <ellipse cx="95" cy="67" rx="8" ry="5.6" fill="#fff"/>
+      <ellipse cx="125" cy="67" rx="8" ry="5.6" fill="#fff"/>
+      <circle cx="95" cy="67" r="3.9" fill="#7a3a1e"/>
+      <circle cx="125" cy="67" r="3.9" fill="#7a3a1e"/>
+      <path d="M84 57 L105 62 M136 57 L115 62" stroke="#5e2a14" stroke-width="4" stroke-linecap="round"/>
+      <path d="M110 71 L106 84 Q110 87 114 85" stroke="#e8b184" stroke-width="2.5" fill="none"/>
+      <path d="M92 94 Q110 105 130 92" stroke="#a83a4a" stroke-width="3.6" fill="none"/>
+      <path d="M70 62 Q62 20 98 11 Q134 4 150 30 Q156 48 148 70 L138 40 L126 62 L114 36 L100 60 L88 36 L78 62 Z" fill="#c45e2a"/>
+      <path d="M70 62 L78 96 L86 62 M148 70 L140 96 L134 62" fill="#c45e2a"/>
+      <path d="M86 24 Q106 13 128 17" stroke="#ff9a5e" stroke-width="3.4" fill="none"/>
+      <g><circle cx="176" cy="158" r="11" fill="#d8b878"/>
+      <path d="M176 169 l0 18 M162 176 l28 0" stroke="#b8944e" stroke-width="6" stroke-linecap="round"/>
+      <path d="M170 156 l5 5 M175 156 l-5 5 M182 156 l5 5 M187 156 l-5 5" stroke="#5e3a1e" stroke-width="2.4"/></g>
+    </svg>`;
+  }
+  if (id === 'yuki') {
+    // Long blond hair, black sleeveless high-collar, jeans, jacket over
+    // shoulder, spherical Garuda shikigami beside her.
+    return `<svg viewBox="0 0 220 190" role="img" aria-label="九十九由基" class="portrait-yuki">
+      <defs><radialGradient id="yk-aura" cx="0.5" cy="0.42" r="0.68">
+        <stop offset="0" stop-color="#ffd94d" stop-opacity="0.5"/>
+        <stop offset="1" stop-color="#ffd94d" stop-opacity="0"/></radialGradient></defs>
+      <ellipse cx="110" cy="94" rx="106" ry="94" fill="url(#yk-aura)"/>
+      <path d="M58 34 Q44 110 54 190 L84 190 Q74 110 82 44 Z" fill="#e8c85e"/>
+      <path d="M162 34 Q176 110 166 190 L136 190 Q146 110 138 44 Z" fill="#dcb84a"/>
+      <path d="M58 190 L66 146 L154 146 L162 190 Z" fill="#2a4a7a"/>
+      <path d="M110 150 L110 190 M76 156 L84 186 M144 156 L136 186" stroke="#1c3458" stroke-width="3.4"/>
+      <path d="M52 148 L62 104 Q68 90 94 88 L126 88 Q152 90 158 104 L168 148 Z" fill="#14161c"/>
+      <path d="M88 88 L96 74 h28 l8 14 L110 100 Z" fill="#1e2129"/>
+      <path d="M40 96 Q58 84 76 90 L70 150 L46 156 Z" fill="#23262e"/>
+      <path d="M62 104 Q38 116 34 142 L56 148 Q60 126 70 116 Z" fill="#f0c8a0"/>
+      <ellipse cx="42" cy="150" rx="11" ry="10" fill="#f0c8a0"/>
+      <path d="M158 104 Q182 116 186 140 L164 146 Q160 124 150 116 Z" fill="#f0c8a0"/>
+      <ellipse cx="178" cy="148" rx="11" ry="10" fill="#f0c8a0"/>
+      <path d="M98 76 h24 v20 q-12 7 -24 0 Z" fill="#e3aa7e"/>
+      <path d="M79 38 Q110 26 141 38 L137 79 Q127 105 110 107 Q93 105 83 79 Z" fill="#ffe3c4"/>
+      <ellipse cx="95" cy="67" rx="8" ry="5.4" fill="#fff"/>
+      <ellipse cx="125" cy="67" rx="8" ry="5.4" fill="#fff"/>
+      <circle cx="95" cy="67" r="3.8" fill="#5e4a1e"/>
+      <circle cx="125" cy="67" r="3.8" fill="#5e4a1e"/>
+      <path d="M84 57 Q95 53 105 57 M115 57 Q125 53 136 57" stroke="#8a6a1e" stroke-width="3.8" fill="none"/>
+      <path d="M110 71 L106 84 Q110 87 114 85" stroke="#e3aa7e" stroke-width="2.5" fill="none"/>
+      <path d="M92 94 Q110 105 129 93" stroke="#a84a56" stroke-width="3.6" fill="none"/>
+      <path d="M68 64 Q60 18 98 10 Q136 3 152 30 Q158 50 150 72 L140 38 Q122 24 98 30 Q76 36 68 64 Z" fill="#f2d06e"/>
+      <path d="M82 26 Q104 14 128 18" stroke="#ffe89a" stroke-width="3.4" fill="none"/>
+      <g><circle cx="186" cy="52" r="24" fill="#d8cdb4"/>
+      <path d="M164 40 Q186 28 208 40 M162 62 Q186 76 210 62" stroke="#a89a7a" stroke-width="3.4" fill="none"/>
+      <circle cx="178" cy="50" r="3.4" fill="#2a2118"/>
+      <circle cx="194" cy="50" r="3.4" fill="#2a2118"/>
+      <path d="M178 62 Q186 67 195 61" stroke="#5e4a2a" stroke-width="3" fill="none"/>
+      <path d="M186 28 q-4 -14 6 -20 M172 32 q-12 -8 -10 -20 M200 32 q12 -8 10 -20" stroke="#e8dcc0" stroke-width="5" fill="none" stroke-linecap="round"/></g>
+    </svg>`;
+  }
   if (id === 'sukuna') {
     return `<svg viewBox="0 0 220 190" role="img" aria-label="两面宿傩">
       <defs>

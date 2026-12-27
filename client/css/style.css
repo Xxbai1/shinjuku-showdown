@@ -708,7 +708,14 @@ body.in-battle main { max-width: none; padding: 0; }
 .faction-btn { padding: 6px 14px; font-weight: 800; cursor: pointer; color: inherit;
   background: rgba(10,10,22,.72); border: 2.5px solid #0a0a12; box-shadow: 3px 3px 0 rgba(0,0,0,.45); }
 .faction-btn.is-active { background: #fff; color: #0a0a12; }
-.character-grid { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+/* 13-fighter roster: denser cards so everyone fits without endless scroll */
+.character-grid { grid-template-columns: repeat(auto-fit, minmax(205px, 1fr)); gap: 12px; }
+.character-art { height: 150px; }
+.character-art svg { height: 150px; }
+.character-body { padding: 14px; }
+.character-body h4 { font-size: 22px; }
+.character-desc { min-height: 66px; font-size: 13.5px; }
+@media (max-width: 720px) { .character-grid { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); } .character-desc { min-height: 0; } }
 
 /* ===== Victory settlement: per-winner theme (vars set from victory.js) ===== */
 .battle-end {

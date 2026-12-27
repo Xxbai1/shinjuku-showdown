@@ -121,13 +121,33 @@ class Fighter {
     this.huntTicks = 0; // 甚尔术师狩猎剩余 (G, 每局一次12秒)
     this.soulWoundTicks = 0; // 释魂刀灵魂创伤 DoT 剩余
     this.soulWoundFrom = null;
+    // v2.28 newcomers
+    this.ratioCharge = 0; // 七海暴击充能 0-100+
+    this.overtimeMarks = 0; // 身上的加班标记 (victim-side)
+    this.pendingRatioBonus = 0; // 第三下暴击待黑闪翻倍的额外伤
+    this.pendingRatioSlot = null;
+    this.nanamiFormTicks = 0;
+    this.makiFormTicks = 0;
+    this.makiCounterTicks = 0;
+    this.counterSwingKey = '';
+    this.soulScarTicks = 0; this.soulScarFrom = null;
+    this.megumiShadowTicks = 0;
+    this.nailMarks = 0; this.nailMarkOwner = null; // 咒钉印记 (victim-side)
+    this.nobaraFormTicks = 0;
+    this.yukiFormTicks = 0;
   }
 
   /** 术师狩猎 active (Toji G): faster normals via attackFor hunt. */
   get huntActive() { return this.huntTicks > 0; }
+  /** Form attack-speed (attackFor hunt factor): Toji hunt / Nanami
+   *  overtime / Maki asura / Nobara array share the 0.82 frame scale. */
+  get attackSpeedActive() {
+    return this.huntTicks > 0 || this.nanamiFormTicks > 0
+      || this.makiFormTicks > 0 || this.nobaraFormTicks > 0;
+  }
 
   /** 天与咒缚: domains cannot detect Toji at all. */
-  get domainImmune() { return this.characterId === 'toji'; }
+  get domainImmune() { return this.characterId === 'toji' || this.characterId === 'maki'; }
 
   get awakeningActive() {
     return this.awakeningTicks > 0;
@@ -185,7 +205,9 @@ class BattleSimulation {
     this.projectileSeq = 0;
     this.domain = null; // { ownerSlot, def, remainingTicks, nextTickIn }
     this.voidZones = []; // 茈残留虚无区域 {ownerSlot,x,radius,remainingTicks,nextTickIn}
-    this.pendingSlashes = []; // 捌五斩分时斩入 {ownerSlot,targetSlot,remaining,interval,perSlash,markPer}
+    this.pendingSlashes = [];
+    this.pendingResonance = []; // 钉崎奥义连续灵魂伤害
+    this.blackHole = null; // 九十九黑洞 {ownerSlot,x,y,ticks} // 捌五斩分时斩入 {ownerSlot,targetSlot,remaining,interval,perSlash,markPer}
     this.webZones = []; // 蜘蛛之网残留斩网 {ownerSlot,x,radius,remainingTicks}
     this.summons = []; // 分身/改造人/咒灵 {id,ownerSlot,kind,spiritType,x,y,hp,maxHp,lifeTicks,attackCd}
     this.summonSeq = 0;
@@ -438,6 +460,17 @@ class BattleSimulation {
               && defender.hp > 0) {
               this.#guardBreak(fighter, defender, ev.x, ev.y, 'blackflash');
             }
+            // 七海: 黑闪时机打中 -> 第三下暴击额外伤翻倍.
+            if (fighter.characterId === 'nanami' && fighter.pendingRatioBonus > 0
+              && fighter.pendingRatioSlot === defender.slot && defender.hp > 0) {
+              const extra = Math.min(fighter.pendingRatioBonus, defender.hp);
+              defender.hp -= extra;
+              fighter.record.damageDealt += extra;
+              defender.record.damageTaken += extra;
+              this.pendingIntroEvents.push({ type: 'ratio-double', slot: fighter.slot,
+                defenderSlot: defender.slot, bonus: extra, x: ev.x, y: ev.y });
+            }
+            fighter.pendingRatioBonus = 0; fighter.pendingRatioSlot = null;
             if (this.yujiFated && fighter.characterId === 'yuji' && ev.chain >= 3) {
               this.events.push({
                 type: 'fated-black-flash', slot: fighter.slot,
@@ -446,6 +479,7 @@ class BattleSimulation {
             }
           } else {
             fighter.status.remove('black-flash-stack');
+            fighter.pendingRatioBonus = 0; fighter.pendingRatioSlot = null;
           }
           this.pendingIntroEvents.push(ev);
           if (defender.hp <= 0 && this.phase === 'fight') {
@@ -585,6 +619,7 @@ class BattleSimulation {
       const ev = BlackFlashSystem.tick(fighter, this.tickCount);
       if (ev) {
         fighter.status.remove('black-flash-stack');
+        fighter.pendingRatioBonus = 0; fighter.pendingRatioSlot = null;
         this.events.push(ev);
       }
       fighter.status.tick();
@@ -610,6 +645,8 @@ class BattleSimulation {
     this.#updateProjectiles();
     this.#updateVoidZones();
     this.#updatePendingSlashes();
+    this.#updatePendingResonance();
+    this.#updateBlackHole();
     this.#updateWebZones();
     this.#updateSummons();
     this.#updateLavaPools();
@@ -706,6 +743,45 @@ class BattleSimulation {
       fighter.huntTicks -= 1;
       if (!fighter.huntTicks) fighter.status.remove('toji-hunt');
     }
+    if (fighter.nanamiFormTicks > 0) {
+      fighter.nanamiFormTicks -= 1;
+      if (!fighter.nanamiFormTicks) fighter.status.remove('nanami-overtime');
+    }
+    if (fighter.makiFormTicks > 0) {
+      fighter.makiFormTicks -= 1;
+      if (!fighter.makiFormTicks) fighter.status.remove('maki-asura');
+    }
+    if (fighter.nobaraFormTicks > 0) {
+      fighter.nobaraFormTicks -= 1;
+      if (!fighter.nobaraFormTicks) fighter.status.remove('nobara-array');
+    }
+    if (fighter.yukiFormTicks > 0) {
+      fighter.yukiFormTicks -= 1;
+      if (!fighter.yukiFormTicks) fighter.status.remove('yuki-limit');
+    }
+    if (fighter.makiCounterTicks > 0) {
+      fighter.makiCounterTicks -= 1;
+      if (!fighter.makiCounterTicks) fighter.status.remove('maki-counter');
+    }
+    if (fighter.megumiShadowTicks > 0) {
+      fighter.megumiShadowTicks -= 1;
+      if (!fighter.megumiShadowTicks) fighter.status.remove('shadow-garden');
+    }
+    // 斩魂绝灭灵魂创伤: 7 dmg/0.5s for 8s, lethal, heal-cut while active.
+    if (fighter.soulScarTicks > 0 && this.phase === 'fight' && fighter.hp > 0) {
+      fighter.soulScarTicks -= 1;
+      if (fighter.soulScarTicks % 30 === 0) {
+        const dmg = Math.min(7, fighter.hp);
+        fighter.hp -= dmg;
+        fighter.record.damageTaken += dmg;
+        const from = this.fighters[fighter.soulScarFrom - 1];
+        if (from) from.record.damageDealt += dmg;
+        this.events.push({ type: 'soul-scar', slot: fighter.slot,
+          x: fighter.x, y: fighter.y - 96, damage: dmg });
+        if (fighter.hp <= 0) this.#onFighterDown(from || null, fighter);
+      }
+      if (fighter.soulScarTicks <= 0) fighter.status.remove('soul-scar');
+    }
     if (fighter.infinityTicks > 0) fighter.infinityTicks -= 1;
     if (fighter.focusTicks > 0) fighter.focusTicks -= 1;
     if (fighter.gravityTicks > 0) { fighter.gravityTicks -= 1; if (!fighter.gravityTicks) fighter.gravityState = null; }
@@ -745,7 +821,7 @@ class BattleSimulation {
     }
     // Sukuna passive: Reverse Cursed Technique regeneration.
     // Server-only, very slow, capped at max HP, stops on death.
-    const regenPerSecond = (fighter.stats.passiveRegenHpPerSecond || 0)
+    const regenPerSecond = (fighter.stats.passiveRegenHpPerSecond || 0) * (fighter.soulScarTicks > 0 ? 0.5 : 1)
       * (fighter.awakeningActive && fighter.awakeningDef
         ? (fighter.awakeningDef.passiveRegenScale || 1) : 1);
     fighter.passiveRegenActive = regenPerSecond > 0
@@ -781,7 +857,7 @@ class BattleSimulation {
   #expireStates(fighter) {
     const { state, stateTick } = fighter.fsm;
     if (state === 'attack' && fighter.attackId) {
-      if (stateTick >= attackTotalTicks(attackFor(fighter.characterId, fighter.attackId, fighter.huntActive))) {
+      if (stateTick >= attackTotalTicks(attackFor(fighter.characterId, fighter.attackId, fighter.attackSpeedActive))) {
         fighter.attackId = null;
         fighter.fsm.transition(fighter.grounded ? 'idle' : 'jump');
       }
@@ -904,7 +980,7 @@ class BattleSimulation {
 
     // --- Cancels out of an attack ---
     if (state === 'attack' && fighter.attackId) {
-      const attack = attackFor(fighter.characterId, fighter.attackId, fighter.huntActive);
+      const attack = attackFor(fighter.characterId, fighter.attackId, fighter.attackSpeedActive);
       const t = fighter.fsm.stateTick;
       const cancelOpen = fighter.hitConfirmed
         ? t >= attack.cancelFrom
@@ -996,7 +1072,7 @@ class BattleSimulation {
       if (!fighter.doubleJumpUsed) {
         fighter.doubleJumpUsed = true;
         fighter.vy = FIGHTER.jumpVelocity * 0.92
-          * (fighter.characterId === 'toji' ? 1.12 : 1); // 天与咒缚跳跃
+          * (['toji', 'maki'].includes(fighter.characterId) ? 1.12 : 1); // 天与咒缚跳跃
         const dir = fighter.input.left ? -1 : fighter.input.right ? 1 : 0;
         if (dir) fighter.vx = dir * FIGHTER.airSpeed;
         this.events.push({ type: 'double-jump', slot: fighter.slot, x: fighter.x, y: fighter.y });
@@ -1060,21 +1136,23 @@ class BattleSimulation {
       type: 'shunpo', slot: fighter.slot, fromX, x: fighter.x, y: fighter.y, dir,
       characterId: fighter.characterId,
     });
+    this.#maybeArmCounter(fighter, 'shunpo');
     return true;
   }
 
   #startSubstitution(fighter, opponent) {
     if (fighter.substitutionCooldown > 0 || !opponent) return false;
-    // 甚尔无影闪身: cheaper stamina, shorter CD, longer invuln.
-    const toji = fighter.characterId === 'toji';
-    const cost = toji ? 18 : 25;
-    const invuln = toji ? 60 : 48; // 甚尔约1秒
+    // 甚尔/真希无影闪身·无息残影: cheaper, shorter CD, longer invuln.
+    // 惠脱兔 20蓝/6秒; 钉崎稻草替身通用价.
+    const toji = ['toji', 'maki'].includes(fighter.characterId);
+    const cost = toji ? 18 : fighter.characterId === 'megumi' ? 20 : 25;
+    const invuln = toji ? 60 : fighter.characterId === 'megumi' ? 54 : 48;
     if (!fighter.energy.canSpend(cost)) {
       this.events.push({ type: 'skill-denied', slot: fighter.slot, kind: 'substitution', reason: 'energy' });
       return false;
     }
     fighter.energy.spend(cost);
-    fighter.substitutionCooldown = toji ? 300 : 420; // 甚尔5s / 通用7s
+    fighter.substitutionCooldown = toji ? 300 : fighter.characterId === 'megumi' ? 360 : 420;
     const fromX = fighter.x; const fromY = fighter.y;
     fighter.x = Math.max(ARENA.minX, Math.min(ARENA.maxX, opponent.x - opponent.facing * (toji ? 80 : 95)));
     fighter.y = opponent.y;
@@ -1094,8 +1172,54 @@ class BattleSimulation {
     opponent.combo.reset();
     this.events.push({ type: 'substitution', slot: fighter.slot, fromX, fromY,
       x: fighter.x, y: fighter.y, characterId: fighter.characterId, invulnTicks: invuln });
+    this.#maybeArmCounter(fighter, 'substitution');
+    if (fighter.characterId === 'megumi') {
+      // 脱兔: a burst of rabbits floods the vacated spot, covering sight.
+      for (let i = 0; i < 10; i += 1) {
+        const rx = fromX + (i - 4.5) * 34;
+        this.#spawnSummon(fighter, 'rabbits', rx, 1, 110, null,
+          { y: opponent.y, attackCd: 9999 });
+      }
+      this.events.push({ type: 'rabbit-swarm', slot: fighter.slot, x: fromX, y: fromY });
+    }
+    if (fighter.characterId === 'yuki') {
+      // 凰轮护身: Garuda bursts out, knocking everyone around away.
+      this.events.push({ type: 'garuda-guard', slot: fighter.slot,
+        x: fighter.x, y: fighter.y });
+      for (const foe of this.enemiesOf(fighter)) {
+        if (foe.hp <= 0 || Math.abs(foe.x - fighter.x) > 270
+          || Math.abs(foe.y - fighter.y) > 200) continue;
+        const blockedG = CombatSystem.isBlocking(foe, fighter);
+        this.#applyDamage(fighter, foe, { id: 'yuki-garuda-guard',
+          damage: 90, hitstun: 30, blockstun: 15, knockback: 13, launch: -8 },
+          blockedG, { source: 'melee-skill',
+            dir: foe.x >= fighter.x ? 1 : -1, x: foe.x, y: foe.y - 90 });
+      }
+    }
+    if (fighter.characterId === 'nobara') {
+      // 稻草替身: a straw doll stays behind and bursts after 1.5s.
+      this.#spawnSummon(fighter, 'straw-doll', fromX, 1, 90, null,
+        { y: fromY, attackCd: 9999 });
+      this.events.push({ type: 'straw-doll-leave', slot: fighter.slot, x: fromX, y: fromY });
+    }
     return true;
   }
+  /** 真希修罗之境: a successful dodge arms the counter strike. */
+  #maybeArmCounter(fighter, how) {
+    if (fighter.characterId !== 'maki' || fighter.makiFormTicks <= 0) return;
+    const foe = this.nearestEnemy(fighter);
+    const threatened = foe && foe.hp > 0
+      && (['attack', 'skill'].includes(foe.fsm.state)
+        && Math.abs(foe.x - fighter.x) < 460
+        || this.projectiles.some((pr) => pr.ownerSlot !== fighter.slot
+          && Math.abs(pr.x - fighter.x) < 300));
+    if (!threatened && how !== 'evaded-hit') return;
+    fighter.makiCounterTicks = 180;
+    fighter.status.add('maki-counter', { durationTicks: 180 });
+    this.events.push({ type: 'maki-counter-arm', slot: fighter.slot,
+      x: fighter.x, y: fighter.y - 120, how });
+  }
+
   #startParry(fighter) {
     const attacker = this.fighters[fighter.parryAttackerSlot - 1];
     fighter.parryWindowTicks = 0;
@@ -1165,7 +1289,7 @@ class BattleSimulation {
   #startJump(fighter) {
     fighter.attackId = null;
     fighter.vy = FIGHTER.jumpVelocity
-      * (fighter.characterId === 'toji' ? 1.12 : 1); // 天与咒缚跳跃
+      * (['toji', 'maki'].includes(fighter.characterId) ? 1.12 : 1); // 天与咒缚跳跃
     const dir = fighter.input.left ? -1 : fighter.input.right ? 1 : 0;
     fighter.vx = dir * FIGHTER.airSpeed;
     fighter.fsm.transition('jump');
@@ -1183,7 +1307,7 @@ class BattleSimulation {
 
   #startAttack(fighter, attackId) {
     this.#endSubstitutionInvuln(fighter);
-    const attack = attackFor(fighter.characterId, attackId, fighter.huntActive);
+    const attack = attackFor(fighter.characterId, attackId, fighter.attackSpeedActive);
     fighter.attackId = attackId;
     fighter.hasHit = false;
     fighter.hitConfirmed = false;
@@ -1218,14 +1342,14 @@ class BattleSimulation {
       } else if (state === 'jump') {
         const dir = fighter.input.left ? -1 : fighter.input.right ? 1 : 0;
         const target = dir * FIGHTER.airSpeed
-          * (fighter.characterId === 'toji' ? 1.1 : 1);
+          * (['toji', 'maki'].includes(fighter.characterId) ? 1.1 : 1);
         fighter.vx += Math.sign(target - fighter.vx)
           * Math.min(Math.abs(target - fighter.vx), 0.55);
       } else if (state === 'dash') {
         fighter.vx = fighter.dashDir * FIGHTER.dashSpeed;
         if (!fighter.grounded) fighter.vy = Math.min(fighter.vy, 0.6);
       } else if (state === 'attack') {
-        const attack = attackFor(fighter.characterId, fighter.attackId, fighter.huntActive);
+        const attack = attackFor(fighter.characterId, fighter.attackId, fighter.attackSpeedActive);
         const t = fighter.fsm.stateTick;
         if (fighter.grounded) {
           fighter.vx = t < attack.startup + attack.active
@@ -1240,6 +1364,9 @@ class BattleSimulation {
           // Rooted charge (Yuta H): no drift, no fall, inputs ignored.
           fighter.vx = 0;
           fighter.vy = 0;
+        } else if (def.id === 'maki-sky-step' && !fighter.grounded) {
+          fighter.vx = fighter.facing * 12;
+          fighter.vy = Math.min(fighter.vy + 0.4, 11); // 踏行俯冲
         } else if (def.id === 'sukuna-spiderweb' && !fighter.grounded) {
           fighter.vx = fighter.facing * 5.5;
           fighter.vy = Math.max(fighter.vy, 12); // diving slash
@@ -1346,7 +1473,7 @@ class BattleSimulation {
       this.events.push({ type: 'knockdown', slot: fighter.slot, x: fighter.x, y: fighter.y });
     } else if (state === 'jump' || state === 'dash') {
       fighter.fsm.transition('idle');
-    } else if (state === 'attack' && fighter.attackId && attackFor(fighter.characterId, fighter.attackId, fighter.huntActive).air) {
+    } else if (state === 'attack' && fighter.attackId && attackFor(fighter.characterId, fighter.attackId, fighter.attackSpeedActive).air) {
       fighter.attackId = null;
       fighter.fsm.transition('idle');
     } else if (state === 'skill') {
@@ -1403,18 +1530,34 @@ class BattleSimulation {
         fighter.dashInvuln = false;
       }
     }
+    // 真希修罗之境: an attack that would have connected but passes
+    // through her i-frames counts as a successful dodge -> counter.
+    for (const maki of this.fighters) {
+      if (maki.characterId !== 'maki' || maki.makiFormTicks <= 0 || maki.hp <= 0) continue;
+      if (!(maki.invulnTicks > 0 || maki.dashInvuln || maki.skillInvuln
+        || maki.substitutionInvulnTicks > 0)) continue;
+      for (const foe of this.enemiesOf(maki)) {
+        if (!['attack', 'skill'].includes(foe.fsm.state)) continue;
+        const key = `${foe.slot}:${foe.attackId || foe.skillId}:${this.tickCount - foe.fsm.stateTick}`;
+        if (maki.counterSwingKey === key) continue;
+        if (Math.abs(foe.x - maki.x) < 230 && Math.abs(foe.y - maki.y) < 170) {
+          maki.counterSwingKey = key;
+          this.#maybeArmCounter(maki, 'evaded-hit');
+        }
+      }
+    }
     const hits = CombatSystem.detectHits(this.fighters)
       .filter((hit) => !hit.defender.dashInvuln && !hit.defender.skillInvuln);
     for (const hit of hits) this.#applyHit(hit);
     // Normals can beat down summons.
     for (const attacker of this.fighters) {
       if (attacker.fsm.state !== 'attack' || !attacker.attackId) continue;
-      const atk = attackFor(attacker.characterId, attacker.attackId, attacker.huntActive);
+      const atk = attackFor(attacker.characterId, attacker.attackId, attacker.attackSpeedActive);
       const t = attacker.fsm.stateTick;
       const reach = attacker.characterId === 'mahito' && attacker.mahitoFormTicks > 0 ? 150 : 105;
       if (t < atk.startup || t > atk.startup + atk.active) continue;
-      const sm = this.summons.find((m) => m.ownerSlot !== attacker.slot
-        && this.fighters[m.ownerSlot - 1]?.teamKey !== attacker.teamKey
+      const sm = this.summons.find((m) => (m.hostileAll || (m.ownerSlot !== attacker.slot
+        && this.fighters[m.ownerSlot - 1]?.teamKey !== attacker.teamKey))
         && Math.abs(m.x - (attacker.x + attacker.facing * 60)) < reach
         && Math.abs(m.y - attacker.y) < 150);
       if (sm && attacker.summonHitTick !== this.tickCount) {
@@ -1425,7 +1568,7 @@ class BattleSimulation {
     // Normals beat on interactives (barrels/signs/car), once per swing.
     for (const attacker of this.fighters) {
       if (attacker.fsm.state !== 'attack' || !attacker.attackId || attacker.propHitDone) continue;
-      const atk = attackFor(attacker.characterId, attacker.attackId, attacker.huntActive);
+      const atk = attackFor(attacker.characterId, attacker.attackId, attacker.attackSpeedActive);
       const t = attacker.fsm.stateTick;
       if (t < atk.startup || t > atk.startup + atk.active) continue;
       const hx = attacker.x + attacker.facing * atk.hitbox.x;
@@ -1537,6 +1680,12 @@ class BattleSimulation {
       // Blocking builds posture fast; full posture = guard break.
       this.#addPosture(attacker, defender,
         Math.min(45, 4 + (attack.damage || 0) * 0.085), impactX, impactY);
+      // 星怒重拳强制破防 / 极限输出普攻破防.
+      if (defender.hp > 0 && (attack.guardBreak
+        || (attacker.characterId === 'yuki' && attacker.yukiFormTicks > 0
+          && source === 'normal'))) {
+        this.#guardBreak(attacker, defender, impactX, impactY, 'star-rage');
+      }
       if (attack.kind === 'ultimate') {
         this.#scheduleUltimateStages(attacker, defender, attack, true);
       }
@@ -1546,6 +1695,28 @@ class BattleSimulation {
         defender.soulWoundFrom = attacker.slot;
         defender.status.add('soul-wound', { durationTicks: 240 });
         this.events.push({ type: 'soul-wound-apply', slot: defender.slot,
+          attackerSlot: attacker.slot, x: impactX, y: impactY });
+      }
+      // 七海U/钉崎命中积标记: blocked contact still plants them.
+      if (attack.id === 'nanami-blunt-sweep' && defender.hp > 0) {
+        defender.overtimeMarks = Math.min(5, defender.overtimeMarks + 1);
+        defender.status.setStacks('overtime-mark', defender.overtimeMarks, 900);
+        defender.status.add('ratio-line', { durationTicks: 240 });
+      }
+      if (attacker.characterId === 'nobara' && defender.hp > 0
+        && ['normal', 'melee-skill', 'projectile'].includes(source)
+        && !String(attack.id || '').startsWith('nobara-hairpin')
+        && !String(attack.id || '').startsWith('nobara-resonance')
+        && !String(attack.id || '').startsWith('nobara-ult')) {
+        const cap = attacker.nobaraFormTicks > 0 ? 8 : 5;
+        defender.nailMarks = Math.min(cap, defender.nailMarks + 1);
+        defender.nailMarkOwner = attacker.slot;
+        defender.status.setStacks('nail-mark', defender.nailMarks, 1200);
+      }
+      if (attack.id === 'maki-soul-annihilation' && defender.hp > 0) {
+        defender.soulScarTicks = 480; defender.soulScarFrom = attacker.slot;
+        defender.status.add('soul-scar', { durationTicks: 480 });
+        this.events.push({ type: 'soul-scar-apply', slot: defender.slot,
           attackerSlot: attacker.slot, x: impactX, y: impactY });
       }
       // Blocked normals still count toward the Black Flash cycle, so
@@ -1567,14 +1738,54 @@ class BattleSimulation {
     const awakeningScale = attacker.awakeningActive && attacker.awakeningDef
       ? (attacker.awakeningDef.damageScale || 1) : 1;
     const truePart = attack.trueDamage || 0;
-    const scaled = Math.round(
+    const comboScale = attack.noComboScale ? 1 : attacker.combo.scalingForNextHit();
+    let scaled = Math.round(
       Math.max(0, attack.damage - truePart) * attacker.stats.damageScale
-      * awakeningScale * attacker.combo.scalingForNextHit()
+      * awakeningScale * comboScale
       * attacker.status.modifier('attack')
       * defender.status.modifier('defense'),
     ) + Math.round(truePart * attacker.stats.damageScale * awakeningScale
-      * attacker.combo.scalingForNextHit()
+      * comboScale
       * attacker.status.modifier('attack')); // true part ignores defense
+    // 七海十划咒法: deterministic ratio crit. Eligible unblocked hits
+    // build charge; 3rd normal of the BF cycle always crits; marks
+    // are consumed on crit. Ultimates/domains never roll crits.
+    let ratioCrit = null;
+    if (attacker.characterId === 'nanami' && defender.hp > 0
+      && ['normal', 'melee-skill', 'projectile'].includes(source)
+      && attack.kind !== 'ultimate') {
+      const guaranteed = source === 'normal' && attacker.blackFlash.hits === 2;
+      const gain = 22 + defender.overtimeMarks * 6
+        + (attacker.nanamiFormTicks > 0 ? 35 : 0);
+      attacker.ratioCharge += gain;
+      defender.status.add('ratio-line', { durationTicks: 240 });
+      if (guaranteed || attacker.ratioCharge >= 100) {
+        const marks = defender.overtimeMarks;
+        const bonus = Math.round(scaled * 0.45) + marks * 12;
+        scaled += bonus;
+        attacker.ratioCharge = guaranteed ? 0 : attacker.ratioCharge - 100;
+        defender.overtimeMarks = 0;
+        defender.status.remove('overtime-mark');
+        ratioCrit = { bonus, marks, guaranteed };
+        if (guaranteed) {
+          attacker.pendingRatioBonus = bonus;
+          attacker.pendingRatioSlot = defender.slot;
+        }
+        this.events.push({ type: 'ratio-crit', slot: attacker.slot,
+          defenderSlot: defender.slot, bonus, marks, guaranteed,
+          x: impactX, y: impactY });
+      }
+    }
+    // 真希反击: armed counter is consumed by the next clean hit.
+    let counterHit = false;
+    if (attacker.characterId === 'maki' && attacker.makiCounterTicks > 0
+      && ['normal', 'melee-skill', 'projectile'].includes(source)) {
+      counterHit = true;
+      attacker.makiCounterTicks = 0;
+      attacker.status.remove('maki-counter');
+      this.events.push({ type: 'maki-counter-hit', slot: attacker.slot,
+        defenderSlot: defender.slot, x: impactX, y: impactY });
+    }
     defender.hp = Math.max(0, defender.hp - scaled);
     attacker.record.damageDealt += scaled;
     defender.record.damageTaken += scaled;
@@ -1751,6 +1962,46 @@ class BattleSimulation {
       this.events.push({ type: 'toji-chain-pull', slot: attacker.slot,
         defenderSlot: defender.slot, fromX, x: defender.x, y: defender.y - 90 });
     }
+    // 七海U积加班标记 (after crit consumption, so U re-plants one).
+    if (attack.id === 'nanami-blunt-sweep' && defender.hp > 0) {
+      defender.overtimeMarks = Math.min(5, defender.overtimeMarks + 1);
+      defender.status.setStacks('overtime-mark', defender.overtimeMarks, 900);
+    }
+    // 七海L领带束缚: pull to front + root (接暴击).
+    if (attack.id === 'nanami-tie-bind' && defender.hp > 0 && attacker !== defender) {
+      const fromX = defender.x;
+      defender.x = Math.max(ARENA.minX, Math.min(ARENA.maxX,
+        attacker.x + attacker.facing * 92));
+      defender.vx = 0;
+      if (defender.grounded && !armored) {
+        defender.stunTicks = Math.max(defender.stunTicks, attack.rootTicks || 48);
+        defender.fsm.transition('hitstun');
+      }
+      this.events.push({ type: 'nanami-tie-pull', slot: attacker.slot,
+        defenderSlot: defender.slot, fromX, x: defender.x, y: defender.y - 90 });
+    }
+    // 真希H灵魂创伤 (unblocked).
+    if (attack.id === 'maki-soul-annihilation' && defender.hp > 0) {
+      defender.soulScarTicks = 480; defender.soulScarFrom = attacker.slot;
+      defender.status.add('soul-scar', { durationTicks: 480 });
+      this.events.push({ type: 'soul-scar-apply', slot: defender.slot,
+        attackerSlot: attacker.slot, x: impactX, y: impactY });
+    }
+    // 钉崎咒钉印记: every clean hit plants one (G form normals +1 extra).
+    if (attacker.characterId === 'nobara' && defender.hp > 0
+      && ['normal', 'melee-skill', 'projectile'].includes(source)
+      && !String(attack.id || '').startsWith('nobara-hairpin')
+      && !String(attack.id || '').startsWith('nobara-resonance')
+      && !String(attack.id || '').startsWith('nobara-ult')) {
+      const cap = attacker.nobaraFormTicks > 0 ? 8 : 5;
+      const gain = 1 + (source === 'normal' && attacker.nobaraFormTicks > 0 ? 1 : 0);
+      defender.nailMarks = Math.min(cap, defender.nailMarks + gain);
+      defender.nailMarkOwner = attacker.slot;
+      defender.status.setStacks('nail-mark', defender.nailMarks, 1200);
+      this.events.push({ type: 'nail-mark', slot: attacker.slot,
+        defenderSlot: defender.slot, marks: defender.nailMarks,
+        x: impactX, y: impactY });
+    }
     if (this.phase === 'fight' && defender.hp > 0 && (attack.damage || 0) >= 30) {
       const frames = source === 'ultimate' ? 8
         : (attack.damage >= 150 || attack.kind === 'special') ? 4 : 2;
@@ -1769,9 +2020,12 @@ class BattleSimulation {
       this.#scheduleUltimateStages(attacker, defender, attack, false);
     }
 
-    // Taking hits unguarded builds a little posture too.
+    // Taking hits unguarded builds a little posture too; ratio crits
+    // and Maki counters smash posture far harder.
     this.#addPosture(attacker, defender,
-      Math.min(14, 1.5 + scaled * 0.022), impactX, impactY, true);
+      Math.min(14, 1.5 + scaled * 0.022)
+        + (ratioCrit ? 18 : 0) + (counterHit ? 16 : 0),
+      impactX, impactY, true);
     if (opts.unblockableBreak && defender.hp > 0 && !armored) {
       this.#guardBreak(attacker, defender, impactX, impactY, 'unblockable');
     }
@@ -1904,10 +2158,11 @@ class BattleSimulation {
     if (kind === 'rct') {
       // Server-validated: alive, grounded, free to act, not yet used.
       let reason = null;
-      if (fighter.hp <= 0 || fighter.fsm.state === 'ko') reason = 'rct-dead';
+      if (wanted && wanted.passiveTrigger) reason = 'passive'; // 钉崎不屈意志被动触发
+      else if (fighter.hp <= 0 || fighter.fsm.state === 'ko') reason = 'rct-dead';
       else if (fighter.rctUsed && !(wanted && wanted.healAmount)) reason = 'rct-used';
       else if (!fighter.grounded || !fighter.fsm.isNeutral) reason = 'rct-state';
-      else if (fighter.hp >= fighter.maxHp) reason = 'rct-full';
+      else if (fighter.hp >= fighter.maxHp && !(wanted && wanted.clearAbnormal)) reason = 'rct-full';
       if (reason) {
         this.events.push({ type: 'skill-denied', slot: fighter.slot, kind, reason });
         return false;
@@ -2132,15 +2387,34 @@ class BattleSimulation {
         if (fighter.hp <= 0) break;
         if (!def.healAmount && fighter.rctUsed) break;
         if (!def.healAmount) fighter.rctUsed = true;
-        // 甚尔超常肉体: 20% HP + 40 体力, once per round (not full heal).
-        const healed = def.healFraction
+        // healFraction explicit (真希 0 = 不回血只回体力/解异常);
+        // 灵魂创伤难愈: healing halved while soul-scarred.
+        let healed = def.healFraction !== undefined
           ? Math.min(Math.round(fighter.maxHp * def.healFraction),
             fighter.maxHp - fighter.hp)
           : def.healAmount
             ? Math.min(def.healAmount, fighter.maxHp - fighter.hp)
             : fighter.maxHp - fighter.hp;
+        if (fighter.soulScarTicks > 0 && healed > 0 && !def.clearAbnormal) healed = Math.round(healed / 2); // 解异常的R先清创伤再回满额
         fighter.hp = Math.min(fighter.maxHp, fighter.hp + healed);
         if (def.energyRestore) fighter.energy.gain(def.energyRestore);
+        if (def.clearAbnormal) {
+          fighter.soulScarTicks = 0; fighter.soulWoundTicks = 0;
+          fighter.soulErosionTicks = 0; fighter.gravityState = null;
+          fighter.gravityTicks = 0; fighter.soulMarks = 0;
+          for (const id of ['soul-scar', 'soul-wound', 'soul-erosion',
+            'slow', 'paralysis', 'speed-down', 'defense-down',
+            'energy-down', 'technique-burnout']) fighter.status.remove(id);
+          this.events.push({ type: def.id === 'maki-limit' ? 'maki-limit' : 'clear-abnormal', slot: fighter.slot,
+            x: fighter.x, y: fighter.y });
+        }
+        if (def.id === 'megumi-round-deer') {
+          this.#spawnSummon(fighter, 'round-deer',
+            fighter.x - fighter.facing * 90, 9999, 240, null,
+            { attackCd: 9999 });
+          this.events.push({ type: 'round-deer', slot: fighter.slot,
+            x: fighter.x, y: fighter.y });
+        }
         fighter.rctFxTicks = 90;
         this.events.push({
           type: 'rct-heal', slot: fighter.slot, skillId: def.id,
@@ -2151,7 +2425,27 @@ class BattleSimulation {
         break;
       }
       case 'buff': // Infinity / special abilities (e.g. Mythical Beast)
-        if (def.id === 'toji-hunt') {
+        if (def.id === 'nanami-overtime-form') {
+          fighter.nanamiFormTicks = def.durationTicks;
+          fighter.status.add('nanami-overtime', { durationTicks: def.durationTicks });
+          this.events.push({ type: 'nanami-overtime-start', slot: fighter.slot,
+            x: fighter.x, y: fighter.y, durationTicks: def.durationTicks });
+        } else if (def.id === 'maki-asura') {
+          fighter.makiFormTicks = def.durationTicks;
+          fighter.status.add('maki-asura', { durationTicks: def.durationTicks });
+          this.events.push({ type: 'maki-asura-start', slot: fighter.slot,
+            x: fighter.x, y: fighter.y, durationTicks: def.durationTicks });
+        } else if (def.id === 'yuki-star-limit') {
+          fighter.yukiFormTicks = def.durationTicks;
+          fighter.status.add('yuki-limit', { durationTicks: def.durationTicks });
+          this.events.push({ type: 'yuki-limit-start', slot: fighter.slot,
+            x: fighter.x, y: fighter.y, durationTicks: def.durationTicks });
+        } else if (def.id === 'nobara-nail-array') {
+          fighter.nobaraFormTicks = def.durationTicks;
+          fighter.status.add('nobara-array', { durationTicks: def.durationTicks });
+          this.events.push({ type: 'nobara-array-start', slot: fighter.slot,
+            x: fighter.x, y: fighter.y, durationTicks: def.durationTicks });
+        } else if (def.id === 'toji-hunt') {
           // 术师狩猎: NOT a domain — never clashes, enemy domain stays.
           fighter.huntTicks = def.durationTicks;
           fighter.status.add('toji-hunt', { durationTicks: def.durationTicks });
@@ -2200,6 +2494,18 @@ class BattleSimulation {
         });
         break;
       case 'domain': {
+        // 惠嵌合暗翳庭不完整领域: cast into an enemy domain it does
+        // not clash/cancel — shadow swamp coexists (clone + shikigami
+        // buff, no guaranteed-hit ticks), Megumi still eats theirs.
+        if (def.id === 'megumi-shadow-garden' && this.domain
+          && this.fighters[this.domain.ownerSlot - 1]?.teamKey !== fighter.teamKey) {
+          fighter.megumiShadowTicks = def.durationTicks;
+          fighter.status.add('shadow-garden', { durationTicks: def.durationTicks });
+          this.#spawnShadowClone(fighter, def.durationTicks);
+          this.events.push({ type: 'megumi-shadow-coexist', slot: fighter.slot,
+            x: fighter.x, y: fighter.y, durationTicks: def.durationTicks });
+          break;
+        }
         const existing = this.domain;
         const existingOwner = existing ? this.fighters[existing.ownerSlot - 1] : null;
         if (existing && existingOwner && existingOwner.teamKey !== fighter.teamKey) {
@@ -2241,6 +2547,11 @@ class BattleSimulation {
             type: 'domain-start', slot: fighter.slot, skillId: def.id,
             name: def.name, x: fighter.x, y: fighter.y,
           });
+          if (def.id === 'megumi-shadow-garden') {
+            fighter.megumiShadowTicks = def.durationTicks;
+            fighter.status.add('shadow-garden', { durationTicks: def.durationTicks });
+            this.#spawnShadowClone(fighter, def.durationTicks);
+          }
         }
         break;
       }
@@ -2251,9 +2562,11 @@ class BattleSimulation {
         const foeKit = CHARACTER_SKILLS[foe.characterId];
         let copied = foeKit[copyableKind(foe.characterId,
           Math.abs(foe.x - fighter.x))]; // 甚尔: 近复制天逆鉾/远复制释魂刀
-        if (!copied || !['projectile', 'melee', 'aoe'].includes(copied.type)) {
-          copied = [foeKit.skill1, foeKit.skill2]
-            .find((sk) => sk && ['projectile', 'melee', 'aoe'].includes(sk.type));
+        const copyableType = (sk) => sk && (['projectile', 'melee', 'aoe'].includes(sk.type)
+          || ['nanami-rubble', 'megumi-divine-dog', 'megumi-nue',
+            'nobara-nails', 'nobara-hairpin'].includes(sk.id));
+        if (!copied || !copyableType(copied)) {
+          copied = [foeKit.skill1, foeKit.skill2].find(copyableType);
         }
         if (copied) {
           fighter.storedCopy = {
@@ -2278,6 +2591,22 @@ class BattleSimulation {
           this.events.push({ type: 'uppercut-rise', slot: fighter.slot,
             x: fighter.x + fighter.facing * 60, y: fighter.y });
         }
+        if (def.id === 'yuki-star-punch') {
+          const fromX = fighter.x;
+          const foe = this.nearestEnemy(fighter);
+          if (foe && foe.hp > 0 && Math.abs(foe.x - fighter.x) <= 430
+            && Math.abs(foe.y - fighter.y) < 190) {
+            fighter.facing = foe.x >= fighter.x ? 1 : -1;
+            fighter.x = Math.max(ARENA.minX, Math.min(ARENA.maxX,
+              foe.x - fighter.facing * 100));
+          } else {
+            fighter.x = Math.max(ARENA.minX, Math.min(ARENA.maxX,
+              fighter.x + fighter.facing * (def.dashDistance || 220)));
+          }
+          this.events.push({ type: 'yuki-dash', slot: fighter.slot,
+            skillId: def.id, fromX, x: fighter.x, y: fighter.y,
+            facing: fighter.facing });
+        }
         if (def.id === 'toji-inverted-spear') {
           // 瞬间突进: teleport-dash forward, hitbox resolves at arrival.
           const fromX = fighter.x;
@@ -2286,6 +2615,59 @@ class BattleSimulation {
           this.events.push({ type: 'toji-dash', slot: fighter.slot,
             skillId: def.id, fromX, x: fighter.x, y: fighter.y,
             facing: fighter.facing });
+        }
+        if (['nanami-overtime-ult', 'maki-soul-annihilation'].includes(def.id)) {
+          const foe = this.nearestEnemy(fighter);
+          const fromX = fighter.x;
+          if (foe && foe.hp > 0
+            && Math.abs(foe.x - fighter.x) <= (def.lockRange || 560)) {
+            fighter.facing = foe.x >= fighter.x ? 1 : -1;
+            fighter.x = Math.max(ARENA.minX, Math.min(ARENA.maxX,
+              foe.x - fighter.facing * 95));
+            fighter.y = foe.y; fighter.floorY = foe.floorY;
+            fighter.platformId = foe.platformId;
+          } else {
+            fighter.x = Math.max(ARENA.minX, Math.min(ARENA.maxX,
+              fighter.x + fighter.facing * 300));
+          }
+          this.events.push({ type: 'newcomer-ult-dash', slot: fighter.slot,
+            skillId: def.id, fromX, x: fighter.x, y: fighter.y,
+            facing: fighter.facing });
+        }
+        if (def.id === 'maki-soul-flash') {
+          // 穿身斩: pass through the foe to their back when in range.
+          const foe = this.nearestEnemy(fighter);
+          const fromX = fighter.x;
+          if (foe && foe.hp > 0 && Math.abs(foe.x - fighter.x) <= 380
+            && Math.abs(foe.y - fighter.y) < 190) {
+            fighter.x = Math.max(ARENA.minX, Math.min(ARENA.maxX,
+              foe.x + fighter.facing * 82));
+            fighter.facing = foe.x >= fighter.x ? 1 : -1;
+          } else {
+            fighter.x = Math.max(ARENA.minX, Math.min(ARENA.maxX,
+              fighter.x + fighter.facing * (def.dashDistance || 230)));
+          }
+          this.events.push({ type: 'maki-flash', slot: fighter.slot,
+            skillId: def.id, fromX, x: fighter.x, y: fighter.y,
+            facing: fighter.facing });
+        }
+        if (def.id === 'maki-sky-step') {
+          // 空域踏行: grounded leap-step, airborne dive slash.
+          if (fighter.grounded) {
+            fighter.vy = -13.5; fighter.vx = fighter.facing * 11;
+            fighter.y = Math.min(fighter.y, ARENA.groundY - 2);
+          } else {
+            fighter.vx = fighter.facing * 13; fighter.vy = 8;
+          }
+          this.events.push({ type: 'maki-sky-step', slot: fighter.slot,
+            x: fighter.x, y: fighter.y, facing: fighter.facing });
+        }
+        if (def.id === 'megumi-max-elephant') {
+          this.#spawnSummon(fighter, 'max-elephant',
+            fighter.x - fighter.facing * 120, 9999, 110, null,
+            { attackCd: 9999, facing: fighter.facing });
+          this.events.push({ type: 'max-elephant', slot: fighter.slot,
+            x: fighter.x, y: fighter.y, facing: fighter.facing });
         }
         if (def.id === 'toji-tyrant') {
           // 高速突进锁定: snap to the foe's front within lock range;
@@ -2355,7 +2737,9 @@ class BattleSimulation {
       // 蜘蛛之网末段斩: 更重 + 高击飞（前两段 52，末段 68）。
       const hitDef = def.id === 'sukuna-spiderweb' && attacker.skillHits >= 3
         ? { ...def, damage: 68, launch: -15, knockback: 8.5, hitstun: 36 }
-        : def;
+        : def.id === 'maki-playful-cloud' && attacker.skillHits >= 3
+          ? { ...def, damage: 115, launch: -14, knockback: 10, hitstun: 38 }
+          : def;
       for (const defender of targets) {
         const blocked = CombatSystem.isBlocking(defender, attacker);
         this.#applyDamage(attacker, defender, hitDef, blocked, {
@@ -2489,8 +2873,8 @@ class BattleSimulation {
 
       // Projectiles can shoot down summons (clone/transfigured/spirits).
       if (proj.state === 'projectile' && !dead) {
-        const sm = this.summons.find((m) => m.ownerSlot !== owner.slot
-          && this.fighters[m.ownerSlot - 1]?.teamKey !== owner.teamKey
+        const sm = this.summons.find((m) => (m.hostileAll || (m.ownerSlot !== owner.slot
+          && this.fighters[m.ownerSlot - 1]?.teamKey !== owner.teamKey))
           && Math.hypot(m.x - proj.x, (m.y - 60) - proj.y) < proj.radius + 46);
         if (sm) {
           this.#damageSummon(owner, sm, proj.def.damage || 100);
@@ -2870,6 +3254,8 @@ class BattleSimulation {
     // 鹿紫云无领域无法对撞必吃必中; 幻兽琥珀肉身硬抗 tick 减半.
     let dmg = domain.def.tickDamage;
     if (defender.characterId === 'kashimo' && defender.awakeningTicks > 0) dmg = Math.ceil(dmg / 2);
+    // 七海加班模式硬抗领域必中: tick减半 (无领域必吃, 但不白吃).
+    if (defender.characterId === 'nanami' && defender.nanamiFormTicks > 0) dmg = Math.ceil(dmg / 2);
     return dmg;
   }
   #inEnemyLava(fighter) {
@@ -2932,16 +3318,24 @@ class BattleSimulation {
       }
     }
   }
-  #spawnSummon(owner, kind, x, hp, lifeTicks, spiritType = null) {
+  #spawnSummon(owner, kind, x, hp, lifeTicks, spiritType = null, opts = {}) {
     this.summonSeq += 1;
     const sm = { id: this.summonSeq, ownerSlot: owner.slot, kind, spiritType,
-      x: Math.max(ARENA.minX, Math.min(ARENA.maxX, x)), y: ARENA.groundY,
-      hp, maxHp: hp, lifeTicks, attackCd: 40, focus: false };
+      x: Math.max(ARENA.minX, Math.min(ARENA.maxX, x)),
+      y: opts.y ?? ARENA.groundY,
+      hp, maxHp: hp, lifeTicks, attackCd: opts.attackCd ?? 40,
+      focus: false, hostileAll: Boolean(opts.hostileAll),
+      facing: opts.facing || owner.facing, targetSlot: opts.targetSlot || null,
+      vx: 0, vy: 0, hopPhase: Math.random() * 6.28 };
     this.summons.push(sm);
     this.events.push({ type: 'summon-spawn', slot: owner.slot, kind, spiritType, x: sm.x, y: sm.y });
     return sm;
   }
   #damageSummon(attacker, sm, damage) {
+    if (['rabbits', 'round-deer', 'max-elephant', 'garuda-bind', 'straw-doll']
+      .includes(sm.kind)) return; // presentation entities, not targets
+    // 魔虚罗适应: 35% damage reduction, wheel keeps turning.
+    if (sm.kind === 'mahoraga') damage = Math.round(damage * 0.65);
     sm.hp -= damage;
     this.events.push({ type: 'summon-hit', slot: sm.ownerSlot, kind: sm.kind, x: sm.x, y: sm.y - 70, damage: Math.round(damage) });
     if (sm.hp <= 0) this.#killSummon(sm, true);
@@ -2951,9 +3345,17 @@ class BattleSimulation {
     const owner = this.fighters[sm.ownerSlot - 1];
     this.events.push({ type: 'summon-down', slot: sm.ownerSlot, kind: sm.kind, spiritType: sm.spiritType, x: sm.x, y: sm.y - 60 });
     if (!exploded || !owner) return;
+    // Shikigami dissolve into shadow — no explosion (except straw doll).
+    if (['divine-dog', 'nue', 'shadow-clone', 'mahoraga', 'rabbits',
+      'round-deer', 'max-elephant', 'garuda-bind'].includes(sm.kind)) {
+      this.events.push({ type: 'shikigami-down', slot: sm.ownerSlot,
+        kind: sm.kind, x: sm.x, y: sm.y - 70 });
+      return;
+    }
     const radius = sm.kind === 'kenjaku-spirit' && sm.spiritType === 'multi-eye' ? 190
-      : sm.kind === 'transfigured' ? 175 : 150;
-    const damage = sm.kind === 'transfigured' ? 260 : sm.kind === 'mahito-clone' ? 180 : 150;
+      : sm.kind === 'transfigured' ? 175 : sm.kind === 'straw-doll' ? 160 : 150;
+    const damage = sm.kind === 'transfigured' ? 260
+      : sm.kind === 'mahito-clone' ? 180 : sm.kind === 'straw-doll' ? 125 : 150;
     for (const foe of this.enemiesOf(owner)) {
       if (foe.hp > 0 && Math.abs(foe.x - sm.x) < radius && Math.abs(foe.y - sm.y) < 190) {
         const blocked = CombatSystem.isBlocking(foe, owner);
@@ -2971,6 +3373,31 @@ class BattleSimulation {
       sm.lifeTicks -= 1;
       if (sm.lifeTicks <= 0) { this.#killSummon(sm, sm.kind === 'transfigured'); continue; }
       if (sm.kind === 'mahito-clone') continue; // 假身停留
+      if (sm.kind === 'rabbits') {
+        sm.hopPhase += 0.35;
+        sm.x += Math.sin(sm.hopPhase * 0.7) * 2.2;
+        sm.y = ARENA.groundY - Math.abs(Math.sin(sm.hopPhase)) * 26;
+        continue;
+      }
+      if (sm.kind === 'round-deer') {
+        const tx = owner.x - owner.facing * 95;
+        sm.x += (tx - sm.x) * 0.06; sm.y = owner.y;
+        continue;
+      }
+      if (sm.kind === 'max-elephant') { sm.y = owner.y; continue; }
+      if (sm.kind === 'garuda-bind') {
+        const target = this.fighters[sm.targetSlot - 1];
+        if (target) { sm.x = target.x; sm.y = target.y; }
+        continue;
+      }
+      if (sm.kind === 'straw-doll') {
+        if (sm.lifeTicks <= 1) this.#killSummon(sm, true);
+        continue;
+      }
+      if (['divine-dog', 'nue', 'shadow-clone', 'mahoraga'].includes(sm.kind)) {
+        this.#updateShikigami(sm, owner);
+        continue;
+      }
       const foe = this.nearestEnemy(owner, sm.x, sm.y);
       if (!foe || foe.hp <= 0) continue;
       if (sm.attackCd > 0) sm.attackCd -= 1;
@@ -2999,6 +3426,74 @@ class BattleSimulation {
       }
     }
   }
+  /** 式神独立AI: 玉犬撕咬 / 鵺雷电麻痹 / 影分身拳击 / 魔虚罗打全场.
+   *  Megumi keeps moving/attacking meanwhile (server entities). */
+  #updateShikigami(sm, owner) {
+    const inGarden = owner.megumiShadowTicks > 0
+      || (this.domain && this.domain.ownerSlot === owner.slot);
+    const buff = inGarden && sm.kind !== 'mahoraga' ? 1.3 : 1;
+    let target = null;
+    if (sm.kind === 'mahoraga') {
+      // 不可控: nearest living fighter on the field, owner included.
+      target = this.fighters
+        .filter((f) => f.active !== false && f.hp > 0)
+        .sort((a, b) => Math.abs(a.x - sm.x) - Math.abs(b.x - sm.x))[0];
+    } else {
+      target = this.nearestEnemy(owner, sm.x, sm.y);
+    }
+    if (!target || target.hp <= 0) return;
+    if (sm.attackCd > 0) sm.attackCd -= 1;
+    const dist = target.x - sm.x;
+    sm.facing = dist >= 0 ? 1 : -1;
+    const spec = {
+      'divine-dog': { speed: 4.6, range: 84, dmg: 58, cd: 58, y: ARENA.groundY },
+      nue: { speed: 3.6, range: 300, dmg: 62, cd: 92, y: ARENA.groundY - 200 },
+      'shadow-clone': { speed: 4.2, range: 80, dmg: 44, cd: 68, y: ARENA.groundY },
+      mahoraga: { speed: 3.3, range: 108, dmg: 95, cd: 72, y: ARENA.groundY },
+    }[sm.kind];
+    if (Math.abs(dist) > spec.range) sm.x += Math.sign(dist) * spec.speed * buff;
+    sm.x = Math.max(ARENA.minX, Math.min(ARENA.maxX, sm.x));
+    sm.y += ((sm.kind === 'nue' ? target.y - 200 : spec.y) - sm.y) * 0.08;
+    if (sm.attackCd > 0 || Math.abs(dist) > spec.range + 34) return;
+    if (Math.abs(target.y - sm.y) > 260 && sm.kind !== 'nue') return;
+    sm.attackCd = Math.round(spec.cd / buff);
+    const dmg = Math.round(spec.dmg * buff);
+    this.events.push({ type: 'shikigami-attack', slot: owner.slot,
+      kind: sm.kind, x: sm.x, y: sm.y - 80,
+      targetX: target.x, targetY: target.y - 90, targetSlot: target.slot });
+    if (sm.kind === 'mahoraga' && target === owner) {
+      // 魔虚罗打主人: direct damage (guard halves), no combo credit.
+      if (target.invulnTicks > 0 || target.substitutionInvulnTicks > 0) return;
+      const guarding = target.input.down
+        && ['guard', 'blockstun'].includes(target.fsm.state);
+      const dealt = guarding ? Math.round(dmg * 0.18) : dmg;
+      target.hp = Math.max(0, target.hp - dealt);
+      target.record.damageTaken += dealt;
+      target.postureIdleTicks = 0;
+      if (!guarding && target.hp > 0) {
+        target.stunTicks = 30; target.vx = sm.facing * 8;
+        target.fsm.transition(target.grounded ? 'hitstun' : 'launched');
+      }
+      if (target.hp <= 0 && !this.#tryUndying(target)) {
+        this.#onFighterDown(this.nearestEnemy(target) || target, target);
+      }
+      return;
+    }
+    const blocked = CombatSystem.isBlocking(target, owner);
+    this.#applyDamage(owner, target, {
+      id: `shikigami-${sm.kind}`, kind: 'skill1', damage: dmg,
+      hitstun: sm.kind === 'nue' ? 34 : 24, blockstun: 12,
+      knockback: sm.kind === 'mahoraga' ? 10 : 5,
+      launch: sm.kind === 'mahoraga' ? -8 : sm.kind === 'divine-dog' ? -4 : 0,
+    }, blocked, { source: 'melee-skill', dir: sm.facing,
+      x: target.x, y: target.y - 90 });
+    if (sm.kind === 'nue' && !blocked && target.hp > 0) {
+      target.status.add('paralysis', { durationTicks: 100 });
+      this.events.push({ type: 'nue-paralysis', slot: owner.slot,
+        defenderSlot: target.slot, x: target.x, y: target.y - 110 });
+    }
+  }
+
   #detonateSoulMarks(fighter, why) {
     for (const foe of this.enemiesOf(fighter)) {
       if (foe.hp <= 0 || !foe.soulMarks) continue;
@@ -3029,7 +3524,27 @@ class BattleSimulation {
       copiedName: copied.name, boost, x: fighter.x, y: fighter.y });
     this.events.push({ type: 'copy-skill', slot: fighter.slot,
       copiedName: copied.name, x: fighter.x, y: fighter.y });
-    if (copied.type === 'projectile' && copied.projectile.crossSlash) {
+    if (copied.id === 'nanami-rubble') {
+      const foe = this.nearestEnemy(fighter);
+      this.pendingEruptions.push({ ownerSlot: fighter.slot,
+        characterId: 'nanami', kind: 'rubble-wall',
+        x: foe ? foe.x : fighter.x + fighter.facing * 260,
+        delayTicks: 30, damage: Math.round(copied.damage * boost),
+        radius: 155, hitstun: copied.hitstun, blockstun: copied.blockstun,
+        knockback: copied.knockback, launch: copied.launch });
+      this.events.push({ type: 'rubble-warn', slot: fighter.slot,
+        x: foe ? foe.x : fighter.x, y: ARENA.groundY });
+    } else if (copied.id === 'megumi-divine-dog') {
+      this.#spawnSummon(fighter, 'divine-dog',
+        fighter.x + fighter.facing * 80, 520, 720);
+    } else if (copied.id === 'megumi-nue') {
+      this.#spawnSummon(fighter, 'nue', fighter.x + fighter.facing * 60,
+        460, 660, null, { y: ARENA.groundY - 200 });
+    } else if (copied.id === 'nobara-nails') {
+      this.#spawnNails(fighter, copied.damage, boost);
+    } else if (copied.id === 'nobara-hairpin') {
+      this.#detonateNails(fighter, copied.damage, boost);
+    } else if (copied.type === 'projectile' && copied.projectile.crossSlash) {
       this.#spawnCrossSlash(fighter, {
         ...copied, damage: Math.round(copied.damage * boost),
       });
@@ -3057,8 +3572,9 @@ class BattleSimulation {
         hitSlots: [], delayTicks: 0,
       });
     } else {
-      // Copied 天逆鉾 keeps its dash (and shield-break via attack id).
-      if (copied.id === 'toji-inverted-spear') {
+      // Copied dash skills keep their dash (天逆鉾/星怒重拳/释魂一闪).
+      if (['toji-inverted-spear', 'yuki-star-punch', 'maki-soul-flash']
+        .includes(copied.id)) {
         const fromX = fighter.x;
         fighter.x = Math.max(ARENA.minX, Math.min(ARENA.maxX,
           fighter.x + fighter.facing * (copied.dashDistance || 170)));
@@ -3069,10 +3585,16 @@ class BattleSimulation {
       const foe = this.nearestEnemy(fighter);
       if (foe && Math.abs(foe.x - fighter.x) < 280 && foe.hp > 0) {
         const blocked = CombatSystem.isBlocking(foe, fighter);
+        // Copied 游云连击 lands as one combined heavy hit.
+        const base = copied.id === 'maki-playful-cloud'
+          ? copied.damage * 3 : (copied.damage || 150);
         this.#applyDamage(fighter, foe,
-          { ...copied, damage: Math.round((copied.damage || 150) * boost),
+          { ...copied, damage: Math.round(base * boost),
             trueDamage: Math.round((copied.trueDamage || 0) * boost) },
           blocked, { source: 'melee-skill', skillId: copied.id });
+        if (copied.guardBreak && blocked && foe.hp > 0) {
+          this.#guardBreak(fighter, foe, foe.x, foe.y - 90, 'star-rage');
+        }
       }
     }
     return true;
@@ -3195,8 +3717,315 @@ class BattleSimulation {
         }
         break;
       }
+      case 'nanami-rubble': { // 瓦落瓦落: delayed rubble eruption
+        this.pendingEruptions.push({ ownerSlot: fighter.slot,
+          characterId: 'nanami', kind: 'rubble-wall',
+          x: foe ? foe.x : fighter.x + fighter.facing * 260,
+          delayTicks: 30, damage: def.damage, radius: 155,
+          hitstun: def.hitstun, blockstun: def.blockstun,
+          knockback: def.knockback, launch: def.launch });
+        this.events.push({ type: 'rubble-warn', slot: fighter.slot,
+          x: foe ? foe.x : fighter.x, y: ARENA.groundY });
+        break;
+      }
+      case 'megumi-divine-dog':
+        this.summons = this.summons.filter((m) => !(m.ownerSlot === fighter.slot && m.kind === 'divine-dog'));
+        this.#spawnSummon(fighter, 'divine-dog', fighter.x + fighter.facing * 80, 520, 720);
+        break;
+      case 'megumi-nue':
+        this.summons = this.summons.filter((m) => !(m.ownerSlot === fighter.slot && m.kind === 'nue'));
+        this.#spawnSummon(fighter, 'nue', fighter.x + fighter.facing * 60, 460, 660, null,
+          { y: ARENA.groundY - 200 });
+        break;
+      case 'megumi-mahoraga': {
+        this.summons = this.summons.filter((m) => m.kind !== 'mahoraga');
+        const mh = this.#spawnSummon(fighter, 'mahoraga',
+          fighter.x + fighter.facing * 150, 1800, 720, null,
+          { hostileAll: true, attackCd: 55 });
+        this.events.push({ type: 'mahoraga-summon', slot: fighter.slot,
+          x: mh.x, y: mh.y });
+        this.#scheduleUltimateStages(fighter, fighter,
+          { id: 'megumi-mahoraga', kind: 'ultimate' }, false, true);
+        break;
+      }
+      case 'nobara-nails':
+        this.#spawnNails(fighter, def.damage, 1);
+        break;
+      case 'nobara-hairpin':
+        this.#detonateNails(fighter, def.damage, 1);
+        break;
+      case 'nobara-resonance': {
+        const target = this.enemiesOf(fighter)
+          .filter((f) => f.hp > 0 && f.nailMarks > 0 && f.nailMarkOwner === fighter.slot)
+          .sort((a, b) => b.nailMarks - a.nailMarks)[0];
+        if (!target) {
+          this.events.push({ type: 'resonance-whiff', slot: fighter.slot,
+            x: fighter.x, y: fighter.y - 110 });
+          break;
+        }
+        const dmg = def.damage + target.nailMarks * 35;
+        this.events.push({ type: 'resonance', slot: fighter.slot,
+          defenderSlot: target.slot, marks: target.nailMarks,
+          x: target.x, y: target.y - 100 });
+        // 共鸣无视距离与普通格挡.
+        this.#applyDamage(fighter, target, { id: 'nobara-resonance-hit',
+          kind: 'special', damage: dmg, hitstun: 36, blockstun: 18,
+          knockback: 7, launch: -7 }, false,
+          { source: 'melee-skill', x: target.x, y: target.y - 100 });
+        break;
+      }
+      case 'nobara-ult-resonance': {
+        const target = this.enemiesOf(fighter)
+          .filter((f) => f.hp > 0)
+          .sort((a, b) => (b.nailMarks || 0) - (a.nailMarks || 0))[0];
+        if (!target) break;
+        const marks = target.nailMarkOwner === fighter.slot ? target.nailMarks : 0;
+        target.nailMarks = 0; target.status.remove('nail-mark');
+        const total = def.damage + marks * 105;
+        const chunks = Math.max(3, marks + 2);
+        this.pendingResonance.push({ ownerSlot: fighter.slot,
+          targetSlot: target.slot, remaining: chunks,
+          perChunk: Math.ceil(total / chunks), wait: 6, interval: 12,
+          marks, stage: 0, total: chunks });
+        this.events.push({ type: 'ult-resonance', slot: fighter.slot,
+          defenderSlot: target.slot, marks, total,
+          x: target.x, y: target.y - 110 });
+        this.#scheduleUltimateStages(fighter, target,
+          { id: 'nobara-ult-resonance', kind: 'ultimate' }, false);
+        break;
+      }
+      case 'yuki-garuda-bind': {
+        if (!foe || foe.hp <= 0 || Math.abs(foe.x - fighter.x) > 650) {
+          this.events.push({ type: 'garuda-bind-whiff', slot: fighter.slot,
+            x: fighter.x, y: fighter.y - 110 });
+          break;
+        }
+        this.#spawnSummon(fighter, 'garuda-bind', foe.x, 9999, 78, null,
+          { y: foe.y, attackCd: 9999, targetSlot: foe.slot });
+        const blockedB = CombatSystem.isBlocking(foe, fighter);
+        const res = this.#applyDamage(fighter, foe, { id: 'yuki-garuda-bind-hit',
+          kind: 'special', damage: def.damage, hitstun: 72, blockstun: 16,
+          knockback: 0, launch: 0 }, blockedB,
+          { source: 'melee-skill', x: foe.x, y: foe.y - 100 });
+        if (!res.blocked && foe.hp > 0 && foe.grounded) {
+          foe.stunTicks = Math.max(foe.stunTicks, 72);
+          foe.vx = 0; foe.fsm.transition('hitstun');
+          foe.status.add('garuda-bind', { durationTicks: 72 });
+        }
+        this.events.push({ type: 'garuda-bind', slot: fighter.slot,
+          defenderSlot: foe.slot, blocked: Boolean(res.blocked),
+          x: foe.x, y: foe.y - 100 });
+        break;
+      }
+      case 'yuki-black-hole': {
+        this.blackHole = { ownerSlot: fighter.slot,
+          x: Math.max(ARENA.minX + 120, Math.min(ARENA.maxX - 120,
+            fighter.x + fighter.facing * 180)),
+          y: fighter.y - 110, ticks: 300, totalTicks: 300, tickIn: 20 };
+        this.events.push({ type: 'black-hole-start', slot: fighter.slot,
+          x: this.blackHole.x, y: this.blackHole.y });
+        this.#scheduleUltimateStages(fighter, fighter,
+          { id: 'yuki-black-hole', kind: 'ultimate' }, false, true);
+        break;
+      }
       default: break;
     }
+  }
+
+  #spawnShadowClone(fighter, lifeTicks) {
+    this.summons = this.summons.filter((m) => !(m.ownerSlot === fighter.slot && m.kind === 'shadow-clone'));
+    return this.#spawnSummon(fighter, 'shadow-clone',
+      fighter.x - fighter.facing * 90, 420, lifeTicks);
+  }
+
+  #spawnNails(fighter, perNail, boost) {
+    for (let i = 0; i < 3; i += 1) {
+      this.projectileSeq += 1;
+      this.projectiles.push({
+        id: this.projectileSeq, ownerSlot: fighter.slot,
+        skillId: 'nobara-nails', effect: 'nobara-nails', kind: 'skill1',
+        def: { id: 'nobara-nails', kind: 'skill1',
+          damage: Math.round(perNail * boost), hitstun: 24, blockstun: 12,
+          knockback: 4, launch: -3 },
+        x: fighter.x + fighter.facing * 44,
+        y: fighter.y - 104 + (i - 1) * 26,
+        vx: fighter.facing * (15 + i * 1.6), vy: (i - 1) * 0.55,
+        speed: 15, radius: 17, gravity: 0, lifeTicks: 80,
+        piercing: false, homing: false, homingTurn: 0,
+        explosionRadius: 0, pullRadius: 0, pullStrength: 0,
+        pushRadius: 0, pushStrength: 0,
+        hasHit: false, hitSlots: [], state: 'projectile',
+        ageTicks: 0, travelTicks: 0, lingerTicks: 0, reserved: false,
+        delayTicks: i * 5,
+      });
+    }
+    this.events.push({ type: 'nails-fire', slot: fighter.slot,
+      x: fighter.x, y: fighter.y - 100, facing: fighter.facing });
+  }
+
+  #detonateNails(fighter, perMark, boost) {
+    let totalMarks = 0;
+    for (const foe of this.enemiesOf(fighter)) {
+      if (foe.hp <= 0 || !foe.nailMarks || foe.nailMarkOwner !== fighter.slot) continue;
+      const marks = foe.nailMarks;
+      totalMarks += marks;
+      foe.nailMarks = 0; foe.status.remove('nail-mark');
+      for (let i = 0; i < marks; i += 1) {
+        if (foe.hp <= 0) break;
+        const blocked = CombatSystem.isBlocking(foe, fighter);
+        this.#applyDamage(fighter, foe, { id: 'nobara-hairpin-hit',
+          kind: 'skill2', damage: Math.round(perMark * boost),
+          hitstun: 28, blockstun: 14, knockback: 7,
+          launch: i === marks - 1 ? -11 : -4 }, blocked,
+          { source: 'melee-skill', x: foe.x, y: foe.y - 96 });
+        this.events.push({ type: 'hairpin-pop', slot: fighter.slot,
+          defenderSlot: foe.slot, index: i + 1, marks,
+          x: foe.x, y: foe.y - 110 });
+      }
+    }
+    this.events.push({ type: totalMarks ? 'hairpin' : 'hairpin-whiff',
+      slot: fighter.slot, marks: totalMarks, x: fighter.x, y: fighter.y - 110 });
+    return totalMarks;
+  }
+
+  #updatePendingResonance() {
+    if (!this.pendingResonance.length || this.phase !== 'fight') return;
+    const keep = [];
+    for (const seq of this.pendingResonance) {
+      const owner = this.fighters[seq.ownerSlot - 1];
+      const target = this.fighters[seq.targetSlot - 1];
+      if (!owner || !target || target.hp <= 0 || owner.hp <= 0) continue;
+      seq.wait -= 1;
+      if (seq.wait > 0) { keep.push(seq); continue; }
+      seq.wait = seq.interval;
+      seq.remaining -= 1; seq.stage += 1;
+      this.events.push({ type: 'resonance-chunk', slot: owner.slot,
+        defenderSlot: target.slot, stage: seq.stage, total: seq.total,
+        x: target.x, y: target.y - 100 });
+      // 灵魂伤害无视普通格挡, 分段打入.
+      this.#applyDamage(owner, target, { id: 'nobara-ult-chunk',
+        kind: 'ultimate', damage: seq.perChunk, noComboScale: true, hitstun: 24,
+        blockstun: 14, knockback: 4, launch: seq.remaining <= 0 ? -10 : -3 },
+        false, { source: 'ultimate', x: target.x, y: target.y - 100 });
+      if (seq.remaining > 0 && target.hp > 0) keep.push(seq);
+    }
+    this.pendingResonance = keep;
+  }
+
+  /** 黑洞: pulls + damages every fighter; Yuki dies on collapse.
+   *  Mutual death settles as draw (1v1) / double swap (relay). */
+  #updateBlackHole() {
+    if (!this.blackHole || this.phase !== 'fight') return;
+    const bh = this.blackHole;
+    const owner = this.fighters[bh.ownerSlot - 1];
+    bh.ticks -= 1; bh.tickIn -= 1;
+    for (const f of this.fighters) {
+      if (f.active === false || f.hp <= 0) continue;
+      const dx = bh.x - f.x;
+      const dy = bh.y - (f.y - 80);
+      const dist = Math.max(40, Math.hypot(dx, dy));
+      const pull = Math.min(7.5, 900 / dist);
+      if (f !== owner || bh.ticks > 30) {
+        f.x = Math.max(ARENA.minX, Math.min(ARENA.maxX,
+          f.x + Math.sign(dx) * pull));
+        if (!f.grounded) f.vy += Math.sign(dy) * 0.35;
+      }
+    }
+    if (bh.tickIn <= 0 && bh.ticks > 0) {
+      bh.tickIn = 30;
+      for (const f of this.fighters) {
+        if (f.active === false || f.hp <= 0) continue;
+        if (f.invulnTicks > 0 || f.substitutionInvulnTicks > 0) continue;
+        const guarding = f.input.down
+          && ['guard', 'blockstun'].includes(f.fsm.state);
+        let dmg = f === owner ? 42 : 55;
+        if (guarding) dmg = Math.round(dmg / 2);
+        f.hp = Math.max(0, f.hp - dmg);
+        f.record.damageTaken += dmg;
+        if (owner && f !== owner) owner.record.damageDealt += dmg;
+        f.postureIdleTicks = 0;
+        this.events.push({ type: 'black-hole-damage', slot: f.slot,
+          x: f.x, y: f.y - 100, damage: dmg });
+      }
+      this.#resolveBlackHoleDeaths(owner, false);
+      if (!this.blackHole) return;
+    }
+    if (bh.ticks <= 0) {
+      // Collapse: final blast to everyone else, Yuki dies with it.
+      for (const f of this.fighters) {
+        if (f.active === false || f.hp <= 0 || f === owner) continue;
+        const guarding = f.input.down
+          && ['guard', 'blockstun'].includes(f.fsm.state);
+        const dmg = guarding ? 110 : 220;
+        f.hp = Math.max(0, f.hp - dmg);
+        f.record.damageTaken += dmg;
+        if (owner) owner.record.damageDealt += dmg;
+        f.vx = Math.sign(f.x - bh.x || 1) * 13; f.vy = -11;
+        f.y = Math.min(f.y, ARENA.groundY - 2);
+        if (f.hp > 0) f.fsm.transition('launched');
+      }
+      if (owner && owner.hp > 0) {
+        owner.record.damageTaken += owner.hp;
+        owner.hp = 0;
+      }
+      this.events.push({ type: 'black-hole-collapse', slot: bh.ownerSlot,
+        x: bh.x, y: bh.y });
+      this.blackHole = null;
+      this.#resolveBlackHoleDeaths(owner, true);
+    }
+  }
+
+  #resolveBlackHoleDeaths(owner, collapsed) {
+    const dead = this.fighters.filter((f) => f.active !== false && f.hp <= 0
+      && f.fsm.state !== 'ko');
+    if (!dead.length) return;
+    // 钉崎不屈意志 can still save her from the black hole once.
+    for (const f of [...dead]) {
+      if (this.#tryUndying(f)) dead.splice(dead.indexOf(f), 1);
+    }
+    if (!dead.length) return;
+    // 同归于尽: the black hole claims Yuki too — if it kills anyone
+    // else first, collapse accelerates and she dies in the same beat.
+    if (owner && owner.hp > 0 && dead.some((f) => f !== owner)) {
+      owner.record.damageTaken += owner.hp;
+      owner.hp = 0;
+      if (!this.#tryUndying(owner)) dead.push(owner);
+      this.events.push({ type: 'black-hole-collapse', slot: owner.slot,
+        x: this.blackHole?.x || owner.x, y: this.blackHole?.y || owner.y - 110 });
+      this.blackHole = null;
+    }
+    if (dead.length >= 2 && !this.teamMode) {
+      for (const f of dead) {
+        f.fsm.transition('ko'); f.downAnnounced = true;
+        f.skillId = null; f.skillDef = null; f.attackId = null;
+      }
+      this.blackHole = null;
+      this.#endRound(null, 'ko'); // 同归于尽: 1v1平局 / 车轮双换人
+      return;
+    }
+    for (const f of dead) {
+      const killer = f === owner
+        ? this.nearestEnemy(f) : owner;
+      this.#onFighterDown(killer || null, f);
+    }
+    if (owner && owner.hp <= 0) this.blackHole = null;
+    void collapsed;
+  }
+
+  /** 钉崎不屈意志: lethal hit leaves 1 HP + 30 energy, once. */
+  #tryUndying(fighter) {
+    if (!fighter || fighter.characterId !== 'nobara' || fighter.rctUsed
+      || fighter.hp > 0 || this.phase !== 'fight') return false;
+    fighter.rctUsed = true;
+    fighter.hp = 1;
+    fighter.energy.gain(30);
+    fighter.invulnTicks = Math.max(fighter.invulnTicks, 60);
+    fighter.rctFxTicks = 90;
+    fighter.stunTicks = 0;
+    fighter.fsm.transition(fighter.grounded ? 'idle' : 'jump');
+    this.events.push({ type: 'nobara-undying', slot: fighter.slot,
+      x: fighter.x, y: fighter.y });
+    return true;
   }
   /** 赫落点斥力爆发: 赫球停驻瞬间范围内敌人吃一发击飞。 */
   #redSettleBurst(proj, owner, enemies) {
@@ -3335,6 +4164,10 @@ class BattleSimulation {
         this.events.push({ type: isDomain ? 'domain-attack' : 'eruption',
           slot: owner.slot, kind: a.kind, characterId: a.characterId,
           x: a.x, y: ARENA.groundY, radius: a.radius });
+        if (a.kind === 'rubble-wall') {
+          this.events.push({ type: 'rubble-erupt', slot: owner.slot,
+            x: a.x, y: ARENA.groundY, radius: a.radius });
+        }
         for (const foe of this.enemiesOf(owner)) {
           if (isDomain && foe.domainImmune) continue; // 领域识别不到甚尔
           if (foe.hp <= 0 || foe.invulnTicks > 0 || foe.dashInvuln) continue;
@@ -3343,8 +4176,11 @@ class BattleSimulation {
             : Math.abs(foe.x - a.x) < a.radius && foe.y > ARENA.groundY - 260;
           if (!inRange) continue;
           const blocked = CombatSystem.isBlocking(foe, owner);
-          this.#applyDamage(owner, foe, { id: `domain-attack-${a.kind}`, damage: a.damage,
-            hitstun: 26, blockstun: 14, knockback: 5, launch: a.kind === 'gravity-pillar' ? 4 : -6 },
+          this.#applyDamage(owner, foe, { id: isDomain ? `domain-attack-${a.kind}` : `${a.kind}-hit`,
+            damage: a.damage,
+            hitstun: a.hitstun || 26, blockstun: a.blockstun || 14,
+            knockback: a.knockback ?? 5,
+            launch: a.launch ?? (a.kind === 'gravity-pillar' ? 4 : -6) },
             blocked, { source: isDomain ? 'domain' : 'melee-skill', x: foe.x, y: foe.y - 90 });
           if (a.kind === 'giant-hand') foe.soulMarks = Math.min(5, foe.soulMarks + 1);
         }
@@ -3380,7 +4216,7 @@ class BattleSimulation {
         .sort((a, b) => Math.abs(a.x - owner0.x) - Math.abs(b.x - owner0.x))[0];
       if (foe0 && foe0.hp > 0) {
         const kindMap = { gojo: 'info-pillar', sukuna: 'slash-sweep', yuji: 'soul-fist',
-          yuta: 'sword-rain', mahito: 'giant-hand', jogo: 'magma-pillar', kenjaku: 'gravity-pillar' };
+          yuta: 'sword-rain', mahito: 'giant-hand', jogo: 'magma-pillar', kenjaku: 'gravity-pillar', megumi: 'shadow-beast' };
         this.pendingDomainAttacks.push({
           ownerSlot: domain.ownerSlot, characterId: owner0.characterId,
           kind: kindMap[owner0.characterId] || 'pillar',
@@ -3461,6 +4297,7 @@ class BattleSimulation {
    * the round ends only when a whole team is down.
    */
   #onFighterDown(attacker, defender) {
+    if (this.#tryUndying(defender)) return; // 钉崎不屈意志
     if (defender.fsm.state === 'ko' && defender.downAnnounced) return;
     defender.downAnnounced = true;
     defender.skillId = null;
@@ -3540,7 +4377,7 @@ class BattleSimulation {
         this.phaseTick = 0;
         this.projectiles = [];
         this.voidZones = [];
-        this.pendingSlashes = []; this.webZones = [];
+        this.pendingSlashes = []; this.webZones = []; this.pendingResonance = []; this.blackHole = null;
         this.summons = []; this.lavaPools = []; this.pendingEruptions = []; this.pendingDomainAttacks = [];
         this.domain = null;
         this.presentationQueue = [];
@@ -3631,6 +4468,13 @@ class BattleSimulation {
       f.stunTicks = 0;
       f.posture = 0; f.guardBreakTicks = 0; f.soulErosionTicks = 0; f.soulMarks = 0;
       f.huntTicks = 0; f.soulWoundTicks = 0; f.status.remove('toji-hunt'); f.status.remove('soul-wound');
+      f.nanamiFormTicks = 0; f.makiFormTicks = 0; f.nobaraFormTicks = 0;
+      f.yukiFormTicks = 0; f.makiCounterTicks = 0; f.megumiShadowTicks = 0;
+      f.soulScarTicks = 0; f.ratioCharge = 0; f.pendingRatioBonus = 0;
+      f.overtimeMarks = 0; f.nailMarks = 0;
+      for (const id of ['nanami-overtime', 'maki-asura', 'nobara-array',
+        'yuki-limit', 'maki-counter', 'shadow-garden', 'soul-scar',
+        'overtime-mark', 'nail-mark', 'ratio-line']) f.status.remove(id);
       f.status.remove('technique-burnout');
       f.status.remove('guaranteed-hit');
       f.status.remove('domain');
@@ -3807,6 +4651,15 @@ class BattleSimulation {
         posture: Math.round(f.posture),
         guardBroken: f.guardBreakTicks > 0,
         soulMarks: f.soulMarks,
+        ratioCharge: Math.round(f.ratioCharge),
+        overtimeMarks: f.overtimeMarks,
+        nailMarks: f.nailMarks,
+        nanamiForm: f.nanamiFormTicks > 0,
+        makiForm: f.makiFormTicks > 0,
+        makiCounter: f.makiCounterTicks > 0,
+        megumiShadow: f.megumiShadowTicks > 0,
+        nobaraForm: f.nobaraFormTicks > 0,
+        yukiForm: f.yukiFormTicks > 0,
         soulErosionTicks: f.soulErosionTicks,
         mahitoForm: f.mahitoFormTicks > 0,
         gravityState: f.gravityState,
@@ -3863,7 +4716,14 @@ class BattleSimulation {
       summons: this.summons.map((m) => ({
         id: m.id, ownerSlot: m.ownerSlot, kind: m.kind, spiritType: m.spiritType,
         x: Math.round(m.x), y: Math.round(m.y), hp: Math.round(m.hp), maxHp: m.maxHp,
+        facing: m.facing || 1, lifeTicks: m.lifeTicks,
+        hostileAll: Boolean(m.hostileAll),
       })),
+      blackHole: this.blackHole ? {
+        ownerSlot: this.blackHole.ownerSlot,
+        x: Math.round(this.blackHole.x), y: Math.round(this.blackHole.y),
+        ticks: this.blackHole.ticks, totalTicks: this.blackHole.totalTicks,
+      } : null,
       lavaPools: this.lavaPools.map((pl) => ({
         ownerSlot: pl.ownerSlot, x: Math.round(pl.x), y: Math.round(pl.y ?? ARENA.groundY), radius: pl.radius,
         remainingTicks: pl.remainingTicks,

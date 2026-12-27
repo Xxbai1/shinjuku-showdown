@@ -1223,7 +1223,7 @@ async function kenjakuTests() {
     assert.doesNotMatch(portraitSvg(id), /<text[^>]*>[一-鿿]<\/text>/,
       `${id} portrait is dedicated (no generic initial)`);
   }
-  console.log('✓ kenjaku: U/I/L/H/G cast + damage unchanged, spirit-stock builds, domain snapshot, dedicated portrait, all 9 portraits dedicated');
+  console.log('✓ kenjaku: U/I/L/H/G cast + damage unchanged, spirit-stock builds, domain snapshot, dedicated portrait, all 14 portraits dedicated');
 }
 
 async function tojiTests() {
@@ -1459,6 +1459,294 @@ async function tojiTests() {
   console.log('✓ toji: U breaks infinity/I true+DoT/L pull/H stages+whiff/G hunt once no-clash/domain full immunity/R 20%/P shadow flash/yuta copy U+I/bot finishes/portrait');
 }
 
+async function newcomerTests() {
+  const cast = (sim, slot, key, ticks = 80) => {
+    sim.setInput(slot, {}, [key]);
+    return step(sim, ticks);
+  };
+  // Roster 14 + HP/passives
+  const { characterIds } = require('../server/config');
+  assert.equal(characterIds.length, 14, 'roster 14');
+  for (const [id, hp] of [['nanami', 2600], ['maki', 2650], ['megumi', 2450],
+    ['nobara', 2400], ['yuki', 2600]]) {
+    const s = makeSim(id, 'yuji');
+    assert.equal(s.fighters[0].maxHp, hp, `${id} HP`);
+    assert.ok(s.fighters[0].status.has(`${id}-passive`), `${id} passive`);
+  }
+  // Nanami: ratio crit on 3rd normal, U mark, I eruption, L pull, G form
+  let sim = makeSim('nanami', 'yuji');
+  sim.fighters[0].x = 600; sim.fighters[1].x = 700;
+  let ev = [];
+  for (let k = 0; k < 3; k += 1) { sim.setInput(1, {}, ['attack']); ev.push(...step(sim, 24)); }
+  assert.ok(ev.some((e) => e.type === 'ratio-crit'), 'nanami 3rd normal crits');
+  assert.ok(sim.fighters[0].pendingRatioBonus > 0, 'black flash can double crit');
+  sim = makeSim('nanami', 'yuji');
+  sim.fighters[0].x = 600; sim.fighters[1].x = 760;
+  cast(sim, 1, 'skill1', 50);
+  assert.equal(sim.fighters[1].overtimeMarks, 1, 'U applies overtime mark');
+  sim.fighters[0].energy.value = 100;
+  const hpBeforeI = sim.fighters[1].hp;
+  ev = cast(sim, 1, 'skill2', 90);
+  assert.ok(ev.some((e) => e.type === 'rubble-erupt'), 'I rubble erupts');
+  assert.ok(sim.fighters[1].hp < hpBeforeI, 'I damages');
+  sim = makeSim('nanami', 'yuji');
+  sim.fighters[0].x = 500; sim.fighters[1].x = 820;
+  cast(sim, 1, 'special', 60);
+  assert.ok(Math.abs(sim.fighters[1].x - 580) < 60, 'L tie pulls enemy in');
+  sim = makeSim('nanami', 'gojo');
+  sim.fighters[0].energy.value = 100;
+  cast(sim, 1, 'domain', 40);
+  assert.ok(sim.fighters[0].nanamiFormTicks > 600, 'G overtime form 12s');
+  assert.equal(sim.domain, null, 'nanami G is not a domain');
+  sim.fighters[1].energy.value = 100;
+  cast(sim, 2, 'domain', 80);
+  assert.ok(sim.domain && sim.domain.ownerSlot === 2, 'nanami cannot clash, eats domain');
+  const hpInDomain = sim.fighters[0].hp;
+  step(sim, 300);
+  assert.ok(sim.fighters[0].hp < hpInDomain, 'domain ticks still hurt (halved)');
+  sim = makeSim('nanami', 'yuji');
+  sim.fighters[0].hp = 900;
+  cast(sim, 1, 'rct', 60);
+  assert.equal(sim.fighters[0].hp, 2600, 'nanami R full heal');
+
+  // Maki: domain immunity, U pass-through, I 3 hits, H scar, G counter, R
+  sim = makeSim('maki', 'gojo');
+  sim.fighters[1].energy.value = 100;
+  cast(sim, 2, 'domain', 80);
+  const makiHp = sim.fighters[0].hp;
+  step(sim, 360);
+  assert.equal(sim.fighters[0].hp, makiHp, 'maki immune to domain');
+  sim = makeSim('maki', 'yuji');
+  sim.fighters[0].x = 600; sim.fighters[1].x = 760;
+  cast(sim, 1, 'skill1', 40);
+  assert.ok(sim.fighters[0].x > sim.fighters[1].x, 'U passes through to back');
+  sim = makeSim('maki', 'yuji');
+  sim.fighters[0].x = 600; sim.fighters[1].x = 720;
+  const hpI = sim.fighters[1].hp;
+  cast(sim, 1, 'skill2', 90);
+  assert.ok(hpI - sim.fighters[1].hp > 220, 'I playful cloud 3 hits');
+  sim = makeSim('maki', 'yuji');
+  sim.fighters[0].x = 600; sim.fighters[1].x = 760;
+  cast(sim, 1, 'ultimate', 80);
+  assert.ok(sim.fighters[1].soulScarTicks > 0, 'H applies soul scar');
+  sim.fighters[1].hp = 1000;
+  cast(sim, 2, 'rct', 60);
+  assert.ok(sim.fighters[1].hp < 2400, 'scar halves healing');
+  sim = makeSim('maki', 'yuji');
+  sim.fighters[0].energy.value = 100;
+  cast(sim, 1, 'domain', 40);
+  assert.ok(sim.fighters[0].makiFormTicks > 600, 'G asura 12s');
+  assert.equal(sim.domain, null, 'maki G not domain');
+  sim.fighters[0].hp = 1200; sim.fighters[0].energy.value = 20;
+  sim.fighters[0].soulScarTicks = 300;
+  cast(sim, 1, 'rct', 50);
+  assert.equal(sim.fighters[0].hp, 1200, 'maki R no HP heal');
+  assert.ok(sim.fighters[0].energy.value > 90, 'maki R full stamina');
+  assert.equal(sim.fighters[0].soulScarTicks, 0, 'maki R clears abnormal');
+
+  // Megumi: dog independent, nue, elephant, mahoraga hits all, domain
+  sim = makeSim('megumi', 'yuji');
+  sim.fighters[0].x = 500; sim.fighters[1].x = 900;
+  cast(sim, 1, 'skill1', 40);
+  assert.ok(sim.summons.some((m) => m.kind === 'divine-dog'), 'dog summoned');
+  sim.setInput(1, { left: true }, []);
+  const yujiHp = sim.fighters[1].hp;
+  step(sim, 300);
+  assert.ok(sim.fighters[1].hp < yujiHp, 'dog bites while megumi retreats');
+  sim = makeSim('megumi', 'yuji');
+  cast(sim, 1, 'skill2', 40);
+  assert.ok(sim.summons.some((m) => m.kind === 'nue'), 'nue summoned');
+  sim = makeSim('megumi', 'yuji');
+  sim.fighters[0].x = 600; sim.fighters[1].x = 820;
+  const hpL = sim.fighters[1].hp;
+  cast(sim, 1, 'special', 60);
+  assert.ok(sim.fighters[1].hp < hpL, 'elephant water damages');
+  sim = makeSim('megumi', 'yuji');
+  sim.fighters[0].x = 700; sim.fighters[1].x = 1500;
+  sim.fighters[0].energy.value = 100;
+  ev = cast(sim, 1, 'ultimate', 80);
+  assert.ok(sim.summons.some((m) => m.kind === 'mahoraga' && m.hostileAll),
+    'mahoraga hostile to all');
+  const megHp = sim.fighters[0].hp;
+  step(sim, 300);
+  assert.ok(sim.fighters[0].hp < megHp, 'mahoraga attacks its summoner');
+  sim = makeSim('megumi', 'gojo');
+  sim.fighters[0].energy.value = 100;
+  cast(sim, 1, 'domain', 70);
+  assert.ok(sim.domain && sim.domain.def.id === 'megumi-shadow-garden',
+    'shadow garden domain');
+  assert.ok(sim.summons.some((m) => m.kind === 'shadow-clone'), 'shadow clone');
+  sim = makeSim('megumi', 'gojo');
+  sim.fighters[1].energy.value = 100;
+  cast(sim, 2, 'domain', 80);
+  sim.fighters[0].energy.value = 100;
+  cast(sim, 1, 'domain', 70);
+  assert.ok(sim.domain && sim.domain.ownerSlot === 2,
+    'garden coexists, enemy domain stays');
+  assert.ok(sim.summons.some((m) => m.kind === 'shadow-clone'),
+    'coexist still spawns clone');
+  sim = makeSim('megumi', 'yuji');
+  sim.fighters[0].hp = 1000;
+  cast(sim, 1, 'rct', 60);
+  assert.ok(Math.abs(sim.fighters[0].hp - 1612) < 30, 'round deer heals 25%');
+  sim = makeSim('megumi', 'yuji');
+  sim.fighters[0].x = 600; sim.fighters[1].x = 680;
+  sim.setInput(2, {}, ['attack']); step(sim, 8);
+  cast(sim, 1, 'substitution', 20);
+  assert.ok(sim.summons.filter((m) => m.kind === 'rabbits').length >= 8,
+    'rabbits swarm on substitution');
+
+  // Nobara: marks, detonate, resonance, ult, undying, doll
+  sim = makeSim('nobara', 'yuji');
+  sim.fighters[0].x = 600; sim.fighters[1].x = 780;
+  cast(sim, 1, 'skill1', 70);
+  assert.equal(sim.fighters[1].nailMarks, 3, 'U plants 3 nails');
+  const hpDet = sim.fighters[1].hp;
+  sim.fighters[0].energy.value = 100;
+  cast(sim, 1, 'skill2', 60);
+  assert.equal(sim.fighters[1].nailMarks, 0, 'hairpin consumes marks');
+  assert.ok(hpDet - sim.fighters[1].hp >= 150, 'each nail independent damage');
+  sim = makeSim('nobara', 'yuji');
+  sim.fighters[1].nailMarks = 3; sim.fighters[1].nailMarkOwner = 1;
+  sim.fighters[0].x = 300; sim.fighters[1].x = 1600;
+  sim.setInput(2, { down: true }, []); step(sim, 3);
+  const hpRes = sim.fighters[1].hp;
+  cast(sim, 1, 'special', 60);
+  assert.ok(hpRes - sim.fighters[1].hp > 180, 'resonance ignores distance+guard');
+  sim = makeSim('nobara', 'yuji');
+  sim.fighters[1].nailMarks = 5; sim.fighters[1].nailMarkOwner = 1;
+  sim.fighters[0].energy.value = 100;
+  const hpUlt = sim.fighters[1].hp;
+  cast(sim, 1, 'ultimate', 480);
+  assert.ok(hpUlt - sim.fighters[1].hp > 550, 'ult resonance scales with marks');
+  sim = makeSim('nobara', 'yuji');
+  sim.fighters[0].energy.value = 100;
+  cast(sim, 1, 'domain', 40);
+  assert.ok(sim.fighters[0].nobaraFormTicks > 600, 'G array 12s');
+  assert.equal(sim.domain, null, 'nobara G not domain');
+  sim = makeSim('nobara', 'yuji');
+  sim.fighters[0].hp = 30; sim.fighters[0].energy.value = 10;
+  sim.fighters[0].x = 600; sim.fighters[1].x = 680;
+  sim.setInput(2, {}, ['attack']);
+  ev = step(sim, 40);
+  assert.ok(ev.some((e) => e.type === 'nobara-undying'), 'undying triggers');
+  assert.equal(sim.fighters[0].hp, 1, 'lethal leaves 1 HP');
+  assert.ok(sim.fighters[0].energy.value >= 38, '+30 energy');
+  assert.equal(sim.phase, 'fight', 'round continues');
+  sim.fighters[0].invulnTicks = 0; sim.fighters[0].hp = 5;
+  sim.fighters[1].x = sim.fighters[0].x + 80;
+  sim.setInput(2, {}, ['attack']); step(sim, 40);
+  assert.equal(sim.phase, 'end', 'second lethal kills');
+  sim = makeSim('nobara', 'yuji');
+  ev = cast(sim, 1, 'rct', 20);
+  assert.ok(ev.some((e) => e.type === 'skill-denied' && e.reason === 'passive'),
+    'manual R denied (passive)');
+  sim = makeSim('nobara', 'yuji');
+  sim.fighters[0].x = 600; sim.fighters[1].x = 680;
+  sim.setInput(2, {}, ['attack']); step(sim, 8);
+  cast(sim, 1, 'substitution', 15);
+  assert.ok(sim.summons.some((m) => m.kind === 'straw-doll'), 'straw doll left');
+
+  // Yuki: guard break, cannon, bind, black hole mutual, limit, R, P
+  sim = makeSim('yuki', 'yuji');
+  sim.fighters[0].x = 600; sim.fighters[1].x = 740;
+  sim.setInput(2, { down: true }, []); step(sim, 3);
+  ev = cast(sim, 1, 'skill1', 40);
+  assert.ok(ev.some((e) => e.type === 'guard-break'), 'U forced guard break');
+  sim = makeSim('yuki', 'yuji');
+  sim.fighters[0].x = 500; sim.fighters[1].x = 1000;
+  const hpC = sim.fighters[1].hp;
+  cast(sim, 1, 'skill2', 80);
+  assert.ok(sim.fighters[1].hp < hpC, 'garuda cannon hits');
+  sim = makeSim('yuki', 'yuji');
+  sim.fighters[0].x = 600; sim.fighters[1].x = 900;
+  cast(sim, 1, 'special', 60);
+  assert.ok(sim.fighters[1].status.has('garuda-bind'), 'garuda bind roots');
+  sim = makeSim('yuki', 'yuji');
+  sim.fighters[0].x = 700; sim.fighters[1].x = 880;
+  sim.fighters[1].hp = 300;
+  cast(sim, 1, 'ultimate', 420);
+  assert.equal(sim.phase, 'end', 'black hole ends round');
+  assert.equal(sim.winnerSlot, null, 'mutual death = draw');
+  assert.equal(sim.fighters[0].hp, 0, 'yuki dies too');
+  sim = makeSim('yuki', 'yuji');
+  sim.fighters[0].x = 700; sim.fighters[1].x = 1600;
+  cast(sim, 1, 'ultimate', 460);
+  assert.equal(sim.winnerSlot, 2, 'survivor wins when yuki suicides alone');
+  sim = makeSim('yuki', 'yuji');
+  sim.fighters[0].energy.value = 100;
+  cast(sim, 1, 'domain', 40);
+  assert.ok(sim.fighters[0].yukiFormTicks > 800, 'G limit 15s');
+  assert.equal(sim.domain, null, 'yuki G not domain');
+  sim.fighters[0].x = 600; sim.fighters[1].x = 700;
+  sim.setInput(2, { down: true }, []); step(sim, 3);
+  sim.setInput(1, {}, ['attack']);
+  ev = step(sim, 24);
+  assert.ok(ev.some((e) => e.type === 'guard-break'), 'limit normals break guard');
+  sim = makeSim('yuki', 'yuji');
+  sim.fighters[0].hp = 1000; sim.fighters[0].soulScarTicks = 200;
+  cast(sim, 1, 'rct', 60);
+  assert.ok(sim.fighters[0].hp > 1800, 'yuki R heals 35%');
+  assert.equal(sim.fighters[0].soulScarTicks, 0, 'yuki R clears abnormal');
+
+  // Yuta copy U/I for all five
+  for (const [id, closeId, farId] of [
+    ['nanami', 'nanami-blunt-sweep', 'nanami-rubble'],
+    ['maki', 'maki-soul-flash', 'maki-playful-cloud'],
+    ['megumi', 'megumi-divine-dog', 'megumi-nue'],
+    ['nobara', 'nobara-nails', 'nobara-hairpin'],
+    ['yuki', 'yuki-star-punch', 'yuki-garuda-cannon'],
+  ]) {
+    sim = makeSim('yuta', id);
+    sim.fighters[0].x = 700; sim.fighters[1].x = 880;
+    sim.fighters[0].energy.value = 100;
+    cast(sim, 1, 'special', 45);
+    assert.equal(sim.fighters[0].storedCopy?.skillId, closeId, `copy ${id} U`);
+    sim.fighters[0].energy.value = 100;
+    cast(sim, 1, 'special', 60);
+    sim = makeSim('yuta', id);
+    sim.fighters[0].x = 400; sim.fighters[1].x = 1100;
+    sim.fighters[0].energy.value = 100;
+    cast(sim, 1, 'special', 45);
+    assert.equal(sim.fighters[0].storedCopy?.skillId, farId, `copy ${id} I`);
+    sim.fighters[0].x = 820; sim.fighters[1].x = 1000;
+    sim.fighters[0].energy.value = 100;
+    cast(sim, 1, 'special', 90);
+  }
+
+  // Bots finish an idle dummy with each newcomer
+  const { BotBrain } = require('../server/battle/BotBrain');
+  for (const id of ['nanami', 'maki', 'megumi', 'nobara', 'yuki']) {
+    let seed = 11;
+    const rng = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+    sim = new BattleSimulation([
+      { name: '木桩', characterId: 'yuji', side: 'school' },
+      { name: `人机・${id}`, characterId: id, side: 'curse', isBot: true, botDifficulty: 'hard' },
+    ], { intro: false });
+    const brain = new BotBrain('hard', rng);
+    for (let i = 0; i < 60 * 100 && sim.phase !== 'end'; i += 1) {
+      const input = brain.decide(sim, 2);
+      sim.setInput(2, input.keys, input.pressed);
+      sim.tick();
+    }
+    assert.ok(sim.fighters[1].record.skillsUsed > 0, `bot ${id} uses skills`);
+    assert.equal(sim.phase, 'end', `bot ${id} finishes dummy`);
+  }
+
+  // Dedicated portraits
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const tmpModule = path.join(os.tmpdir(), `portraits-nc-${process.pid}.mjs`);
+  fs.copyFileSync(path.join(__dirname, '..', 'client/js/ui/portraits.js'), tmpModule);
+  const { portraitSvg } = await import(tmpModule);
+  for (const id of ['nanami', 'maki', 'megumi', 'nobara', 'yuki']) {
+    const svg = portraitSvg(id);
+    assert.match(svg, new RegExp(`portrait-${id}`), `${id} dedicated portrait`);
+    assert.doesNotMatch(svg, /<text[^>]*>[一-鿿]<\/text>/, `${id} not template`);
+  }
+  console.log('✓ newcomers: nanami crit/form, maki immunity/scar/counter, megumi shikigami/mahoraga/domain, nobara marks/resonance/undying, yuki guard-break/black-hole-draw, copy U/I x5, bots x5, portraits x5');
+}
+
 async function victoryTests() {
   // Settlement copy: whoever won gets named, same line on both clients.
   // victory.js is a browser ES module inside a CommonJS package;
@@ -1475,6 +1763,9 @@ async function victoryTests() {
     gojo: '是五条悟赢了！', sukuna: '宿傩赢了！', yuji: '是虎杖悠仁赢了！',
     yuta: '是乙骨忧太赢了！', kashimo: '是鹿紫云一赢了！', mahito: '是真人赢了！',
     jogo: '是漏瑚赢了！', kenjaku: '是羂索赢了！', toji: '是伏黑甚尔赢了！',
+    nanami: '是七海建人赢了！', maki: '是禅院真希赢了！',
+    megumi: '是伏黑惠赢了！', nobara: '是钉崎野蔷薇赢了！',
+    yuki: '是九十九由基赢了！',
   };
   for (const [id, title] of Object.entries(expectedTitles)) {
     const foe = (id === 'gojo' || id === 'sukuna') ? 'yuji' : 'gojo';
@@ -1506,7 +1797,7 @@ async function victoryTests() {
   assert.equal(settlementText(draw).title, '平局！');
   assert.equal(settlementText(draw).line,
     settlementText(JSON.parse(JSON.stringify(draw))).line);
-  console.log('✓ victory: 9 winners named correctly, lines deterministic, fated lines pinned');
+  console.log('✓ victory: 14 winners named correctly, lines deterministic, fated lines pinned');
 }
 
 function teamTests() {
@@ -2703,6 +2994,7 @@ function skillRedesignTests() {
   await mahitoTests();
   await kenjakuTests();
   await tojiTests();
+  await newcomerTests();
   await victoryTests();
   mapTransitionTests();
 
@@ -2825,10 +3117,10 @@ function stagePlatformTests() {
   // Normal differentiation: kashimo fastest, yuta longest, yuji heaviest
   const total = (id) => { const a = attackFor(id, 'ground1'); return a.startup + a.active + a.recovery; };
   const ids = Object.keys(NORMAL_PROFILES);
-  assert.equal(ids.length, 9);
+  assert.equal(ids.length, 14);
   assert.ok(ids.every((id) => total('kashimo') <= total(id)), 'kashimo fastest');
   assert.ok(ids.every((id) => attackReach(attackFor('yuta', 'ground4')) >= attackReach(attackFor(id, 'ground4'))), 'yuta longest');
-  assert.ok(ids.every((id) => attackFor('yuji', 'ground1').damage >= attackFor(id, 'ground1').damage), 'yuji heaviest');
+  assert.ok(ids.every((id) => attackFor('yuki', 'ground1').damage >= attackFor(id, 'ground1').damage), 'yuki virtual-mass heaviest');
   assert.ok(attackReach(attackFor('sukuna', 'ground4')) > attackReach(attackFor('gojo', 'ground4')), 'sukuna 2nd long');
   assert.ok(total('mahito') > total('jogo') && total('mahito') > total('kenjaku'), 'mahito slowest');
   // All chains connect (combo 4 + launch)

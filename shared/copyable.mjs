@@ -15,6 +15,11 @@ export const COPYABLE_SKILLS = {
   jogo: 'skill1',
   kenjaku: 'skill1',
   toji: ['skill1', 'skill2'], // 天逆鉾 (close) / 释魂刀 (far)
+  nanami: ['skill1', 'skill2'], // 钝刀横斩 (close) / 瓦落瓦落 (far)
+  maki: ['skill1', 'skill2'], // 释魂一闪 (close) / 游云连击 (far)
+  megumi: ['skill1', 'skill2'], // 玉犬 (close) / 鵺 (far)
+  nobara: ['skill1', 'skill2'], // 飞钉 (close) / 簪 (far)
+  yuki: ['skill1', 'skill2'], // 星怒重拳 (close) / 凰轮重炮 (far)
 };
 export function copyableKind(characterId, distance = 0) {
   const entry = COPYABLE_SKILLS[characterId] || 'skill1';

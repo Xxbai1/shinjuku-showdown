@@ -396,6 +396,35 @@ export class SkillEffects {
             this.drawJogoEmber(g, proj, t);
           } else if (proj.effect.startsWith('kenjaku')) {
             this.drawKenjakuProjectile(g, proj, t);
+          } else if (proj.effect === 'nobara-nails') {
+            // Cursed nail: steel spike, orange head, cursed trail.
+            g.lineStyle(3, 0xff8a4a, 0.55);
+            g.lineBetween(proj.x - dir * 54, proj.y + 5, proj.x - dir * 12, proj.y + 1);
+            g.lineStyle(4.6, 0xc8ccd4, 0.98);
+            g.lineBetween(proj.x - dir * 16, proj.y, proj.x + dir * 20, proj.y);
+            g.fillStyle(0xeaf6ff, 0.98);
+            g.fillTriangle(proj.x + dir * 20, proj.y - 4, proj.x + dir * 34, proj.y,
+              proj.x + dir * 20, proj.y + 4);
+            g.fillStyle(0xff8a4a, 0.98);
+            g.fillCircle(proj.x - dir * 18, proj.y, 5.4);
+          } else if (proj.effect === 'yuki-garuda-cannon') {
+            // Garuda cannonball: spinning sphere shikigami.
+            const spin = t * 14;
+            g.fillStyle(0xffd94d, 0.28); g.fillCircle(proj.x, proj.y, r * 1.25);
+            g.fillStyle(0xd8cdb4, 0.98); g.fillCircle(proj.x, proj.y, r * 0.92);
+            g.lineStyle(3.4, 0xa89a7a, 0.95);
+            g.strokeEllipse(proj.x, proj.y, r * 1.84, r * 0.62);
+            g.beginPath();
+            g.arc(proj.x, proj.y, r * 0.8, spin, spin + 4.4, false); g.strokePath();
+            g.fillStyle(0x2a2118, 0.98);
+            g.fillCircle(proj.x + dir * r * 0.28, proj.y - r * 0.18, 3.6);
+            g.fillCircle(proj.x + dir * r * 0.58, proj.y - r * 0.1, 3.6);
+            g.lineStyle(5, 0xffd94d, 0.7);
+            g.lineBetween(proj.x - dir * r * 2.4, proj.y + 8, proj.x - dir * r, proj.y + 2);
+            g.lineBetween(proj.x - dir * r * 2.1, proj.y - 12, proj.x - dir * r, proj.y - 6);
+          } else if (proj.effect === 'megumi-max-elephant') {
+            g.lineStyle(6, 0x57c8ff, 0.85);
+            g.lineBetween(proj.x - dir * 90, proj.y, proj.x + dir * 40, proj.y);
           } else {
             g.fillStyle(0xffffff, 0.9);
             g.fillCircle(proj.x, proj.y, proj.radius * 0.6);
@@ -2573,6 +2602,141 @@ export class SkillEffects {
         }
         g.lineStyle(2.6, 0x8fb8d8, 0.6);
         g.strokeEllipse(x, y + 5, 112, 22);
+      }
+    }
+  }
+
+  drawNewcomerCast(g, fighters, timeMs) {
+    const t = timeMs / 1000;
+    for (const fighter of fighters || []) {
+      if (!['nanami', 'maki', 'megumi', 'nobara', 'yuki'].includes(fighter.characterId)) continue;
+      if (fighter.state !== 'skill') continue;
+      const f = fighter.facing;
+      const tick = fighter.stateTick;
+      const x = fighter.x; const y = fighter.y;
+      const id = fighter.skillId;
+      const arc = (radius, color, width, a0, a1, alpha) => {
+        g.lineStyle(width, color, alpha);
+        g.beginPath();
+        if (f > 0) g.arc(x + f * 34, y - 94, radius, a0, a1, a1 < a0);
+        else g.arc(x - f * 34, y - 94, radius, Math.PI - a0, Math.PI - a1, a1 > a0);
+        g.strokePath();
+      };
+      if (id === 'nanami-blunt-sweep' && tick >= 9 && tick < 30) {
+        const p = Math.min(1, (tick - 9) / 7);
+        arc(196, 0x0a6e64, 16, -1.2 + p * 1.5, -0.2 + p * 1.5, 0.4);
+        arc(186, 0x2fd4c4, 9, -1.2 + p * 1.5, -0.2 + p * 1.5, 0.8);
+        arc(178, 0xeafffb, 3.4, -1.2 + p * 1.5, -0.2 + p * 1.5, 0.95);
+      } else if (id === 'nanami-rubble' && tick < 34) {
+        g.lineStyle(4, 0x2fd4c4, 0.75);
+        g.lineBetween(x + f * 30, y - 60, x + f * 150, y + 4);
+        g.lineStyle(3, 0xb89b6e, 0.8);
+        g.strokeEllipse(x + f * 170, y + 6, 190, 30);
+      } else if (id === 'nanami-tie-bind' && tick >= 11 && tick < 36) {
+        const p = Math.min(1, (tick - 11) / 7);
+        for (let i = 0; i < 7; i += 1) {
+          const k = i / 6;
+          const lx = x + f * (40 + 300 * k * p);
+          const ly = y - 112 + Math.sin(k * 5.2 - t * 18) * 16;
+          g.lineStyle(6, 0xa8b83a, 0.95);
+          g.lineBetween(lx, ly, lx + f * 34 * p, ly + Math.sin(k * 5.2 + 1 - t * 18) * 10);
+          g.fillStyle(0x5e6e1e, 0.95); g.fillCircle(lx, ly, 3);
+        }
+      } else if (['nanami-overtime-form', 'maki-asura', 'nobara-array', 'yuki-star-limit'].includes(id) && tick < 34) {
+        const color = { 'nanami-overtime-form': 0x2fd4c4, 'maki-asura': 0x3fae6a,
+          'nobara-array': 0xff8a4a, 'yuki-star-limit': 0xffd94d }[id];
+        const p = Math.min(1, tick / 16);
+        g.fillStyle(color, 0.12 + p * 0.1);
+        g.fillEllipse(x, y - 86, 138 + p * 56, 202 + p * 42);
+        g.lineStyle(3.8, color, 0.8);
+        g.strokeEllipse(x, y + 5, 126 + p * 168, 25 + p * 19);
+        for (let i = 0; i < 8; i += 1) {
+          const phase = (t * 1.5 + i / 8) % 1;
+          g.fillStyle(color, 0.85 * (1 - phase));
+          g.fillCircle(x + Math.sin(i * 2.9) * (48 + phase * 34),
+            y - 8 - phase * 168, 3.4 - phase * 1.5);
+        }
+      } else if (id === 'maki-soul-flash' && tick >= 6 && tick < 26) {
+        const p = Math.min(1, (tick - 6) / 6);
+        arc(168, 0x14532e, 14, -1 + p * 1.3, 0 + p * 1.3, 0.42);
+        arc(158, 0x3fae6a, 8, -1 + p * 1.3, 0 + p * 1.3, 0.82);
+        arc(150, 0xeafff2, 3.2, -1 + p * 1.3, 0 + p * 1.3, 0.96);
+        g.lineStyle(4, 0xa8ffc8, 0.7);
+        g.lineBetween(x - f * 150, y - 100, x + f * 150, y - 92);
+      } else if (id === 'maki-playful-cloud' && tick >= 9 && tick < 62) {
+        const phase = Math.floor((tick - 9) / 12);
+        const p = ((tick - 9) % 12) / 12;
+        arc(150 + phase * 14, 0x8a3324, 13, -2.2 + p * 3.2, -0.8 + p * 3.2, 0.45);
+        arc(140 + phase * 14, 0xc65a3a, 7, -2.2 + p * 3.2, -0.8 + p * 3.2, 0.8);
+        arc(132 + phase * 14, 0xffd9b0, 3, -2.2 + p * 3.2, -0.8 + p * 3.2, 0.95);
+      } else if (id === 'maki-sky-step' && tick < 42) {
+        for (let i = 1; i <= 4; i += 1) {
+          g.fillStyle(0x3fae6a, 0.16 / i);
+          g.fillEllipse(x - f * i * 30, y - 82 + i * 9, 54, 164);
+        }
+        g.lineStyle(3.4, 0xa8ffc8, 0.8);
+        g.lineBetween(x - f * 90, y - 40, x + f * 80, y - 130);
+      } else if (['megumi-divine-dog', 'megumi-nue', 'megumi-mahoraga',
+        'megumi-shadow-garden', 'megumi-round-deer'].includes(id) && tick < 52) {
+        const p = Math.min(1, tick / 20);
+        g.fillStyle(0x0e1428, 0.55 + p * 0.3);
+        g.fillEllipse(x + f * 70, y + 6, 170 + p * 170, 36);
+        g.lineStyle(3.6, 0x5a7aff, 0.85);
+        g.strokeEllipse(x + f * 70, y + 6, 196 + p * 190, 42);
+        for (let i = 0; i < 8; i += 1) {
+          const phase = (t * 1.2 + i / 8) % 1;
+          g.fillStyle(0x5a7aff, 0.8 * (1 - phase));
+          g.fillCircle(x + f * 70 + Math.sin(i * 3.3) * (60 + phase * 70),
+            y - phase * 120, 3.6 - phase * 1.6);
+        }
+      } else if (id === 'megumi-max-elephant' && tick >= 13 && tick < 42) {
+        for (let i = 0; i < 7; i += 1) {
+          g.lineStyle(6 - (i % 3), i % 2 ? 0x57c8ff : 0xbfe9ff, 0.82);
+          g.lineBetween(x + f * 70, y - 92 + (i - 3) * 17,
+            x + f * (330 + (i % 3) * 46), y - 84 + (i - 3) * 30);
+        }
+        g.fillStyle(0xbfe9ff, 0.5);
+        g.fillEllipse(x + f * 330, y - 84, 150, 190);
+      } else if (id === 'nobara-nails' && tick >= 9 && tick < 28) {
+        arc(128, 0xa83a1e, 12, -1.4, -0.2, 0.42);
+        arc(119, 0xff8a4a, 7, -1.4, -0.2, 0.8);
+      } else if (['nobara-hairpin', 'nobara-resonance', 'nobara-ult-resonance'].includes(id) && tick < 40) {
+        const p = Math.min(1, tick / 15);
+        g.fillStyle(0xd8b878, 0.95);
+        g.fillCircle(x + f * 58, y - 122, 17);
+        g.lineStyle(8, 0xb8944e, 0.95);
+        g.lineBetween(x + f * 58, y - 106, x + f * 58, y - 52);
+        g.lineBetween(x + f * 58 - 30, y - 88, x + f * 58 + 30, y - 88);
+        g.lineStyle(3.4, 0xc8ccd4, 0.98);
+        g.lineBetween(x + f * 66, y - 156, x + f * 58, y - 120);
+        g.fillStyle(0xff8a4a, 0.95); g.fillCircle(x + f * 66, y - 158, 4.6);
+        g.lineStyle(3.6, 0xff8a4a, 0.55 + p * 0.4);
+        g.strokeEllipse(x + f * 58, y - 92, 90 + p * 130, 120 + p * 120);
+      } else if (id === 'yuki-star-punch' && tick >= 8 && tick < 30) {
+        for (const [off, w, color, a] of [[-24, 9, 0xa87a1e, 0.42],
+          [0, 6, 0xffd94d, 0.88], [24, 4, 0xffffff, 0.95]]) {
+          g.lineStyle(w, color, a);
+          g.lineBetween(x - f * 130, y - 94 + off, x + f * 150, y - 90 + off * 0.4);
+        }
+        g.fillStyle(0xffd94d, 0.4); g.fillCircle(x + f * 92, y - 92, 34);
+      } else if (id === 'yuki-garuda-bind' && tick >= 12 && tick < 38) {
+        const p = Math.min(1, (tick - 12) / 8);
+        for (let i = 0; i < 5; i += 1) {
+          const k = i / 4;
+          g.lineStyle(7, 0xd8cdb4, 0.92);
+          g.strokeEllipse(x + f * (60 + 260 * k * p), y - 92 + Math.sin(k * 6 - t * 16) * 18,
+            54, 30);
+        }
+      } else if (['maki-limit', 'yuki-rct', 'nanami-rct'].includes(id) && tick < 40) {
+        const color = id === 'maki-limit' ? 0xa8ffc8 : 0x51ff9e;
+        for (let i = 0; i < 9; i += 1) {
+          const phase = (t * 0.95 + i / 9) % 1;
+          g.fillStyle(color, 0.85 * (1 - phase));
+          g.fillCircle(x + Math.sin(i * 2.7 + t * 2) * 44,
+            y - 10 - phase * 156, 3.5 - phase * 1.6);
+        }
+        g.lineStyle(2.8, color, 0.65);
+        g.strokeEllipse(x, y + 5, 118, 23);
       }
     }
   }

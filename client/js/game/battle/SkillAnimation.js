@@ -551,6 +551,79 @@ export function poseForSkill(fighter) {
     }
   }
 
+  // ---- Newcomers: dedicated skill poses (blade = weapon angle deg).
+  if (['nanami', 'maki', 'megumi', 'nobara', 'yuki'].includes(fighter.characterId)) {
+    const mix = (a, b, k) => a + (b - a) * k;
+    const mixPt = (a, b, k) => [mix(a[0], b[0], k), mix(a[1], b[1], k)];
+    const seq = (wind, rel, rec) => {
+      const mid = {
+        frontHand: mixPt(wind.frontHand, rel.frontHand, released),
+        backHand: mixPt(wind.backHand, rel.backHand, released),
+        frontFoot: mixPt(wind.frontFoot || feet.frontFoot,
+          rel.frontFoot || feet.frontFoot, released),
+        backFoot: mixPt(wind.backFoot || feet.backFoot,
+          rel.backFoot || feet.backFoot, released),
+        blade: mix(wind.blade ?? 40, rel.blade ?? 40, released),
+      };
+      return {
+        frontHand: mixPt(mid.frontHand, rec.frontHand, recover),
+        backHand: mixPt(mid.backHand, rec.backHand, recover),
+        frontFoot: mixPt(mid.frontFoot, rec.frontFoot || feet.frontFoot, recover),
+        backFoot: mixPt(mid.backFoot, rec.backFoot || feet.backFoot, recover),
+        blade: mix(mid.blade, rec.blade ?? 40, recover),
+      };
+    };
+    const P = {
+      // Nanami
+      'nanami-blunt-sweep': [[-44, -40], [88, 10], [54, 16], -120, 30],
+      'nanami-rubble': [[-20, -66], [58, 52], [40, 30], -140, 70],
+      'nanami-tie-bind': [[-30, -18], [92, -24], [56, -8], 20, -10],
+      'nanami-overtime-ult': [[-38, -58], [98, 6], [60, 12], -130, 24],
+      'nanami-overtime-form': [[22, -44], [44, -66], [36, -30], 70, -40],
+      'nanami-rct': [[16, 30], [30, -20], [26, 6], 80, 60],
+      // Maki
+      'maki-soul-flash': [[-36, -24], [98, -10], [58, 4], -110, 6],
+      'maki-playful-cloud': [[-48, -52], [86, -20], [52, 0], -140, 20],
+      'maki-sky-step': [[-30, 20], [84, 44], [50, 26], 60, 52],
+      'maki-soul-annihilation': [[-44, -62], [96, -6], [58, 8], -140, 18],
+      'maki-asura': [[30, 36], [48, -56], [42, -32], -60, -80],
+      'maki-limit': [[28, 38], [46, -50], [40, -26], -40, -70],
+      // Megumi hand-shadow gestures
+      'megumi-divine-dog': [[18, 34], [36, 40], [26, 30], 40, 40],
+      'megumi-nue': [[14, 26], [44, -34], [30, -8], 30, -20],
+      'megumi-max-elephant': [[-16, 30], [74, 6], [46, 14], 20, 10],
+      'megumi-mahoraga': [[20, 36], [52, -64], [38, -34], 40, -30],
+      'megumi-shadow-garden': [[22, 38], [48, 44], [34, 34], 40, 40],
+      'megumi-round-deer': [[16, 28], [38, -26], [28, 2], 40, 20],
+      // Nobara hammer
+      'nobara-nails': [[-40, -48], [86, -16], [52, 0], -130, -6],
+      'nobara-hairpin': [[-24, -60], [64, 30], [44, 14], -120, 44],
+      'nobara-resonance': [[-34, -70], [58, 44], [42, 22], -140, 62],
+      'nobara-ult-resonance': [[-42, -76], [70, 52], [48, 28], -150, 70],
+      'nobara-nail-array': [[26, -30], [48, -68], [40, -40], -70, -96],
+      // Yuki
+      'yuki-star-punch': [[-42, -20], [100, -6], [60, 6], 10, 4],
+      'yuki-garuda-cannon': [[-20, 24], [52, -30], [38, -6], 30, -10],
+      'yuki-garuda-bind': [[-28, -36], [84, -18], [52, -2], 20, -8],
+      'yuki-black-hole': [[-30, -52], [78, -30], [54, -14], 20, -6],
+      'yuki-star-limit': [[28, 34], [50, -60], [42, -34], 10, -40],
+      'yuki-rct': [[16, 28], [34, -24], [28, 2], 30, 10],
+    }[fighter.skillId];
+    if (P) {
+      const [windHand, relHand, recHand, bladeWind, bladeRel] = P;
+      const kick = fighter.skillId === 'yuki-garuda-cannon';
+      return seq(
+        { frontHand: windHand, backHand: [-26, 22], blade: bladeWind,
+          frontFoot: kick ? [18, 6] : feet.frontFoot, backFoot: feet.backFoot },
+        { frontHand: relHand, backHand: [-48, 14], blade: bladeRel,
+          frontFoot: kick ? [84, -58] : [48, fighter.grounded ? 0 : -18],
+          backFoot: [-38, fighter.grounded ? 0 : -30] },
+        { frontHand: recHand, backHand: [-30, 20], blade: bladeRel + 24,
+          frontFoot: feet.frontFoot, backFoot: feet.backFoot },
+      );
+    }
+  }
+
   // ---- Kenjaku: conductor cast poses. He raises a hand and the
   // spirits obey — U points a summon out, I conducts the swarm with
   // both hands, L presses gravity down then lifts it, H gathers the

@@ -27,7 +27,7 @@ export const MODE_IDS = Object.keys(MODES);
 export const SIDES = {
   school: {
     id: 'school', label: '咒术高专', accent: '#57c8ff',
-    roster: ['gojo', 'yuji', 'yuta'],
+    roster: ['gojo', 'yuji', 'yuta', 'nanami', 'maki', 'megumi', 'nobara', 'yuki'],
   },
   curse: {
     id: 'curse', label: '诅咒方', accent: '#ff3355',

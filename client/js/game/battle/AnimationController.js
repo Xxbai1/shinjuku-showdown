@@ -37,6 +37,11 @@ const PALETTES = {
   jogo: { hair: 0x54382a, hairShade: 0x342116, hairLight: 0x7a563e, skin: 0xecc79c, skinShade: 0xc99a68, outfit: 0xe6dcc4, outfitShade: 0xc9b995, outfitDark: 0x7a4a26, pants: 0x5e4632, pantsShade: 0x3e2c1e, accent: 0xff8a3c, aura: 0xff6a1f, eye: 0xff7a1f, marking: 0x3a2418, shoe: 0x2a1c14 },
   // Toji: black tight tee, grey-white baggy martial pants, navy belt.
   toji: { hair: 0x14161f, hairShade: 0x05060a, hairLight: 0x3d4458, skin: 0xf0c69c, skinShade: 0xd19a68, outfit: 0x171a20, outfitShade: 0x0c0e12, outfitDark: 0x05070a, pants: 0xdfe1e6, pantsShade: 0xb4b8c2, accent: 0x8fb8d8, aura: 0x5a8ab0, eye: 0x2a2e38, marking: 0x14161c, shoe: 0x14161c },
+  nanami: { hair: 0xe8c85e, hairShade: 0xb8942e, hairLight: 0xffe89a, skin: 0xf4cf9e, skinShade: 0xd9a276, outfit: 0xd8c49a, outfitShade: 0xb89b6e, outfitDark: 0x8a744e, pants: 0xcbb489, pantsShade: 0xa8915e, accent: 0x2fd4c4, aura: 0x2fd4c4, eye: 0x1c2733, marking: 0x5e6e1e, shoe: 0x6e4a2a },
+  maki: { hair: 0x1e4d33, hairShade: 0x0e2a1c, hairLight: 0x3fae6a, skin: 0xf6d3ac, skinShade: 0xd9a276, outfit: 0x14161c, outfitShade: 0x0a0c10, outfitDark: 0x05070a, pants: 0x16181f, pantsShade: 0x0c0e12, accent: 0x3fae6a, aura: 0x3fae6a, eye: 0x1e5e3a, marking: 0x123d26, shoe: 0x14161c },
+  megumi: { hair: 0x14161f, hairShade: 0x05060a, hairLight: 0x3a4668, skin: 0xf6d8b8, skinShade: 0xd9a276, outfit: 0x232c4e, outfitShade: 0x161d38, outfitDark: 0x0e1428, pants: 0x1c2447, pantsShade: 0x12172e, accent: 0x5a7aff, aura: 0x2a3a8a, eye: 0x1c2a4a, marking: 0x14161f, shoe: 0x6e4a2a },
+  nobara: { hair: 0xc45e2a, hairShade: 0x8a3a14, hairLight: 0xff9a5e, skin: 0xffe0c2, skinShade: 0xe0aa7e, outfit: 0x2a3460, outfitShade: 0x1c2447, outfitDark: 0x141a30, pants: 0x1a1a22, pantsShade: 0x101014, accent: 0xff8a4a, aura: 0xff8a4a, eye: 0x7a3a1e, marking: 0x5e2a14, shoe: 0x6e4a2a },
+  yuki: { hair: 0xf2d06e, hairShade: 0xc9a83a, hairLight: 0xffe89a, skin: 0xffe3c4, skinShade: 0xe0aa7e, outfit: 0x14161c, outfitShade: 0x0a0c10, outfitDark: 0x05070a, pants: 0x2a4a7a, pantsShade: 0x1c3458, accent: 0xffd94d, aura: 0xffd94d, eye: 0x5e4a1e, marking: 0x8a6a1e, shoe: 0x14161c },
   kenjaku: { hair: 0x232838, hairShade: 0x10131f, hairLight: 0x4a5478, skin: 0xf0cda6, skinShade: 0xd4a87c, outfit: 0x232a4a, outfitShade: 0x161c36, outfitDark: 0x0e1226, pants: 0x1c2242, pantsShade: 0x12172e, accent: 0xc792ff, aura: 0xa86ee8, eye: 0x2a2138, marking: 0x6e5a6e, shoe: 0xf0ead8 },
 };
 
@@ -51,6 +56,11 @@ const BODY_PROFILES = {
   jogo:    { leg: 50, torso: 42, shoulder: 19, lean: 8, crouch: 10, arm: 0.92, spread: 1.22 },
   kenjaku: { leg: 74, torso: 56, shoulder: 15, lean: -1, crouch: 1, arm: 1.0, spread: 1.04 },
   toji:    { leg: 80, torso: 54, shoulder: 17, lean: 8, crouch: 5, arm: 1.1, spread: 1.18 }, // bulkiest frame
+  nanami:  { leg: 82, torso: 55, shoulder: 13, lean: 3, crouch: 2, arm: 1.04, spread: 1.0 }, // adult salaryman
+  maki:    { leg: 84, torso: 52, shoulder: 12, lean: 10, crouch: 7, arm: 1.08, spread: 1.16 }, // lean muscle
+  megumi:  { leg: 80, torso: 53, shoulder: 10, lean: 2, crouch: 3, arm: 1.0, spread: 0.98 },
+  nobara:  { leg: 76, torso: 50, shoulder: 10, lean: 6, crouch: 5, arm: 1.0, spread: 1.05 },
+  yuki:    { leg: 83, torso: 54, shoulder: 12, lean: 5, crouch: 4, arm: 1.06, spread: 1.1 },
 };
 
 /** Independent head/face shapes (Phase 2: Gojo + Yuji first). */
@@ -64,6 +74,11 @@ const HEAD_PROFILES = {
   mahito: { jaw: 0.86, cheek: 13, chin: 18, eye: 3.3, brow: 0x718ca3 }, // narrow face, stitched grin
   kenjaku: { jaw: 0.88, cheek: 13.5, chin: 18, eye: 2.1, brow: 0x14161f }, // narrow face, smiling slit eyes
   toji: { jaw: 1.12, cheek: 15.5, chin: 16, eye: 3.1, brow: 0x14161c }, // broad jaw, cocky grin + scar
+  nanami: { jaw: 1.02, cheek: 14.5, chin: 17, eye: 3.0, brow: 0xb8942e }, // goggles over eyes
+  maki: { jaw: 0.96, cheek: 13.5, chin: 16.5, eye: 3.4, brow: 0x123d26 },
+  megumi: { jaw: 0.9, cheek: 13, chin: 17, eye: 3.2, brow: 0x14161f },
+  nobara: { jaw: 0.88, cheek: 13.5, chin: 16, eye: 3.5, brow: 0x5e2a14 },
+  yuki: { jaw: 0.92, cheek: 13.5, chin: 16.5, eye: 3.4, brow: 0x8a6a1e },
 };
 function poly(g, pts, color, alpha = 1) {
   g.fillStyle(color, alpha);
@@ -282,12 +297,22 @@ export class AnimationController {
         }
       }
     }
+    if (['nanami', 'maki', 'megumi', 'nobara', 'yuki'].includes(fighter.characterId)) {
+      const form = (fighter.buffs?.statuses || []).some((s) =>
+        ['nanami-overtime', 'maki-asura', 'nobara-array', 'yuki-limit'].includes(s.statusId));
+      const baseLean = { nanami: 3, maki: 10, megumi: 2, nobara: 6, yuki: 5 }[fighter.characterId];
+      if (state === 'idle') { lean = baseLean + (form ? 7 : 0); crouch = form ? 8 : 4; bob = Math.sin(t * (form ? 6.4 : 3.2) + fighter.slot) * 2; }
+      if (state === 'run') { lean = baseLean + 11 + (form ? 6 : 0); bob = Math.abs(Math.sin(t * 15)) * -4; }
+      if (state === 'guard' || state === 'blockstun') { crouch = 12; lean = 0; }
+      if (state === 'dash') { crouch = 14; lean = 34; }
+    }
     if (state === 'hitstun') {
       const recoil = Math.max(0, 1 - stateTick / 14);
       lean = -16 - recoil * 16; crouch = 7 + recoil * 5; bob = 0;
     }
     if (state === 'attack' && fighter.attackId) {
-      const atk = attackFor(fighter.characterId, fighter.attackId);
+      const atk = attackFor(fighter.characterId, fighter.attackId,
+        (fighter.buffs?.statuses || []).some((s) => ['toji-hunt', 'nanami-overtime', 'maki-asura', 'nobara-array'].includes(s.statusId)));
       if (atk) {
         if (stateTick < atk.startup) { // anticipation: coil back
           lean = -12 * (stateTick / Math.max(1, atk.startup));
@@ -394,7 +419,8 @@ export class AnimationController {
     this.#signatureHead(g, fighter, p, headX, headY, alpha, t);
 
     if (state === 'attack' && fighter.attackId && fighter.characterId !== 'yuta') {
-      const attack = attackFor(fighter.characterId, fighter.attackId);
+      const attack = attackFor(fighter.characterId, fighter.attackId,
+        (fighter.buffs?.statuses || []).some((s) => ['toji-hunt', 'nanami-overtime', 'maki-asura', 'nobara-array'].includes(s.statusId)));
       if (stateTick >= attack.startup && stateTick < attack.startup + attack.active + 3) {
         const progress = (stateTick - attack.startup) / (attack.active + 3);
         const stageNo = { ground1: 1, ground2: 2, ground3: 3, ground4: 4,
@@ -533,6 +559,43 @@ export class AnimationController {
             line(g, [[x + f * 40, cy - 30],
               [x + f * reach, cy + 26]], 2.2, 0x5a8ab0, alpha * 0.5 * fade);
           }
+        } else if (['nanami', 'maki', 'megumi', 'nobara', 'yuki'].includes(fighter.characterId)) {
+          // Per-character normal arcs synced to hitbox fronts:
+          // nanami blunt crescent, maki dual slash, megumi shadow
+          // claw, nobara hammer shock, yuki mass fist cone.
+          const fade = 1 - progress;
+          const cfg = {
+            nanami: { main: 0x2fd4c4, deep: 0x0a6e64, reach: [0, 132, 140, 156, 165] },
+            maki: { main: 0x3fae6a, deep: 0x14532e, reach: [0, 139, 148, 164, 173] },
+            megumi: { main: 0x5a7aff, deep: 0x1c2a6e, reach: [0, 103, 110, 121, 128] },
+            nobara: { main: 0xff8a4a, deep: 0xa83a1e, reach: [0, 114, 121, 134, 142] },
+            yuki: { main: 0xffd94d, deep: 0xa87a1e, reach: [0, 110, 117, 130, 138] },
+          }[fighter.characterId];
+          const cy = groundY - [0, 102, 98, 106, 92][stageNo];
+          const reach = cfg.reach[stageNo];
+          for (const [radius, width, color, al] of [
+            [reach - 26, 12, cfg.deep, 0.4], [reach - 33, 7, cfg.main, 0.75],
+            [reach - 39, 3, 0xffffff, 0.95],
+          ]) {
+            g.lineStyle(width, color, alpha * al * fade);
+            g.beginPath();
+            const a0 = -0.95 + progress * 1.15;
+            const a1 = 0.05 + progress * 1.15;
+            if (f > 0) g.arc(x + f * 32, cy, radius, a0, a1, false);
+            else g.arc(x - f * 32, cy, radius, Math.PI - a0, Math.PI - a1, true);
+            g.strokePath();
+          }
+          if (fighter.characterId === 'maki') {
+            g.lineStyle(4, 0xa8ffc8, alpha * 0.8 * fade);
+            g.beginPath();
+            const b0 = 0.7 - progress * 1.15;
+            const b1 = -0.3 - progress * 1.15;
+            if (f > 0) g.arc(x + f * 28, cy + 8, reach - 44, b0, b1, true);
+            else g.arc(x - f * 28, cy + 8, reach - 44, Math.PI - b0, Math.PI - b1, false);
+            g.strokePath();
+          }
+          g.fillStyle(0xffffff, alpha * 0.95 * fade);
+          g.fillCircle(x + f * reach, cy + 8, 4.4 * fade + 1);
         } else if (fighter.characterId === 'kashimo') {
           // Staff language: a crackling electric arc swept along the
           // staff tip's path, direction/height per stage; stage 4
@@ -1475,6 +1538,8 @@ export class AnimationController {
           g.fillCircle(hx + Math.sin(t * 5 + hi * 3) * 7, hy - 8 - rise, 2.4);
         }
       });
+    } else if (['nanami', 'maki', 'megumi', 'nobara', 'yuki'].includes(id)) {
+      this.#newcomerSignature(g, fighter, p, x, groundY, shoulderX, shoulderY, headX, headY, alpha, t);
     } else if (id === 'yuji') {
       // Hood behind neck + red shoes stance already; hood silhouette.
       poly(g, [[shoulderX - f * 20, shoulderY - 6], [shoulderX - f * 30, shoulderY + 22], [shoulderX - f * 4, shoulderY + 16]], 0xc23b2e, alpha);
@@ -1556,6 +1621,17 @@ export class AnimationController {
           g.fillPath();
         }
       }
+    } else if (id === 'nanami') {
+      // Round goggle sunglasses, gold rims, lens glint.
+      for (const off of [-9, 10]) {
+        g.fillStyle(0x1c2733, alpha);
+        g.fillCircle(headX + f * off, headY - 2, 8.6);
+        g.lineStyle(2.6, 0xc9a24d, alpha);
+        g.strokeCircle(headX + f * off, headY - 2, 8.6);
+        line(g, [[headX + f * off - 4, headY - 7], [headX + f * off + 3, headY + 2]],
+          2.2, 0x9fe8ff, alpha * 0.85);
+      }
+      line(g, [[headX - f * 1, headY - 4], [headX + f * 2, headY - 4]], 2.6, 0xc9a24d, alpha);
     } else if (id === 'mahito') {
       // Stitch seam crossing the whole face + neck, glowing faintly
       // as soul-form stacks build (reference look).
@@ -2821,6 +2897,59 @@ export class AnimationController {
         2, p.hairLight, alpha * 0.7);
       return;
     }
+    if (['nanami', 'maki', 'megumi', 'nobara', 'yuki'].includes(fighter.characterId)) {
+      const id = fighter.characterId;
+      if (id === 'megumi') {
+        // Sea-urchin spikes all over.
+        const spikes = [[-15, -6, -24, -26], [-9, -14, -14, -36], [-2, -17, -3, -40],
+          [5, -17, 8, -38], [12, -13, 20, -32], [16, -6, 26, -22], [-16, 2, -26, -10], [17, 2, 27, -10]];
+        for (const [bx, by, tx, ty] of spikes) {
+          poly(g, [[headX + bx - 4, headY + by], [headX + tx + sway * 0.5, headY + ty + lift],
+            [headX + bx + 4, headY + by]], p.hair, alpha);
+        }
+        poly(g, [[headX - 16, headY - 2], [headX - 12, headY - 16], [headX + 12, headY - 16],
+          [headX + 16, headY - 2], [headX + 8, headY - 9], [headX, headY - 6],
+          [headX - 8, headY - 9]], p.hair, alpha);
+      } else if (id === 'nanami') {
+        // Blond 3:7 side-part swept across.
+        poly(g, [[headX - 16, headY - 4], [headX - 13, headY - 18], [headX + 2, headY - 23],
+          [headX + 15, headY - 16], [headX + 16, headY - 3], [headX + 8, headY - 11],
+          [headX - f * 8, headY - 13], [headX - 14, headY - 8]], p.hair, alpha);
+        line(g, [[headX - f * 10, headY - 19], [headX + f * 12, headY - 13]],
+          2.6, p.hairShade, alpha * 0.9);
+        line(g, [[headX - 10, headY - 20], [headX + 8, headY - 21]], 2.2, p.hairLight, alpha * 0.9);
+      } else if (id === 'maki') {
+        // Dark-green short jagged cut.
+        poly(g, [[headX - 16, headY - 3], [headX - 14, headY - 18], [headX - 4, headY - 23],
+          [headX + 8, headY - 22], [headX + 15, headY - 15], [headX + 16, headY - 2],
+          [headX + 11, headY - 10], [headX + 5, headY - 4], [headX - 1, headY - 11],
+          [headX - 7, headY - 4], [headX - 12, headY - 10]], p.hair, alpha);
+        poly(g, [[headX - f * 16, headY - 4], [headX - f * 11, headY - 6],
+          [headX - f * 13 + sway * 0.5, headY + 9]], p.hairShade, alpha);
+        line(g, [[headX - 9, headY - 19], [headX + 7, headY - 20]], 2.2, p.hairLight, alpha * 0.85);
+      } else if (id === 'nobara') {
+        // Orange-brown bob with side locks.
+        poly(g, [[headX - 17, headY - 2], [headX - 15, headY - 18], [headX - 4, headY - 23],
+          [headX + 9, headY - 22], [headX + 16, headY - 14], [headX + 17, headY - 1],
+          [headX + 11, headY - 10], [headX + 4, headY - 4], [headX - 3, headY - 11],
+          [headX - 10, headY - 4]], p.hair, alpha);
+        poly(g, [[headX - f * 17, headY - 4], [headX - f * 11, headY - 6],
+          [headX - f * 14 + sway, headY + 16]], p.hair, alpha);
+        poly(g, [[headX + f * 16, headY - 5], [headX + f * 11, headY - 7],
+          [headX + f * 14 + sway * 0.6, headY + 14]], p.hairShade, alpha);
+        line(g, [[headX - 9, headY - 20], [headX + 8, headY - 21]], 2.4, p.hairLight, alpha * 0.9);
+      } else {
+        // Yuki long blond: cap + front locks (back mass in signature).
+        poly(g, [[headX - 17, headY - 2], [headX - 15, headY - 19], [headX - 4, headY - 24],
+          [headX + 9, headY - 23], [headX + 16, headY - 15], [headX + 17, headY - 1],
+          [headX + 10, headY - 11], [headX + 2, headY - 5], [headX - 6, headY - 12],
+          [headX - 12, headY - 5]], p.hair, alpha);
+        poly(g, [[headX + f * 16, headY - 5], [headX + f * 10, headY - 7],
+          [headX + f * 15 + sway, headY + 34]], p.hair, alpha);
+        line(g, [[headX - 9, headY - 21], [headX + 8, headY - 22]], 2.4, p.hairLight, alpha * 0.9);
+      }
+      return;
+    }
     if (fighter.characterId === 'kashimo') {
       // Mint hair swept BACK off the forehead (never Gojo's white
       // spikes, never Yuta's droop), side locks, twin buns drawn in
@@ -3101,6 +3230,37 @@ export class AnimationController {
       poly(g, [[x - dir * 4, groundY - 12], [x + dir * 14, groundY - 6],
         [x + dir * 4, groundY - 2], [x - dir * 10, groundY - 4]],
         0x232c44, alpha);
+    }
+    if (['nanami', 'maki', 'megumi', 'nobara', 'yuki'].includes(fighter.characterId)) {
+      const id = fighter.characterId;
+      if (id === 'nanami') {
+        segment(g, x + dir * 62, groundY - 6, x + dir * 128, groundY - 3, 13, 11, 0xd8cdb4, alpha);
+        g.fillStyle(0x8a7a5a, alpha);
+        g.fillCircle(x + dir * 88, groundY - 6, 2.8); g.fillCircle(x + dir * 108, groundY - 4, 2.8);
+        poly(g, [[x + dir * 8, groundY - 16], [x + dir * 30, groundY - 8],
+          [x + dir * 22, groundY - 3], [x + dir * 4, groundY - 6]], 0xa8b83a, alpha);
+      } else if (id === 'maki') {
+        line(g, [[x + dir * 58, groundY - 5], [x + dir * 132, groundY - 2]], 4, 0xeaf6ff, alpha);
+        line(g, [[x - dir * 20, groundY - 4], [x - dir * 88, groundY - 2]], 3.6, 0xcfe8d8, alpha);
+      } else if (id === 'megumi') {
+        g.fillStyle(0x0e1428, alpha * 0.8);
+        g.fillEllipse(x, groundY - 2, 170, 20);
+        g.fillStyle(0xff4a4a, alpha); g.fillCircle(x - dir * 62, groundY - 12, 3);
+      } else if (id === 'nobara') {
+        line(g, [[x + dir * 56, groundY - 5], [x + dir * 104, groundY - 3]], 6, 0x8a5a34, alpha);
+        segment(g, x + dir * 100, groundY - 12, x + dir * 112, groundY - 2, 13, 13, 0x5a6474, alpha);
+        for (let i = 0; i < 3; i += 1) {
+          line(g, [[x - dir * (30 + i * 16), groundY - 8], [x - dir * (38 + i * 16), groundY - 2]],
+            2.6, 0xc8ccd4, alpha);
+        }
+      } else {
+        g.fillStyle(0xd8cdb4, alpha);
+        g.fillCircle(x + dir * 96, groundY - 14, 19);
+        g.fillStyle(0x2a2118, alpha);
+        g.fillCircle(x + dir * 90, groundY - 17, 2.6); g.fillCircle(x + dir * 102, groundY - 17, 2.6);
+        poly(g, [[x + dir * 16, groundY - 24], [x + dir * 52, groundY - 14],
+          [x + dir * 64, groundY - 3], [x + dir * 28, groundY - 3]], 0xe8c85e, alpha);
+      }
     }
     if (fighter.characterId === 'yuta') {
       // His katana rests on the ground beside the outstretched hand.
@@ -4130,6 +4290,329 @@ export class AnimationController {
     }
   }
 
+  #newcomerPose(fighter, t) {
+    const { state, stateTick, characterId: id } = fighter;
+    const form = (fighter.buffs?.statuses || []).some((s) =>
+      ['nanami-overtime', 'maki-asura', 'nobara-array', 'yuki-limit']
+        .includes(s.statusId));
+    const idleBy = {
+      nanami: { frontHand: [30, 18], backHand: [-14, 24], frontFoot: [24, 0], backFoot: [-26, 0], blade: 58 },
+      maki: { frontHand: [34, 8], backHand: [-30, 16], frontFoot: [28, 0], backFoot: [-30, 0], blade: -18 },
+      megumi: { frontHand: [24, 22], backHand: [8, 28], frontFoot: [24, 0], backFoot: [-26, 0], blade: 40 },
+      nobara: { frontHand: [32, -22], backHand: [-18, 18], frontFoot: [26, 0], backFoot: [-27, 0], blade: -52 },
+      yuki: { frontHand: [30, 10], backHand: [-22, 20], frontFoot: [27, 0], backFoot: [-29, 0], blade: 20 },
+    };
+    const idle = idleBy[id];
+    if (state === 'run') {
+      const rate = id === 'maki' ? 17 : id === 'nanami' ? 12.5 : 14.5;
+      const swing = Math.sin(t * rate) * (id === 'maki' ? 38 : 32);
+      return { ...idle,
+        frontHand: [idle.frontHand[0] + swing * 0.42, idle.frontHand[1] + 4],
+        backHand: [idle.backHand[0] - swing * 0.42, idle.backHand[1] + 2],
+        frontFoot: [swing, -Math.max(0, Math.cos(t * rate)) * 16],
+        backFoot: [-swing, -Math.max(0, -Math.cos(t * rate)) * 16] };
+    }
+    if (state === 'jump') return { ...idle, frontHand: [30, -14],
+      backHand: [-26, 4], frontFoot: [24, -28], backFoot: [-19, -44] };
+    if (state === 'dash') return { ...idle, frontHand: [-28, 22],
+      backHand: [-44, 8], frontFoot: [32, -4], backFoot: [-40, -12] };
+    if (state === 'guard' || state === 'blockstun') {
+      return { ...idle, frontHand: [28, 2], backHand: [16, 18],
+        frontFoot: [22, 0], backFoot: [-26, 0], blade: id === 'nanami' ? -64 : idle.blade };
+    }
+    if (state === 'hitstun' || state === 'launched') {
+      return { ...idle, frontHand: [-8, -34], backHand: [-36, -12],
+        frontFoot: [18, -10], backFoot: [-24, -20] };
+    }
+    if (state === 'victory') {
+      const sway = Math.sin(t * 2.4) * 3;
+      if (id === 'nanami') return { ...idle, frontHand: [26, -34 + sway], backHand: [-18, 26] };
+      if (id === 'maki') return { ...idle, frontHand: [48, -30 + sway], backHand: [-48, -18 - sway] };
+      if (id === 'megumi') return { ...idle, frontHand: [20, 30], backHand: [2, 34] };
+      if (id === 'nobara') return { ...idle, frontHand: [30, -66 + sway], backHand: [-24, 8] };
+      return { ...idle, frontHand: [44, -44 + sway], backHand: [-30, 16] };
+    }
+    if (state === 'attack' && fighter.attackId) {
+      const atk = attackFor(id, fighter.attackId, form);
+      if (!atk) return idle;
+      const windup = Math.min(1, stateTick / Math.max(1, atk.startup));
+      const strike = stateTick >= atk.startup
+        ? Math.min(1, (stateTick - atk.startup + 1) / 3) : 0;
+      const recover = stateTick > atk.startup + atk.active
+        ? Math.min(1, (stateTick - atk.startup - atk.active) / atk.recovery) : 0;
+      const ex = strike * (1 - recover * 0.72);
+      const pull = (1 - strike) * windup;
+      const stage = fighter.attackId;
+      if (id === 'nanami') {
+        // Heavy blunt-blade chops: overhead / horizontal / rising / smash.
+        const blade = stage === 'ground2' ? -70 + ex * 130
+          : stage === 'ground3' ? 74 - ex * 132
+            : stage === 'ground4' || stage === 'air2' ? -96 + ex * 168
+              : -62 + ex * 122;
+        return { frontHand: [26 - pull * 30 + ex * 58, 8 - pull * 26 + ex * 14],
+          backHand: [-16 + ex * 22, 24], blade,
+          frontFoot: [24 + ex * 18, fighter.grounded ? 0 : -16],
+          backFoot: [-26 - ex * 8, fighter.grounded ? 0 : -30] };
+      }
+      if (id === 'maki') {
+        // Dual-blade alternation, final spinning cross slash.
+        const front = stage !== 'ground2';
+        return { frontHand: front ? [30 - pull * 26 + ex * 66, 2 - pull * 18 + ex * 16] : [18 - ex * 26, 22],
+          backHand: front ? [-30 - ex * 18, 14] : [-30 - pull * 28 + ex * 92, -2 - pull * 14 + ex * 12],
+          blade: stage === 'ground4' || stage === 'air2' ? -100 + ex * 190 : -56 + ex * 124,
+          frontFoot: [28 + ex * 18, fighter.grounded ? 0 : -18],
+          backFoot: [-30 - ex * 10, fighter.grounded ? 0 : -32] };
+      }
+      if (id === 'megumi') {
+        // Plain body strikes; shikigami do the heavy work.
+        return { frontHand: [24 - pull * 22 + ex * 52, 10 - pull * 12],
+          backHand: [-14 + ex * 18, 24], blade: 30,
+          frontFoot: [24 + ex * 14, fighter.grounded ? 0 : -16],
+          backFoot: [-26, fighter.grounded ? 0 : -30] };
+      }
+      if (id === 'nobara') {
+        // Hammer swings: overhead smash / side swing / rising / slam.
+        const blade = stage === 'ground2' ? -78 + ex * 138
+          : stage === 'ground3' ? 66 - ex * 126
+            : stage === 'ground4' || stage === 'air2' ? -104 + ex * 176
+              : -72 + ex * 130;
+        return { frontHand: [28 - pull * 26 + ex * 56, -8 - pull * 30 + ex * 26],
+          backHand: [-18 + ex * 20, 18], blade,
+          frontFoot: [26 + ex * 16, fighter.grounded ? 0 : -16],
+          backFoot: [-27 - ex * 8, fighter.grounded ? 0 : -30] };
+      }
+      // Yuki virtual-mass punches/kick.
+      if (stage === 'ground3') return { frontHand: [12 - ex * 20, 22],
+        backHand: [-26, 12], blade: 10,
+        frontFoot: [27 + ex * 64, -ex * 76], backFoot: [-29, 0] };
+      return { frontHand: [28 - pull * 30 + ex * 68, 4 - pull * 16 + ex * 8],
+        backHand: [-20 + ex * 24, 20], blade: 16,
+        frontFoot: [27 + ex * 18, fighter.grounded ? 0 : -16],
+        backFoot: [-29 - ex * 10, fighter.grounded ? 0 : -32] };
+    }
+    return idle;
+  }
+
+  #newcomerSignature(g, fighter, p, x, groundY, shoulderX, shoulderY, headX, headY, alpha, t) {
+    const f = fighter.facing;
+    const id = fighter.characterId;
+    const pose = this.#pose(fighter, t);
+    const prof = BODY_PROFILES[id];
+    const handX = shoulderX + f * pose.frontHand[0] * prof.arm;
+    const handY = shoulderY + pose.frontHand[1] * prof.arm;
+    const backX = shoulderX + f * pose.backHand[0] * prof.arm;
+    const backY = shoulderY + pose.backHand[1] * prof.arm;
+    const statuses = fighter.buffs?.statuses || [];
+    const has = (sid) => statuses.some((s) => s.statusId === sid);
+    const hipY = groundY - prof.leg + 8;
+    if (id === 'nanami') {
+      const form = has('nanami-overtime');
+      // Spotted-cloth blunt blade in the front hand, cyan energy flow.
+      const ang = ((pose.blade ?? 58) * Math.PI) / 180;
+      const dx = f * Math.cos(ang); const dy = Math.sin(ang);
+      const nx = -dy; const ny = dx;
+      const tipX = handX + dx * 86; const tipY = handY + dy * 86;
+      line(g, [[handX - dx * 16, handY - dy * 16], [handX, handY]], 6.4, 0x4a3626, alpha);
+      poly(g, [[handX + nx * 8, handY + ny * 8], [handX - nx * 8, handY - ny * 8],
+        [tipX - nx * 6.4, tipY - ny * 6.4], [tipX + nx * 6.4, tipY + ny * 6.4]],
+        0xd8cdb4, alpha);
+      for (let i = 1; i <= 4; i += 1) {
+        const sx = handX + dx * i * 19 + nx * (i % 2 ? 3 : -3);
+        const sy = handY + dy * i * 19 + ny * (i % 2 ? 3 : -3);
+        g.fillStyle(0x8a7a5a, alpha); g.fillCircle(sx, sy, 2.8);
+      }
+      line(g, [[handX + nx * 9, handY + ny * 9], [tipX + nx * 7.4, tipY + ny * 7.4]],
+        2.6, 0x2fd4c4, alpha * (form ? 0.98 : 0.75));
+      // Tie: neat spotted knot normally, loosened + flying in form.
+      const sway = Math.sin(t * 4.6 + fighter.slot) * (form ? 7 : 2.4)
+        - Math.max(-9, Math.min(9, (fighter.vx || 0) * 0.9));
+      const tieTopY = shoulderY + 8;
+      const tieLen = form ? 58 : 46;
+      poly(g, [[shoulderX + f * 4 - 5, tieTopY], [shoulderX + f * 4 + 5, tieTopY],
+        [shoulderX + f * 4 + sway, tieTopY + tieLen],
+        [shoulderX + f * 4 - 4 + sway, tieTopY + tieLen - 8]],
+        0xa8b83a, alpha);
+      for (let i = 0; i < 4; i += 1) {
+        g.fillStyle(0x5e6e1e, alpha);
+        g.fillCircle(shoulderX + f * 4 + sway * (i / 4) + (i % 2 ? 2 : -2),
+          tieTopY + 10 + i * 11, 2.2);
+      }
+      if (form) {
+        // Jacket off: blue shirt + rolled sleeves + ratio aura.
+        poly(g, [[shoulderX - 17, shoulderY - 2], [shoulderX + 17, shoulderY - 2],
+          [x + 14, hipY + 6], [x - 14, hipY + 6]], 0x3a6ea8, alpha);
+        line(g, [[shoulderX + f * 4, shoulderY + 4], [x + f * 2, hipY + 4]],
+          2.4, 0x24486e, alpha);
+        const pulse = 0.6 + 0.4 * Math.sin(t * 11);
+        g.lineStyle(3.4, 0x2fd4c4, alpha * 0.55 * pulse);
+        g.strokeEllipse(x, groundY - 80, 124, 188);
+        line(g, [[x + f * 58, groundY - 176], [x - f * 26, groundY - 6]],
+          3, 0xeafffb, alpha * 0.8 * pulse);
+      }
+      // Brown belt + buckle.
+      poly(g, [[x - 16, hipY], [x + 16, hipY], [x + 16, hipY + 7], [x - 16, hipY + 7]],
+        0x6e4a2a, alpha);
+      poly(g, [[x - 6, hipY], [x + 6, hipY], [x + 6, hipY + 7], [x - 6, hipY + 7]],
+        0xc9a24d, alpha);
+    } else if (id === 'maki') {
+      const form = has('maki-asura');
+      const counter = has('maki-counter');
+      // Dual blades: Split Soul Katana front, curved blade back.
+      // Playful Cloud replaces them during I.
+      if (fighter.skillId === 'maki-playful-cloud' && fighter.state === 'skill') {
+        let px = handX; let py = handY;
+        for (let i = 0; i < 3; i += 1) {
+          const a = t * 17 + i * 1.15;
+          const nx2 = handX + f * Math.cos(a) * (34 + i * 30);
+          const ny2 = handY + Math.sin(a) * (30 + i * 24);
+          line(g, [[px, py], [nx2, ny2]], 4.6, 0x5a6474, alpha);
+          segment(g, px, py, nx2, ny2, 10, 8, i % 2 ? 0x8a3324 : 0xa83a24, alpha);
+          px = nx2; py = ny2;
+        }
+      } else {
+        const ang = ((pose.blade ?? -18) * Math.PI) / 180;
+        const dx = f * Math.cos(ang); const dy = Math.sin(ang);
+        line(g, [[handX - dx * 14, handY - dy * 14], [handX, handY]], 5.6, 0x24304a, alpha);
+        poly(g, [[handX - dy * 3.2, handY + dx * 3.2], [handX + dy * 3.2, handY - dx * 3.2],
+          [handX + dx * 84, handY + dy * 84]], 0xeaf6ff, alpha);
+        line(g, [[handX, handY], [handX + dx * 78, handY + dy * 78]],
+          1.8, 0x9fd4ff, alpha * 0.9);
+        const a2 = ang + 2.5;
+        const dx2 = f * Math.cos(a2); const dy2 = Math.sin(a2);
+        line(g, [[backX - dx2 * 12, backY - dy2 * 12], [backX, backY]], 5.2, 0x3a2c28, alpha);
+        poly(g, [[backX - dy2 * 3, backY + dx2 * 3], [backX + dy2 * 3, backY - dx2 * 3],
+          [backX + dx2 * 66 + dy2 * 12, backY + dy2 * 66 - dx2 * 12]], 0xcfe8d8, alpha);
+      }
+      // Silver belt + muscle lines on arms/torso.
+      poly(g, [[x - 15, hipY], [x + 15, hipY], [x + 15, hipY + 6], [x - 15, hipY + 6]],
+        0xc8ccd4, alpha);
+      line(g, [[shoulderX - 10, shoulderY + 20], [shoulderX + 10, shoulderY + 20]],
+        2.2, 0x343a48, alpha * 0.9);
+      line(g, [[shoulderX, shoulderY + 24], [x, hipY - 2]], 2.2, 0x343a48, alpha * 0.9);
+      if (form || counter) {
+        const pulse = 0.6 + 0.4 * Math.sin(t * 13);
+        g.lineStyle(3.2, counter ? 0xa8ffc8 : 0x3fae6a, alpha * 0.6 * pulse);
+        g.strokeEllipse(x, groundY - 80, 118, 184);
+        g.fillStyle(0xa8ffc8, alpha * 0.95);
+        g.fillCircle(headX + f * 9, headY - 2, 2.6);
+      }
+    } else if (id === 'megumi') {
+      // Shadow pool under feet + hand-shadow gesture glow.
+      g.fillStyle(0x0e1428, alpha * 0.72);
+      g.fillEllipse(x, groundY + 5, 128, 24);
+      g.lineStyle(2.6, 0x5a7aff, alpha * 0.55);
+      g.strokeEllipse(x, groundY + 5, 140, 27);
+      if (fighter.state === 'skill' || fighter.state === 'idle') {
+        const pulse = 0.55 + 0.45 * Math.sin(t * 7);
+        g.fillStyle(0x141a30, alpha * 0.8 * pulse);
+        g.fillEllipse((handX + backX) / 2, (handY + backY) / 2 + 8, 52, 20);
+        g.fillStyle(0x5a7aff, alpha * 0.85 * pulse);
+        g.fillCircle((handX + backX) / 2 - 8, (handY + backY) / 2 + 4, 2.6);
+        g.fillCircle((handX + backX) / 2 + 8, (handY + backY) / 2 + 4, 2.6);
+      }
+      if (has('shadow-garden')) {
+        g.lineStyle(3.4, 0x2a3a8a, alpha * 0.65);
+        g.strokeEllipse(x, groundY - 80, 130, 192);
+      }
+    } else if (id === 'nobara') {
+      const form = has('nobara-array');
+      // Hammer in front hand.
+      const ang = ((pose.blade ?? -52) * Math.PI) / 180;
+      const dx = f * Math.cos(ang); const dy = Math.sin(ang);
+      const headHx = handX + dx * 52; const headHy = handY + dy * 52;
+      line(g, [[handX - dx * 12, handY - dy * 12], [headHx, headHy]], 6.4, 0x8a5a34, alpha);
+      segment(g, headHx - dy * 17, headHy + dx * 17, headHx + dy * 17, headHy - dx * 17,
+        15, 15, 0x5a6474, alpha);
+      g.fillStyle(0xff8a4a, alpha * 0.9);
+      g.fillCircle(headHx, headHy, 4);
+      // Nails between back-hand fingers.
+      for (let i = -1; i <= 1; i += 1) {
+        line(g, [[backX, backY + i * 5], [backX + f * 22, backY + i * 8 - 6]],
+          2.8, 0xc8ccd4, alpha);
+        g.fillStyle(0xff8a4a, alpha);
+        g.fillCircle(backX, backY + i * 5, 2.6);
+      }
+      // Skirt + black belt + stockings.
+      poly(g, [[x - 19, hipY - 4], [x + 19, hipY - 4], [x + 27, hipY + 30],
+        [x - 27, hipY + 30]], 0x232c4e, alpha);
+      line(g, [[x - 12, hipY], [x - 16, hipY + 28]], 2.4, 0x141a30, alpha);
+      line(g, [[x + 12, hipY], [x + 16, hipY + 28]], 2.4, 0x141a30, alpha);
+      poly(g, [[x - 16, hipY - 9], [x + 16, hipY - 9], [x + 16, hipY - 2], [x - 16, hipY - 2]],
+        0x14161c, alpha);
+      poly(g, [[x - 6, hipY - 9], [x + 6, hipY - 9], [x + 6, hipY - 2], [x - 6, hipY - 2]],
+        0xc9a24d, alpha);
+      if (form) {
+        for (let i = 0; i < 8; i += 1) {
+          const a = t * 3.4 + (i / 8) * Math.PI * 2;
+          const nx2 = x + Math.cos(a) * 72;
+          const ny2 = groundY - 88 + Math.sin(a) * 76;
+          line(g, [[nx2, ny2], [x + Math.cos(a) * 48, groundY - 88 + Math.sin(a) * 50]],
+            3, 0xc8ccd4, alpha * 0.95);
+          g.fillStyle(0xff8a4a, alpha); g.fillCircle(nx2, ny2, 3.6);
+        }
+        g.lineStyle(3, 0xff8a4a, alpha * 0.5);
+        g.strokeEllipse(x, groundY - 80, 140, 192);
+      }
+    } else if (id === 'yuki') {
+      const form = has('yuki-limit');
+      // Long blond hair down the back + jacket over shoulder.
+      const sway = Math.sin(t * 3.6 + fighter.slot) * 4
+        - Math.max(-12, Math.min(12, (fighter.vx || 0) * 1.2));
+      poly(g, [[headX - f * 14, headY - 12], [headX - f * 4, headY - 14],
+        [x - f * 20 + sway, hipY + 34], [x - f * 30 + sway, hipY + 18],
+        [headX - f * 19, headY + 16]], 0xe8c85e, alpha);
+      line(g, [[headX - f * 11, headY - 6], [x - f * 23 + sway, hipY + 28]],
+        2, 0xffe89a, alpha * 0.9);
+      poly(g, [[shoulderX - f * 20, shoulderY - 4], [shoulderX - f * 4, shoulderY - 8],
+        [x - f * 12, hipY + 22], [x - f * 26, hipY + 16]], 0x23262e, alpha);
+      // Garuda orbiting (hidden while cannon/bind entities fly).
+      const garudaOut = fighter.state === 'skill'
+        && ['yuki-garuda-cannon', 'yuki-garuda-bind'].includes(fighter.skillId);
+      if (!garudaOut) {
+        const a = t * 2.7 + fighter.slot;
+        const gx = x + Math.cos(a) * 66;
+        const gy = groundY - 118 + Math.sin(a) * 40;
+        g.fillStyle(0xd8cdb4, alpha); g.fillCircle(gx, gy, 21);
+        g.lineStyle(2.6, 0xa89a7a, alpha * 0.9);
+        g.strokeEllipse(gx, gy, 42, 15);
+        g.fillStyle(0x2a2118, alpha);
+        g.fillCircle(gx - 6 + f * 3, gy - 3, 2.8);
+        g.fillCircle(gx + 6 + f * 3, gy - 3, 2.8);
+        line(g, [[gx - 5, gy + 7], [gx + 5, gy + 6]], 2.4, 0x5e4a2a, alpha);
+        line(g, [[gx, gy - 20], [gx - 4, gy - 34]], 4, 0xe8dcc0, alpha);
+        line(g, [[gx - 12, gy - 16], [gx - 20, gy - 28]], 3.6, 0xe8dcc0, alpha);
+        line(g, [[gx + 12, gy - 16], [gx + 20, gy - 28]], 3.6, 0xe8dcc0, alpha);
+      }
+      if (form) {
+        const pulse = 0.6 + 0.4 * Math.sin(t * 12);
+        g.lineStyle(3.6, 0xffd94d, alpha * 0.6 * pulse);
+        g.strokeEllipse(x, groundY - 82, 132, 196);
+        for (let i = 0; i < 8; i += 1) {
+          const a = t * 5 + (i / 8) * Math.PI * 2;
+          g.fillStyle(0xffe89a, alpha * 0.9 * pulse);
+          g.fillCircle(x + Math.cos(a) * 62, groundY - 86 + Math.sin(a) * 84, 3.2);
+        }
+      }
+      // Virtual-mass fist glow while attacking.
+      if (fighter.state === 'attack' || fighter.state === 'skill') {
+        g.fillStyle(0xffd94d, alpha * 0.4);
+        g.fillCircle(handX, handY, 17);
+        g.lineStyle(2.6, 0xffffff, alpha * 0.8);
+        g.strokeCircle(handX, handY, 17);
+      }
+    }
+    // Ratio line / nail marks drawn on the victim.
+    if (fighter.overtimeMarks > 0 || fighter.nailMarks > 0) {
+      const marks = fighter.nailMarks || fighter.overtimeMarks;
+      const color = fighter.nailMarks > 0 ? 0xff8a4a : 0x2fd4c4;
+      for (let i = 0; i < Math.min(8, marks); i += 1) {
+        const mx = x - 24 + i * 7;
+        line(g, [[mx, groundY - 128], [mx + 4, groundY - 112]], 3, color, alpha * 0.95);
+        g.fillStyle(color, alpha); g.fillCircle(mx, groundY - 130, 2.8);
+      }
+    }
+  }
+
   #pose(fighter, t) {
     const skillPose = poseForSkill(fighter);
     if (skillPose) return skillPose;
@@ -4139,6 +4622,7 @@ export class AnimationController {
     if (fighter.characterId === 'mahito') return this.#mahitoPose(fighter, t);
     if (fighter.characterId === 'kenjaku') return this.#kenjakuPose(fighter, t);
     if (fighter.characterId === 'toji') return this.#tojiPose(fighter, t);
+    if (['nanami', 'maki', 'megumi', 'nobara', 'yuki'].includes(fighter.characterId)) return this.#newcomerPose(fighter, t);
     const { state, stateTick } = fighter;
     const idle = {
       frontHand: [27, 14], backHand: [-17, 21],

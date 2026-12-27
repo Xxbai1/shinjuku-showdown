@@ -15,6 +15,11 @@ export const ENTRANCE_LINES = {
   jogo: { name: '漏瑚', line: '「大地在咆哮，听见了吗！」', color: '#ff8a3c' },
   kenjaku: { name: '羂索', line: '「千年布局，从这一局开始。」', color: '#c792ff' },
   toji: { name: '伏黑甚尔', line: '「术师杀手——开工了。」', color: '#8fb8d8' },
+  nanami: { name: '七海建人', line: '「准时下班，是成年人的自律。」', color: '#2fd4c4' },
+  maki: { name: '禅院真希', line: '「完全觉醒——禅院家，看好了。」', color: '#3fae6a' },
+  megumi: { name: '伏黑惠', line: '「玉犬——出来。」', color: '#5a7aff' },
+  nobara: { name: '钉崎野蔷薇', line: '「钉子准备好了，你呢？」', color: '#ff8a4a' },
+  yuki: { name: '九十九由基', line: '「你喜欢什么样的女人？」', color: '#ffd94d' },
 };
 
 const easeOut = (k) => 1 - (1 - k) ** 3;
@@ -28,6 +33,11 @@ export function entranceOffset(characterId, k, facing) {
     case 'yuji': return { dx: -facing * 300 * (1 - e), dy: 0 }; // 跑入急停
     case 'kenjaku': return { dx: -facing * 170 * (1 - e), dy: 0 }; // 缓步走出
     case 'toji': return { dx: -facing * 340 * (1 - e), dy: -60 * (1 - e) * e * 4 }; // 无影闪身突入
+    case 'nanami': return { dx: -facing * 120 * (1 - e), dy: 0 }; // 稳步走入, 扶墨镜
+    case 'maki': return { dx: -facing * 300 * (1 - e), dy: -90 * (1 - e) * e * 4 }; // 高速跃入
+    case 'megumi': return { dx: 0, dy: 26 * (1 - e) }; // 自影中升起
+    case 'nobara': return { dx: -facing * 170 * (1 - e), dy: -46 * (1 - e) * e * 4 }; // 扛锤跳入
+    case 'yuki': return { dx: -facing * 150 * (1 - e), dy: -70 * (1 - e) * e * 4 }; // 骑凰轮落下
     case 'yuta': return { dx: -facing * 200 * (1 - e), dy: 0 }; // 提刀走入
     case 'sukuna': return { dx: facing * 60 * (1 - e), dy: 0 }; // 撕裂空间走出
     default: return { dx: 0, dy: 0 };
@@ -199,6 +209,78 @@ export function drawEntrance(g, fighter, k, timeMs) {
       g.lineBetween(x + facing * 30, y - 104, x + facing * (30 + 74 * e), y - 118);
       g.lineStyle(4, 0x8fb8d8, 0.7 * fade);
       g.strokeEllipse(x, y + 8, 180 * e + 30, 30);
+      break;
+    }
+    case 'nanami': {
+      // 7:3分割线 + 青色咒力 + 扶墨镜寒光
+      g.lineStyle(4, 0x2fd4c4, 0.85 * fade);
+      g.lineBetween(x + facing * 90 * e, y - 210, x - facing * 40, y + 16);
+      g.lineStyle(2, 0xeafffb, 0.9 * fade);
+      g.lineBetween(x + facing * 98 * e, y - 210, x - facing * 32, y + 16);
+      g.fillStyle(0xeafffb, 0.95 * fade);
+      g.fillCircle(x + facing * 14, y - 150, 3.6);
+      g.lineStyle(3, 0x2fd4c4, 0.6 * fade);
+      g.strokeEllipse(x, y + 8, 170 * e + 30, 28);
+      break;
+    }
+    case 'maki': {
+      // 双刀十字寒光 + 高速残影
+      for (let i = 1; i <= 3; i += 1) {
+        g.fillStyle(0x3fae6a, 0.15 * fade / i);
+        g.fillEllipse(x - facing * i * 38 * (1 - e + 0.3), y - 82, 54, 164);
+      }
+      g.lineStyle(4, 0xeafff2, 0.95 * fade);
+      g.lineBetween(x - 66 * e, y - 176, x + 66 * e, y - 44);
+      g.lineBetween(x + 66 * e, y - 176, x - 66 * e, y - 44);
+      g.lineStyle(3, 0x3fae6a, 0.65 * fade);
+      g.strokeEllipse(x, y + 8, 180 * e + 30, 30);
+      break;
+    }
+    case 'megumi': {
+      // 影子沼泽 + 玉犬影 + 鵺影掠过
+      g.fillStyle(0x0e1428, 0.8 * fade);
+      g.fillEllipse(x, y + 8, 240 * e + 40, 38);
+      g.lineStyle(3, 0x5a7aff, 0.7 * fade);
+      g.strokeEllipse(x, y + 8, 260 * e + 40, 42);
+      g.fillStyle(0x0e1428, 0.9 * fade);
+      g.fillEllipse(x - facing * 96, y - 34, 86, 52);
+      g.fillCircle(x - facing * 58, y - 62, 20);
+      g.fillStyle(0xff4a4a, 0.95 * fade);
+      g.fillCircle(x - facing * 50, y - 66, 3.4);
+      g.fillStyle(0x141a30, 0.85 * fade);
+      g.fillEllipse(x + facing * (140 - e * 90), y - 196, 110, 30);
+      break;
+    }
+    case 'nobara': {
+      // 咒钉环绕 + 稻草人影
+      for (let i = 0; i < 8; i += 1) {
+        const a = t * 3 + (i / 8) * Math.PI * 2;
+        const nx = x + Math.cos(a) * 78 * e;
+        const ny = y - 96 + Math.sin(a) * 66 * e;
+        g.lineStyle(3.4, 0xc8ccd4, 0.95 * fade);
+        g.lineBetween(nx, ny, x + Math.cos(a) * 52 * e, y - 96 + Math.sin(a) * 44 * e);
+        g.fillStyle(0xff8a4a, 0.95 * fade); g.fillCircle(nx, ny, 4);
+      }
+      g.lineStyle(3, 0xff8a4a, 0.65 * fade);
+      g.strokeEllipse(x, y + 8, 180 * e + 30, 30);
+      break;
+    }
+    case 'yuki': {
+      // 凰轮环绕 + 星屑
+      const gx = x + Math.cos(t * 2.6) * 92 * e;
+      const gy = y - 118 + Math.sin(t * 2.6) * 44 * e;
+      g.fillStyle(0xd8cdb4, 0.95 * fade); g.fillCircle(gx, gy, 27);
+      g.lineStyle(3, 0xa89a7a, 0.9 * fade);
+      g.strokeEllipse(gx, gy, 54, 20);
+      g.fillStyle(0x2a2118, 0.95 * fade);
+      g.fillCircle(gx - 8, gy - 4, 3.4); g.fillCircle(gx + 8, gy - 4, 3.4);
+      for (let i = 0; i < 10; i += 1) {
+        g.fillStyle(0xffd94d, 0.85 * fade);
+        g.fillCircle(x + Math.sin(i * 2.7 + t * 4) * 110 * e,
+          y - 60 - ((t * 90 + i * 31) % 150) * e, 3);
+      }
+      g.lineStyle(3, 0xffd94d, 0.65 * fade);
+      g.strokeEllipse(x, y + 8, 190 * e + 30, 30);
       break;
     }
     default:

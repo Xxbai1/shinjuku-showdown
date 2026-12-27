@@ -148,7 +148,7 @@ class BotBrain {
       const comboTaken = enemy.combo?.count || 0;
       if (tick === this._stunEntry + p.thinkEvery
         && fighter.substitutionCooldown <= 0
-        && fighter.energy.value >= (fighter.characterId === 'toji' ? 18 : 25)
+        && fighter.energy.value >= (['toji', 'maki'].includes(fighter.characterId) ? 18 : fighter.characterId === 'megumi' ? 20 : 25)
         && (comboTaken >= 3 || fighter.hp < fighter.maxHp * 0.35)
         && this.roll(p.escapeChance)) {
         pressed.push('substitution');
@@ -244,7 +244,7 @@ class BotBrain {
 
     // Dodge telegraphed domain/eruption attacks landing on us.
     // Toji is invisible to domains: never dodge domain attacks.
-    const danger = (fighter.characterId === 'toji'
+    const danger = (['toji', 'maki'].includes(fighter.characterId)
       ? [] : (sim.pendingDomainAttacks || []))
       .concat(sim.pendingEruptions || [])
       .find((a) => Math.abs(a.x - fighter.x) < (a.radius || 90) + 30
@@ -286,7 +286,12 @@ class BotBrain {
     // Heal when hurt and safe-ish. Yuta's RCT is repeatable.
     const hpFrac = fighter.hp / fighter.maxHp;
     const rctThreshold = fighter.characterId === 'yuta' ? 0.62
-      : fighter.characterId === 'toji' ? 0.55 : 0.38; // 超常肉体只回20%
+      : fighter.characterId === 'toji' ? 0.55
+        : fighter.characterId === 'megumi' ? 0.58
+          : fighter.characterId === 'yuki' ? 0.55
+            : fighter.characterId === 'maki' ? 0 // 肉体极限不回血, 下方单独判断
+              : fighter.characterId === 'nobara' ? 0 // 不屈意志被动触发
+                : 0.38;
     if (hpFrac < rctThreshold && fighter.grounded
       && (dist > 300 || ['down', 'launched', 'hitstun'].includes(enemy.fsm.state))
       && this.#canUse(sim, fighter, 'rct') && this.roll(p.skillRate)) {
@@ -295,11 +300,33 @@ class BotBrain {
       return;
     }
 
+    // 真希肉体极限: 体力见底或被异常缠身时开, 不看血量.
+    if (fighter.characterId === 'maki' && fighter.grounded
+      && (fighter.energy.value < 30 || fighter.soulScarTicks > 0
+        || fighter.soulWoundTicks > 0)
+      && dist > 260 && this.#canUse(sim, fighter, 'rct')
+      && this.roll(p.skillRate)) {
+      pressed.push('rct');
+      return;
+    }
+    // 钉崎: 有印记就引爆/共鸣, 层数够了开奥义.
+    if (fighter.characterId === 'nobara' && enemy.nailMarks > 0
+      && enemy.nailMarkOwner === fighter.slot && this.roll(p.skillRate)) {
+      if (enemy.nailMarks >= 4 && this.#canUse(sim, fighter, 'ultimate')) {
+        pressed.push('ultimate'); return;
+      }
+      if (enemy.nailMarks >= 3 && this.#canUse(sim, fighter, 'skill2')) {
+        pressed.push('skill2'); return;
+      }
+      if (dist > 420 && this.#canUse(sim, fighter, 'special')) {
+        pressed.push('special'); return;
+      }
+    }
     // Domain (Kashimo's G is Amber form: pop it up close instead).
     if (fighter.grounded && this.#canUse(sim, fighter, 'domain')
       && this.roll(p.skillRate * 0.75)) {
       const enemyDomainUp = sim.domain && sim.domain.ownerSlot !== fighter.slot;
-      const wantDomain = ['kashimo', 'toji'].includes(fighter.characterId)
+      const wantDomain = ['kashimo', 'toji', 'nanami', 'maki', 'nobara', 'yuki'].includes(fighter.characterId)
         ? dist < 420 // 无领域强化（幻兽琥珀/术师狩猎）贴身开
         : dist < 780 && (enemy.hp < enemy.maxHp * 0.75 || hpFrac < 0.55
           || enemyDomainUp);
@@ -308,7 +335,9 @@ class BotBrain {
         return;
       }
       if (wantDomain && enemyDomainUp
-        && !['kashimo', 'toji'].includes(fighter.characterId)) {
+        && !['kashimo', 'toji', 'nanami', 'maki', 'nobara', 'yuki']
+          .includes(fighter.characterId)) {
+        // 惠嵌合暗翳庭不抵消: 共存开沼泽; 其他领域正常对撞.
         pressed.push('domain'); // clash it
         return;
       }
@@ -319,7 +348,10 @@ class BotBrain {
       const ult = this.#pickSkill(sim, fighter, enemy, ['ultimate']);
       const enemyVulnerable = ['hitstun', 'launched', 'down'].includes(enemy.fsm.state)
         || enemy.fsm.state === 'skill';
-      if (ult && (enemyVulnerable || dist < 340) && enemy.fsm.state !== 'guard') {
+      // 九十九黑洞同归于尽: 只在自己残血或对手残血时开.
+      const yukiOk = fighter.characterId !== 'yuki'
+        || hpFrac < 0.35 || enemy.hp < enemy.maxHp * 0.32;
+      if (ult && yukiOk && (enemyVulnerable || dist < 340) && enemy.fsm.state !== 'guard') {
         pressed.push('ultimate');
         return;
       }

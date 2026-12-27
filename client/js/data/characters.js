@@ -32,6 +32,11 @@ export const CHARACTERS = [
   { id: 'mahito', name: 'Mahito', nameZh: '真人', title: '无为转变', accent: '#b8c7ff', hp: 2500, faction: '咒灵阵营', description: '触碰灵魂的无为转变，形态多变，缓慢恢复。', tags: ['灵魂', '变形', '领域'], stats: { power: 84, speed: 90, range: 72 } },
   { id: 'jogo', name: 'Jogo', nameZh: '漏瑚', title: '大地咒灵', accent: '#ff8a3c', hp: 2300, faction: '咒灵阵营', description: '火焰与火山，爆发最高但血量最低。', tags: ['火焰', '高爆发', '陨石'], stats: { power: 96, speed: 76, range: 80 } },
   { id: 'toji', name: 'Toji Fushiguro', nameZh: '伏黑甚尔', title: '术师杀手', accent: '#8fb8d8', hp: 2700, faction: '天与咒缚', description: '天与咒缚：无咒力，蓝量为体力且恢复快；领域识别不到他（必中/领域攻击/负面全免疫），无领域，G为术师狩猎。天逆鉾破一切术式护盾，释魂刀伤及灵魂。', tags: ['天与咒缚', '领域免疫', '武器大师'], stats: { power: 94, speed: 95, range: 74 } },
+  { id: 'nanami', name: 'Kento Nanami', nameZh: '七海建人', title: '一级咒术师', accent: '#35d0c0', hp: 2600, faction: '咒术师', description: '十划咒法：7:3分割线暴击，普攻第三下必出分割点，黑闪时机命中暴击翻倍。G加班模式12秒脱外套松领带，暴击率/攻速提升，无领域必吃领域。', tags: ['十划咒法', '暴击', '加班模式'], stats: { power: 90, speed: 80, range: 76 } },
+  { id: 'maki', name: 'Maki Zenin', nameZh: '禅院真希・完全觉醒', title: '完全天与咒缚', accent: '#3fae6a', hp: 2650, faction: '天与咒缚', description: '完全天与咒缚：无咒力，蓝量为体力；领域识别不到她（必中/领域攻击/负面全免疫），强化感知。双刀+游云，G修罗之境闪避后反击强化。', tags: ['天与咒缚', '领域免疫', '双刀'], stats: { power: 93, speed: 96, range: 78 } },
+  { id: 'megumi', name: 'Megumi Fushiguro', nameZh: '伏黑惠', title: '十种影法术', accent: '#4a6fd8', hp: 2450, faction: '咒术师', description: '十种影法术：玉犬/鵺独立攻击本体同时行动，满象水流击退，H调伏仪式召唤不可控魔虚罗敌我都打，G嵌合暗翳庭不完整领域影子沼泽+影分身。', tags: ['式神', '魔虚罗', '影子领域'], stats: { power: 85, speed: 84, range: 88 } },
+  { id: 'nobara', name: 'Nobara Kugisaki', nameZh: '钉崎野蔷薇', title: '刍灵咒法', accent: '#ff8a4a', hp: 2400, faction: '咒术师', description: '刍灵咒法：命中积咒钉印记（上限5），簪引爆、共鸣无视距离与格挡，奥义全部印记转连续灵魂伤害。G百钉咒阵上限8，R不屈意志致命伤保留1HP。', tags: ['咒钉印记', '共鸣', '不屈意志'], stats: { power: 86, speed: 88, range: 82 } },
+  { id: 'yuki', name: 'Yuki Tsukumo', nameZh: '九十九由基', title: '特级咒术师', accent: '#ffd94d', hp: 2600, faction: '咒术师', description: '星之怒：虚拟质量强化物理攻击不降移速，星怒重拳强制破防，凰轮重炮贯穿。H黑洞吸引全场持续毁灭、自身也死亡同归于尽，G极限输出15秒攻击+50%普攻破防。', tags: ['星之怒', '破防', '黑洞'], stats: { power: 97, speed: 85, range: 72 } },
   { id: 'kenjaku', name: 'Kenjaku', nameZh: '羂索', title: '千年术师', accent: '#c792ff', hp: 2600, faction: '反派阵营', description: '咒灵操术与重力，千年布局的幕后黑手。', tags: ['咒灵操术', '重力', '漩涡'], stats: { power: 89, speed: 82, range: 84 } },
 ];
 

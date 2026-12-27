@@ -30,7 +30,8 @@ export function drawPending(g, pending, groundY, time) {
     const colors = {
       'info-pillar': 0x9fe0ff, 'slash-sweep': 0xff2244, 'soul-fist': 0x57c8ff,
       'sword-rain': 0xdfe9ff, 'giant-hand': 0xb8c4d8, 'magma-pillar': 0xff7a1f,
-      'gravity-pillar': 0x9b30ff,
+      'gravity-pillar': 0x9b30ff, 'shadow-beast': 0x5a7aff,
+      'rubble-wall': 0x2fd4c4,
     };
     const color = colors[a.kind] || 0xffd94d;
     if (a.kind === 'slash-sweep') {
@@ -115,6 +116,192 @@ export function drawSummons(g, summons, time) {
       g.lineStyle(8, 0x4a3a5e, 1);
       g.beginPath(); g.moveTo(m.x - 24, m.y - 70 + bob); g.lineTo(m.x - 52, m.y - 24 + bob); g.strokePath();
       g.beginPath(); g.moveTo(m.x + 24, m.y - 70 + bob); g.lineTo(m.x + 52, m.y - 24 + bob); g.strokePath();
+    } else if (m.kind === 'divine-dog') {
+      // 玉犬・浑: black shadow wolf, red eyes, white forehead mark.
+      const f = m.facing || 1;
+      const run = Math.sin(time * 0.03 + m.id) * 6;
+      g.fillStyle(0x14161f, 0.96);
+      g.fillEllipse(m.x, m.y - 44 + bob * 0.4, 104, 52);
+      g.fillCircle(m.x + f * 52, m.y - 66 + bob * 0.4, 24);
+      g.fillTriangle(m.x + f * 66, m.y - 78, m.x + f * 92, m.y - 58, m.x + f * 62, m.y - 50);
+      g.fillTriangle(m.x + f * 38, m.y - 86, m.x + f * 48, m.y - 104, m.x + f * 56, m.y - 84);
+      g.fillTriangle(m.x + f * 22, m.y - 82, m.x + f * 30, m.y - 98, m.x + f * 40, m.y - 80);
+      g.fillStyle(0xf2f0ea, 0.95);
+      g.fillCircle(m.x + f * 48, m.y - 80, 6);
+      g.fillStyle(0xff4a4a, 1);
+      g.fillCircle(m.x + f * 62, m.y - 68, 3.6);
+      g.lineStyle(9, 0x14161f, 0.96);
+      for (const [lx, ph] of [[-34, 0], [-16, 2], [24, 3], [40, 1]]) {
+        g.beginPath(); g.moveTo(m.x + lx, m.y - 30);
+        g.lineTo(m.x + lx + Math.sin(time * 0.03 + ph) * 10, m.y - 2); g.strokePath();
+      }
+      g.lineStyle(8, 0x14161f, 0.9);
+      g.beginPath(); g.moveTo(m.x - f * 50, m.y - 56);
+      g.lineTo(m.x - f * 82, m.y - 78 + run); g.strokePath();
+      g.fillStyle(0x0e1428, 0.7); g.fillEllipse(m.x, m.y + 4, 120, 20);
+    } else if (m.kind === 'nue') {
+      // 鵺: owl shikigami, huge wings, lightning crackling.
+      const f = m.facing || 1;
+      const flap = Math.sin(time * 0.02 + m.id) * 26;
+      g.fillStyle(0x4a3a2e, 0.97);
+      g.fillTriangle(m.x - 12, m.y - 40 + bob, m.x - 118, m.y - 86 - flap, m.x - 30, m.y - 6 + bob);
+      g.fillTriangle(m.x + 12, m.y - 40 + bob, m.x + 118, m.y - 86 - flap, m.x + 30, m.y - 6 + bob);
+      g.fillStyle(0x6e563e, 0.97);
+      g.fillEllipse(m.x, m.y - 38 + bob, 62, 78);
+      g.fillCircle(m.x + f * 6, m.y - 82 + bob, 27);
+      g.fillStyle(0xf2ead8, 0.95);
+      g.fillEllipse(m.x + f * 8, m.y - 84 + bob, 40, 34);
+      g.fillStyle(0xffd94d, 1);
+      g.fillCircle(m.x + f * 2, m.y - 86 + bob, 4.4);
+      g.fillCircle(m.x + f * 16, m.y - 86 + bob, 4.4);
+      g.fillStyle(0x2a2118, 1);
+      g.fillTriangle(m.x + f * 4, m.y - 76 + bob, m.x + f * 14, m.y - 76 + bob, m.x + f * 9, m.y - 66 + bob);
+      g.lineStyle(2.6, 0xffe14d, 0.9);
+      for (let i = 0; i < 4; i += 1) {
+        const sx = m.x - 70 + i * 46;
+        g.beginPath(); g.moveTo(sx, m.y - 70 - flap * 0.5);
+        g.lineTo(sx + 10, m.y - 44); g.lineTo(sx + 2, m.y - 42);
+        g.lineTo(sx + 14, m.y - 18); g.strokePath();
+      }
+    } else if (m.kind === 'max-elephant') {
+      // 满象: pink elephant head/trunk spraying water (transient).
+      const f = m.facing || 1;
+      g.fillStyle(0xd8a8b8, 0.97);
+      g.fillEllipse(m.x - f * 30, m.y - 96, 150, 128);
+      g.fillEllipse(m.x - f * 78, m.y - 104, 74, 96);
+      g.lineStyle(17, 0xc898a8, 0.97);
+      g.beginPath(); g.moveTo(m.x + f * 34, m.y - 92);
+      g.lineTo(m.x + f * 76, m.y - 58); g.lineTo(m.x + f * 96, m.y - 84); g.strokePath();
+      g.fillStyle(0x2a1c22, 1); g.fillCircle(m.x + f * 18, m.y - 118, 5);
+      g.lineStyle(6, 0xf2ead8, 0.95);
+      g.beginPath(); g.moveTo(m.x + f * 40, m.y - 62);
+      g.lineTo(m.x + f * 78, m.y - 48); g.strokePath();
+      g.lineStyle(5, 0x57c8ff, 0.85);
+      for (let i = 0; i < 5; i += 1) {
+        g.beginPath(); g.moveTo(m.x + f * 96, m.y - 84);
+        g.lineTo(m.x + f * (190 + i * 36), m.y - 96 + i * 22); g.strokePath();
+      }
+    } else if (m.kind === 'round-deer') {
+      const f = m.facing || 1;
+      g.fillStyle(0xe8dcc8, 0.97);
+      g.fillEllipse(m.x, m.y - 52 + bob * 0.5, 92, 56);
+      g.fillCircle(m.x + f * 50, m.y - 84 + bob * 0.5, 21);
+      g.lineStyle(4.4, 0xb8944e, 0.95);
+      for (const sgn of [-1, 1]) {
+        g.beginPath(); g.moveTo(m.x + f * 46, m.y - 100);
+        g.lineTo(m.x + f * (38 + sgn * 8), m.y - 132);
+        g.lineTo(m.x + f * (26 + sgn * 14), m.y - 140); g.strokePath();
+      }
+      g.fillStyle(0x2a2118, 1); g.fillCircle(m.x + f * 58, m.y - 86, 3.4);
+      g.lineStyle(7, 0xd8c8a8, 0.97);
+      for (const lx of [-32, -14, 22, 38]) {
+        g.beginPath(); g.moveTo(m.x + lx, m.y - 34); g.lineTo(m.x + lx, m.y - 2); g.strokePath();
+      }
+      g.fillStyle(0x51ff9e, 0.8);
+      for (let i = 0; i < 5; i += 1) {
+        const rise = (time * 0.04 + i * 29) % 80;
+        g.fillCircle(m.x - 40 + i * 20, m.y - 60 - rise, 3.4);
+      }
+    } else if (m.kind === 'rabbits') {
+      // 脱兔: white rabbit hopping.
+      const f = m.facing || 1;
+      g.fillStyle(0xf6f2ea, 0.97);
+      g.fillEllipse(m.x, m.y - 16, 40, 30);
+      g.fillCircle(m.x + f * 20, m.y - 30, 14);
+      g.fillEllipse(m.x + f * 14, m.y - 52, 9, 26);
+      g.fillEllipse(m.x + f * 24, m.y - 52, 9, 26);
+      g.fillStyle(0xff8aa8, 0.9);
+      g.fillEllipse(m.x + f * 14, m.y - 52, 4, 17);
+      g.fillEllipse(m.x + f * 24, m.y - 52, 4, 17);
+      g.fillStyle(0x2a2118, 1); g.fillCircle(m.x + f * 26, m.y - 32, 2.8);
+      g.fillStyle(0xff8aa8, 1); g.fillCircle(m.x + f * 33, m.y - 27, 2.4);
+    } else if (m.kind === 'shadow-clone') {
+      // 影分身: Megumi silhouette in living shadow.
+      const f = m.facing || 1;
+      g.fillStyle(0x0e1428, 0.88);
+      g.fillEllipse(m.x, m.y - 74 + bob * 0.5, 56, 148);
+      g.fillCircle(m.x, m.y - 162 + bob * 0.5, 21);
+      for (let i = 0; i < 7; i += 1) {
+        const a = -2.6 + i * 0.44;
+        g.fillTriangle(m.x + Math.cos(a) * 16, m.y - 172 + Math.sin(a) * 10,
+          m.x + Math.cos(a) * 34, m.y - 196 + Math.sin(a) * 16,
+          m.x + Math.cos(a + 0.3) * 16, m.y - 170 + Math.sin(a + 0.3) * 10);
+      }
+      g.fillStyle(0x5a7aff, 0.95);
+      g.fillCircle(m.x + f * 7, m.y - 164 + bob * 0.5, 3.2);
+      g.lineStyle(3, 0x5a7aff, 0.6);
+      g.strokeEllipse(m.x, m.y + 4, 96, 22);
+    } else if (m.kind === 'mahoraga') {
+      // 魔虚罗: towering white shikigami, adaptation wheel, blade arm.
+      const f = m.facing || 1;
+      const sway = Math.sin(time * 0.004 + m.id) * 4;
+      g.fillStyle(0xe9e4d8, 0.98);
+      g.fillEllipse(m.x, m.y - 128 + sway * 0.3, 118, 220);
+      g.fillStyle(0xd8d0be, 0.98);
+      g.fillEllipse(m.x + f * 22, m.y - 120, 66, 190);
+      g.fillCircle(m.x + f * 8, m.y - 252 + sway * 0.3, 34);
+      g.fillStyle(0x2a2118, 1);
+      g.fillCircle(m.x + f * 20, m.y - 256, 4.6);
+      g.fillEllipse(m.x + f * 24, m.y - 234, 26, 10);
+      // Four eye-stalks / wing blades on the back.
+      g.fillStyle(0xcfc6ae, 0.95);
+      for (let i = 0; i < 4; i += 1) {
+        g.fillTriangle(m.x - f * 44, m.y - 210 + i * 34,
+          m.x - f * 118, m.y - 248 + i * 44, m.x - f * 40, m.y - 178 + i * 34);
+      }
+      // Blade arm forward.
+      g.fillStyle(0xe9e4d8, 0.98);
+      g.fillTriangle(m.x + f * 44, m.y - 196, m.x + f * 150, m.y - 128,
+        m.x + f * 52, m.y - 118);
+      g.lineStyle(4, 0xb8ae94, 0.95);
+      g.beginPath(); g.moveTo(m.x + f * 52, m.y - 150);
+      g.lineTo(m.x + f * 146, m.y - 130); g.strokePath();
+      // Legs.
+      g.lineStyle(19, 0xddd5c2, 0.98);
+      g.beginPath(); g.moveTo(m.x - 26, m.y - 52); g.lineTo(m.x - 34, m.y - 4); g.strokePath();
+      g.beginPath(); g.moveTo(m.x + 28, m.y - 52); g.lineTo(m.x + 40, m.y - 4); g.strokePath();
+      // Adaptation wheel above the head, always turning.
+      const wy = m.y - 318 + sway;
+      g.lineStyle(7, 0xd8cdb4, 0.98);
+      g.strokeCircle(m.x, wy, 46);
+      for (let i = 0; i < 8; i += 1) {
+        const a = time * 0.0035 + (i / 8) * Math.PI * 2;
+        g.fillStyle(0xd8cdb4, 0.98);
+        g.fillCircle(m.x + Math.cos(a) * 46, wy + Math.sin(a) * 46, 8.4);
+        g.lineStyle(3.4, 0xb8ae94, 0.9);
+        g.beginPath(); g.moveTo(m.x, wy);
+        g.lineTo(m.x + Math.cos(a) * 46, wy + Math.sin(a) * 46); g.strokePath();
+      }
+      g.fillStyle(0xffd94d, 0.95); g.fillCircle(m.x, wy, 7);
+      g.fillStyle(0x0e1428, 0.65); g.fillEllipse(m.x, m.y + 5, 190, 28);
+    } else if (m.kind === 'straw-doll') {
+      // 稻草替身: straw doll with nail, swelling before it blows.
+      const swell = 1 + Math.max(0, 1 - (m.lifeTicks || 90) / 90) * 0.35;
+      g.fillStyle(0xd8b878, 0.98);
+      g.fillCircle(m.x, m.y - 96 * swell, 22 * swell);
+      g.lineStyle(11 * swell, 0xb8944e, 0.98);
+      g.beginPath(); g.moveTo(m.x, m.y - 76 * swell); g.lineTo(m.x, m.y - 16); g.strokePath();
+      g.beginPath(); g.moveTo(m.x - 40 * swell, m.y - 58 * swell);
+      g.lineTo(m.x + 40 * swell, m.y - 58 * swell); g.strokePath();
+      g.lineStyle(3, 0x5e3a1e, 0.95);
+      g.beginPath(); g.moveTo(m.x - 12, m.y - 102 * swell); g.lineTo(m.x - 4, m.y - 92 * swell); g.strokePath();
+      g.beginPath(); g.moveTo(m.x - 4, m.y - 102 * swell); g.lineTo(m.x - 12, m.y - 92 * swell); g.strokePath();
+      g.beginPath(); g.moveTo(m.x + 6, m.y - 102 * swell); g.lineTo(m.x + 14, m.y - 92 * swell); g.strokePath();
+      g.beginPath(); g.moveTo(m.x + 14, m.y - 102 * swell); g.lineTo(m.x + 6, m.y - 92 * swell); g.strokePath();
+      g.lineStyle(3.4, 0xc8ccd4, 0.98);
+      g.beginPath(); g.moveTo(m.x + 8, m.y - 128 * swell); g.lineTo(m.x, m.y - 92 * swell); g.strokePath();
+      g.fillStyle(0xff8a4a, 0.95); g.fillCircle(m.x + 8, m.y - 130 * swell, 4.4);
+    } else if (m.kind === 'garuda-bind') {
+      // 凰轮缠绕: Garuda coils around the bound target.
+      for (let i = 0; i < 3; i += 1) {
+        g.lineStyle(9, 0xd8cdb4, 0.95);
+        g.strokeEllipse(m.x, m.y - 44 - i * 34, 86 - i * 8, 30);
+        g.lineStyle(3, 0xa89a7a, 0.9);
+        g.strokeEllipse(m.x, m.y - 44 - i * 34, 86 - i * 8, 30);
+      }
+      g.fillStyle(0xd8cdb4, 0.98); g.fillCircle(m.x + 40, m.y - 128, 19);
+      g.fillStyle(0x2a2118, 1);
+      g.fillCircle(m.x + 34, m.y - 131, 2.8); g.fillCircle(m.x + 47, m.y - 131, 2.8);
     } else { // multi-eye 自爆体
       const swell = 1 + Math.sin(time * 0.02) * 0.08;
       g.fillStyle(0x7a3a6e, 1); g.fillEllipse(m.x, m.y - 54 + bob, 88 * swell, 108 * swell);
@@ -123,7 +310,10 @@ export function drawSummons(g, summons, time) {
         g.fillStyle(0xff2244, 1); g.fillCircle(m.x + dx, m.y + dy + bob, r * 0.45);
       }
     }
-    hpBar(g, m.x, m.y - 162 + bob, m.hp, m.maxHp);
+    if (!['rabbits', 'round-deer', 'max-elephant', 'garuda-bind', 'straw-doll'].includes(m.kind)) {
+      hpBar(g, m.x, m.y - (m.kind === 'mahoraga' ? 386 : 162) + bob,
+        m.hp, m.maxHp, m.kind === 'mahoraga' ? 150 : 64);
+    }
   }
 }
 
@@ -177,4 +367,32 @@ export function drawFighterMarks(g, fighters, time) {
       }
     }
   }
+}
+
+/** 九十九黑洞: accretion disk + event horizon + pull streaks. */
+export function drawBlackHole(g, bh, time) {
+  if (!bh) return;
+  const frac = Math.max(0, Math.min(1, bh.ticks / (bh.totalTicks || 300)));
+  const r = 30 + (1 - frac) * 34;
+  for (let i = 0; i < 22; i += 1) {
+    const phase = (time * 0.0011 + i / 22) % 1;
+    const ang = i * 2.4 + phase * 6.4;
+    const dist = (1 - phase) * 340 + r;
+    g.fillStyle(i % 3 ? 0xffd94d : 0xffffff, Math.sin(phase * Math.PI) * 0.9);
+    g.fillCircle(bh.x + Math.cos(ang) * dist,
+      bh.y + Math.sin(ang) * dist * 0.64, 2.6 + phase * 3.6);
+    g.lineStyle(2, 0xffb03c, Math.sin(phase * Math.PI) * 0.5);
+    g.beginPath();
+    g.moveTo(bh.x + Math.cos(ang) * dist, bh.y + Math.sin(ang) * dist * 0.64);
+    g.lineTo(bh.x + Math.cos(ang + 0.45) * dist * 0.84,
+      bh.y + Math.sin(ang + 0.45) * dist * 0.54);
+    g.strokePath();
+  }
+  g.fillStyle(0x05040c, 0.98); g.fillCircle(bh.x, bh.y, r);
+  g.lineStyle(5, 0xffd94d, 0.92);
+  g.strokeEllipse(bh.x, bh.y, (r + 58) * 2, (r + 58) * 0.62);
+  g.lineStyle(2.6, 0xffffff, 0.75);
+  g.strokeEllipse(bh.x, bh.y, (r + 34) * 2, (r + 34) * 0.6);
+  g.lineStyle(3, 0xff8a2a, 0.55);
+  g.strokeCircle(bh.x, bh.y, r + 7 + Math.sin(time * 0.02) * 3);
 }

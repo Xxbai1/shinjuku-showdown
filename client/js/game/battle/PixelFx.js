@@ -63,6 +63,11 @@ export const CHAR_HIT_FX = {
   kenjaku: { key: 'fx-mana', width: 190, alpha: 0.85, tint: 0xffffff, dx: 0, dy: 18 },
   // Weapon hits: steel-blue slash crescent.
   toji: { key: 'fx-slash', width: 175, alpha: 0.85, tint: 0xbfe0f5, dx: -40, dy: 40, dir: true },
+  nanami: { key: 'fx-slash', width: 165, alpha: 0.8, tint: 0x9ff5ea, dx: -40, dy: 40, dir: true },
+  maki: { key: 'fx-slash', width: 170, alpha: 0.85, tint: 0xa8ffc8, dx: -40, dy: 40, dir: true },
+  megumi: { key: 'fx-circle', width: 150, alpha: 0.7, tint: 0x8aa8ff, dy: 20 },
+  nobara: { key: 'fx-hit', width: 130, alpha: 0.85, tint: 0xffc98a, dx: -30, dy: 30, dir: true },
+  yuki: { key: 'fx-hit', width: 180, alpha: 0.85, tint: 0xffe89a, dx: -40, dy: 40, dir: true },
 };
 
 /** Ultimate-tier swaps (damage >= 300): only where a bigger source fits. */
@@ -94,6 +99,11 @@ export const CAST_FX = {
   'kenjaku-womb-profusion': { key: 'fx-circle', width: 205, alpha: 0.65, tint: 0xc792ff },
   'kenjaku-gravity-collapse': { key: 'fx-circle', width: 205, alpha: 0.65, tint: 0xc792ff },
   'toji-hunt': { key: 'fx-circle', width: 195, alpha: 0.6, tint: 0x8fb8d8 },
+  'nanami-overtime-form': { key: 'fx-circle', width: 185, alpha: 0.6, tint: 0x2fd4c4 },
+  'maki-asura': { key: 'fx-circle', width: 185, alpha: 0.6, tint: 0x3fae6a },
+  'nobara-array': { key: 'fx-circle', width: 185, alpha: 0.6, tint: 0xff8a4a },
+  'yuki-star-limit': { key: 'fx-circle', width: 200, alpha: 0.65, tint: 0xffd94d },
+  'megumi-shadow-garden': { key: 'fx-circle', width: 210, alpha: 0.6, tint: 0x2a3a8a },
 };
 
 const MAX_CONCURRENT = 6;

@@ -14,7 +14,7 @@ import { MangaFX } from './MangaFX.js';
 import { PixelFx } from './PixelFx.js';
 import { VICTORY } from '../../ui/victory.js';
 import { ENTRANCE_LINES, entranceOffset, drawEntrance } from './EntranceFx.js';
-import { drawLavaPools, drawPending, drawSummons, drawFighterMarks } from './TrioFx.js';
+import { drawLavaPools, drawPending, drawSummons, drawFighterMarks, drawBlackHole } from './TrioFx.js';
 import { ULTIMATES, drawUltimateCast, ultimateStageFx } from './UltimateFx.js';
 
 /**
@@ -633,7 +633,9 @@ export class BattleScene extends PhaserScene {
             if (event.kind === 'domain') {
               // Buff-type G （幻兽琥珀/术师狩猎） is NOT a domain: show
               // the skill name, never 「领域展开」.
-              const notDomain = ['kashimo-mythical-beast', 'toji-hunt']
+              const notDomain = ['kashimo-mythical-beast', 'toji-hunt',
+                'nanami-overtime-form', 'maki-asura', 'nobara-nail-array',
+                'yuki-star-limit']
                 .includes(event.skillId);
               this.spawnDamageNumber(event.x, event.y - 190,
                 notDomain ? (event.name || '') : '领域展开', true);
@@ -1007,6 +1009,162 @@ export class BattleScene extends PhaserScene {
         break;
       case 'domain-immune':
         this.spawnDamageNumber(event.x, event.y - 160, '天与咒缚・免疫', false);
+        break;
+      case 'ratio-crit':
+        soundFX.hit(true);
+        this.spawnDamageNumber(event.x, event.y - 170, '7:3 分割点！', true);
+        this.spawnSparks(event.x, event.y, 0x2fd4c4, 26);
+        this.impactFx.ring(event.x, event.y, { color: 0x2fd4c4, maxRadius: 150, width: 6, speed: 14 });
+        break;
+      case 'ratio-double':
+        this.spawnDamageNumber(event.x, event.y - 200, '黑闪×分割点！', true);
+        this.spawnSparks(event.x, event.y, 0xffe14d, 30);
+        break;
+      case 'overtime-mark':
+        this.spawnDamageNumber(event.x, event.y - 140, `加班标记×${event.marks}`, false);
+        break;
+      case 'nanami-overtime-start':
+        soundFX.skill('dash');
+        this.spawnDamageNumber(event.x, event.y - 190, '加班模式！', true);
+        this.impactFx.ring(event.x, ARENA.groundY + 5, { color: 0x2fd4c4, maxRadius: 230, width: 7, speed: 13 });
+        break;
+      case 'tie-bind':
+        this.spawnDamageNumber(event.x, event.y - 150, '领带束缚！', false);
+        break;
+      case 'rubble-erupt':
+        soundFX.hit(true);
+        this.spawnSparks(event.x, ARENA.groundY - 60, 0xb89b6e, 30);
+        this.spawnDust(event.x, ARENA.groundY, 18);
+        this.cameras.main.shake(200, 0.008);
+        break;
+      case 'maki-flash':
+        soundFX.dash();
+        this.spawnSparks(event.x, event.y - 90, 0x3fae6a, 16);
+        break;
+      case 'maki-sky-step':
+        soundFX.dash();
+        this.spawnSparks(event.x, event.y - 60, 0xa8ffc8, 12);
+        break;
+      case 'maki-asura-start':
+        soundFX.skill('dash');
+        this.spawnDamageNumber(event.x, event.y - 190, '修罗之境！', true);
+        this.impactFx.ring(event.x, ARENA.groundY + 5, { color: 0x3fae6a, maxRadius: 230, width: 7, speed: 13 });
+        break;
+      case 'maki-counter-arm':
+        this.spawnDamageNumber(event.x, event.y - 170, '看穿了！', false);
+        this.spawnSparks(event.x, event.y - 100, 0xa8ffc8, 14);
+        break;
+      case 'maki-counter':
+        soundFX.hit(true);
+        this.spawnDamageNumber(event.x, event.y - 170, '修罗反击！', true);
+        this.spawnSparks(event.x, event.y, 0x3fae6a, 24);
+        break;
+      case 'soul-scar-apply':
+        this.spawnDamageNumber(event.x, event.y - 150, '灵魂创伤・难愈', false);
+        this.spawnSparks(event.x, event.y, 0x3fae6a, 16);
+        break;
+      case 'maki-limit':
+        soundFX.skill('rct');
+        this.spawnDamageNumber(event.x, event.y - 180, '肉体极限！', true);
+        this.spawnSparks(event.x, event.y - 90, 0xa8ffc8, 24);
+        break;
+      case 'clear-abnormal':
+        this.spawnDamageNumber(event.x, event.y - 170, '异常解除！', false);
+        this.spawnSparks(event.x, event.y - 90, 0xffffff, 16);
+        break;
+      case 'shadow-garden-start':
+        this.spawnDamageNumber(event.x, event.y - 190,
+          event.coexist ? '嵌合暗翳庭・共存！' : '嵌合暗翳庭！', true);
+        break;
+      case 'mahoraga-summon':
+        soundFX.ko();
+        this.spawnDamageNumber(event.x, event.y - 260, '魔虚罗！！', true);
+        this.cameras.main.shake(420, 0.013);
+        this.cameras.main.flash(260, 90, 122, 255, false);
+        this.spawnDust(event.x, ARENA.groundY, 30);
+        break;
+      case 'shikigami-attack':
+        this.spawnSparks(event.targetX, event.targetY,
+          event.kind === 'nue' ? 0xffe14d : event.kind === 'mahoraga' ? 0xffd94d : 0x5a7aff, 12);
+        break;
+      case 'nue-paralysis':
+        this.spawnDamageNumber(event.x, event.y - 40, '麻痹！', false);
+        this.spawnSparks(event.x, event.y, 0xffe14d, 16);
+        break;
+      case 'rabbit-swarm':
+        this.spawnDamageNumber(event.x, event.y - 150, '脱兔！', false);
+        break;
+      case 'round-deer':
+        this.spawnDamageNumber(event.x, event.y - 170, '圆鹿！', false);
+        break;
+      case 'nail-mark':
+        this.spawnDamageNumber(event.x, event.y - 140, `咒钉×${event.marks}`, false);
+        break;
+      case 'hairpin':
+        soundFX.hit(true);
+        this.spawnDamageNumber(event.x, event.y - 170, `簪！×${event.marks}`, true);
+        break;
+      case 'hairpin-pop':
+        this.spawnSparks(event.x, event.y, 0xff8a4a, 18);
+        this.impactFx.ring(event.x, event.y, { color: 0xff8a4a, maxRadius: 110, width: 5, speed: 14 });
+        break;
+      case 'resonance':
+        soundFX.hit(true);
+        this.spawnDamageNumber(event.x, event.y - 60, '共鸣！', true);
+        this.spawnSparks(event.x, event.y, 0xff8a4a, 26);
+        break;
+      case 'ult-resonance':
+        this.spawnDamageNumber(event.x, event.y - 60, `刍灵共鸣×${event.marks}`, true);
+        break;
+      case 'resonance-chunk':
+        soundFX.hit(event.stage >= event.total);
+        this.spawnSparks(event.x, event.y, 0xff8a4a, 16);
+        break;
+      case 'nobara-array-start':
+        soundFX.skill('dash');
+        this.spawnDamageNumber(event.x, event.y - 190, '百钉咒阵！', true);
+        this.impactFx.ring(event.x, ARENA.groundY + 5, { color: 0xff8a4a, maxRadius: 230, width: 7, speed: 13 });
+        break;
+      case 'nobara-undying':
+        soundFX.ko();
+        this.spawnDamageNumber(event.x, event.y - 200, '不屈意志！！', true);
+        this.cameras.main.flash(240, 255, 160, 90, false);
+        this.impactFx.ring(event.x, event.y - 90, { color: 0xff8a4a, maxRadius: 240, width: 8, speed: 13 });
+        break;
+      case 'yuki-dash':
+        soundFX.dash();
+        this.spawnSparks(event.x, event.y - 90, 0xffd94d, 16);
+        this.impactFx.dust(event.fromX, ARENA.groundY, { count: 16, spread: 260 });
+        break;
+      case 'yuki-limit-start':
+        soundFX.skill('dash');
+        this.spawnDamageNumber(event.x, event.y - 190, '极限输出！', true);
+        this.impactFx.ring(event.x, ARENA.groundY + 5, { color: 0xffd94d, maxRadius: 250, width: 8, speed: 13 });
+        break;
+      case 'garuda-bind':
+        this.spawnDamageNumber(event.x, event.y - 60, event.blocked ? '凰轮重缚・被挡' : '凰轮重缚！', false);
+        break;
+      case 'garuda-guard':
+        this.spawnDamageNumber(event.x, event.y - 170, '凰轮护身！', false);
+        this.impactFx.ring(event.x, event.y - 90, { color: 0xffd94d, maxRadius: 270, width: 7, speed: 14 });
+        break;
+      case 'black-hole-start':
+        soundFX.ko();
+        this.spawnDamageNumber(event.x, event.y - 90, '黑洞！！', true);
+        this.cameras.main.shake(380, 0.012);
+        break;
+      case 'black-hole-collapse':
+        soundFX.ko();
+        this.cameras.main.flash(320, 255, 240, 200, false);
+        this.cameras.main.shake(460, 0.016);
+        this.impactFx.ring(event.x, event.y, { color: 0xffd94d, maxRadius: 520, width: 12, speed: 16 });
+        break;
+      case 'black-hole-damage':
+        this.spawnSparks(event.x, event.y, 0xffd94d, 7);
+        break;
+      case 'newcomer-ult-dash':
+        soundFX.dash();
+        this.impactFx.dust(event.fromX, ARENA.groundY, { count: 18, spread: 300 });
         break;
       case 'domain-slash':
         soundFX.skill('slash');
@@ -1424,6 +1582,8 @@ export class BattleScene extends PhaserScene {
       this.skillFx.drawMahitoCast(this.fxG, activeFighters, time);
       this.skillFx.drawKenjakuCast(this.fxG, activeFighters, time);
       this.skillFx.drawTojiCast(this.fxG, activeFighters, time);
+      this.skillFx.drawNewcomerCast(this.fxG, activeFighters, time);
+      drawBlackHole(this.fxG, state.blackHole, time);
       drawLavaPools(this.fxG, state.lavaPools, ARENA.groundY, time);
       drawPending(this.fxG, state.pendingAttacks, ARENA.groundY, time);
       drawSummons(this.fxG, state.summons, time);

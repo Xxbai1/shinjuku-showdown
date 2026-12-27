@@ -17,6 +17,11 @@ const PAL = {
   jogo:   { hair: 0x3a2a22, hairS: 0x241a14, skin: 0xc98a5e, skinS: 0xa06840, cloth: 0x4a3226, clothS: 0x2e1e16, pants: 0x3a281e, accent: 0xff8a3c, eye: 0xff5a1a },
   kenjaku:{ hair: 0x1e1a2e, hairS: 0x100e1c, skin: 0xf4d2ae, skinS: 0xdbac7e, cloth: 0x2c2745, clothS: 0x1a1730, pants: 0x241f3a, accent: 0xc792ff, eye: 0x4a2a7a },
   toji:   { hair: 0x14161f, hairS: 0x05060a, skin: 0xf0c69c, skinS: 0xd19a68, cloth: 0x171a20, clothS: 0x0c0e12, pants: 0xdfe1e6, accent: 0x8fb8d8, eye: 0x2a2e38 },
+  nanami: { hair: 0xe8c85e, hairS: 0xb8942e, skin: 0xf4cf9e, skinS: 0xd9a276, cloth: 0xd8c49a, clothS: 0xb89b6e, pants: 0xcbb489, accent: 0x2fd4c4, eye: 0x1c2733 },
+  maki:   { hair: 0x1e4d33, hairS: 0x0e2a1c, skin: 0xf6d3ac, skinS: 0xd9a276, cloth: 0x14161c, clothS: 0x0a0c10, pants: 0x16181f, accent: 0x3fae6a, eye: 0x1e5e3a },
+  megumi: { hair: 0x14161f, hairS: 0x05060a, skin: 0xf6d8b8, skinS: 0xd9a276, cloth: 0x232c4e, clothS: 0x141a30, pants: 0x1c2447, accent: 0x5a7aff, eye: 0x1c2a4a },
+  nobara: { hair: 0xc45e2a, hairS: 0x8a3a14, skin: 0xffe0c2, skinS: 0xe0aa7e, cloth: 0x2a3460, clothS: 0x1c2447, pants: 0x232c4e, accent: 0xff8a4a, eye: 0x7a3a1e },
+  yuki:   { hair: 0xf2d06e, hairS: 0xc9a83a, skin: 0xffe3c4, skinS: 0xe0aa7e, cloth: 0x14161c, clothS: 0x0a0c10, pants: 0x2a4a7a, accent: 0xffd94d, eye: 0x5e4a1e },
 };
 
 function block(g, x, y, w, h, color, alpha = 1) {
@@ -44,6 +49,11 @@ const BODY = {
   jogo:   { h: 0.82, w: 1.3, leg: 0.72, shoulder: 1.24 },
   kenjaku:{ h: 1.04, w: 1.0, leg: 1.02, shoulder: 1.02 },
   toji:   { h: 1.06, w: 1.24, leg: 1.0, shoulder: 1.3 },
+  nanami: { h: 1.05, w: 1.02, leg: 1.05, shoulder: 1.05 },
+  maki:   { h: 1.0, w: 0.92, leg: 1.08, shoulder: 0.98 },
+  megumi: { h: 0.99, w: 0.9, leg: 1.02, shoulder: 0.92 },
+  nobara: { h: 0.96, w: 0.88, leg: 1.0, shoulder: 0.9 },
+  yuki:   { h: 1.04, w: 0.98, leg: 1.06, shoulder: 1.0 },
 };
 
 export class PixelRenderer {

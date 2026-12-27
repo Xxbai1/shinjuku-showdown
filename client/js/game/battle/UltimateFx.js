@@ -50,6 +50,26 @@ export const ULTIMATES = {
     characterId: 'toji', line: '「术师什么的，杀起来最顺手了。」',
     colors: [0x8fb8d8, 0x232c44, 0xeaf3fb], label: '天与暴君！',
   },
+  'nanami-overtime-ult': {
+    characterId: 'nanami', line: '「接下来是加班时间——我讨厌加班。」',
+    colors: [0x2fd4c4, 0x0a3a36, 0xeafffb], label: '7:3 一刀两断！',
+  },
+  'maki-soul-annihilation': {
+    characterId: 'maki', line: '「灵魂，也一起斩断。」',
+    colors: [0x3fae6a, 0x0e2a1c, 0xeafff2], label: '斩魂绝灭！',
+  },
+  'megumi-mahoraga': {
+    characterId: 'megumi', line: '「布瑠部・由良由良——魔虚罗。」',
+    colors: [0x5a7aff, 0x0e1428, 0xdfe8ff], label: '魔虚罗！',
+  },
+  'nobara-ult-resonance': {
+    characterId: 'nobara', line: '「刍灵咒法・共鸣——全部钉进去！」',
+    colors: [0xff8a4a, 0x4a1a08, 0xfff2e8], label: '刍灵共鸣！',
+  },
+  'yuki-black-hole': {
+    characterId: 'yuki', line: '「星之怒——变成黑洞吧。」',
+    colors: [0xffd94d, 0x0a0818, 0xffffff], label: '黑洞！',
+  },
 };
 
 const ULT_SKILL_IDS = new Set(Object.keys(ULTIMATES));
@@ -426,6 +446,86 @@ export function drawUltimateCast(g, fighters, timeMs, groundY) {
         g.strokeEllipse(x, groundY + 5, 170 + p * 160, 26 + p * 16);
         break;
       }
+      case 'nanami-overtime-ult': {
+        // 7:3分割线 across the whole screen + clock ticks.
+        const p = Math.min(1, tick / 16);
+        const splitX = x + f * (70 + p * 160);
+        g.lineStyle(5, 0x2fd4c4, 0.9);
+        g.lineBetween(splitX, 30, splitX - f * 130, groundY + 30);
+        g.lineStyle(2.4, 0xeafffb, 0.95);
+        g.lineBetween(splitX + f * 8, 30, splitX - f * 122, groundY + 30);
+        for (let i = 0; i < 10; i += 1) {
+          const a = (i / 10) * Math.PI * 2 + t * 2;
+          g.lineStyle(3, i === 7 ? 0xffe14d : 0x2fd4c4, 0.85);
+          g.lineBetween(x + Math.cos(a) * 74, y - 104 + Math.sin(a) * 74,
+            x + Math.cos(a) * 92, y - 104 + Math.sin(a) * 92);
+        }
+        break;
+      }
+      case 'maki-soul-annihilation': {
+        // Multi-direction afterimage slashes.
+        for (let i = 0; i < 6; i += 1) {
+          const a = (i / 6) * Math.PI * 2 + tick * 0.11;
+          const cx = x + Math.cos(a) * 120;
+          const cy = y - 96 + Math.sin(a) * 78;
+          g.lineStyle(6, 0x3fae6a, 0.55);
+          g.lineBetween(cx - Math.cos(a) * 70, cy - Math.sin(a) * 70,
+            cx + Math.cos(a) * 70, cy + Math.sin(a) * 70);
+          g.lineStyle(2.4, 0xeafff2, 0.95);
+          g.lineBetween(cx - Math.cos(a) * 78, cy - Math.sin(a) * 78,
+            cx + Math.cos(a) * 78, cy + Math.sin(a) * 78);
+        }
+        break;
+      }
+      case 'megumi-mahoraga': {
+        // Summoning ritual: shadow pool + rising wheel silhouette.
+        const p = Math.min(1, tick / 42);
+        g.fillStyle(0x0e1428, 0.85);
+        g.fillEllipse(x + f * 150, groundY + 6, 260 + p * 220, 44);
+        g.lineStyle(4, 0x5a7aff, 0.8);
+        g.strokeEllipse(x + f * 150, groundY + 6, 300 + p * 240, 50);
+        const wy = groundY - 60 - p * 190;
+        g.lineStyle(7, 0xd8cdb4, 0.95);
+        g.strokeCircle(x + f * 150, wy, 54);
+        for (let i = 0; i < 8; i += 1) {
+          const a = (i / 8) * Math.PI * 2 + t * 1.4;
+          g.fillStyle(0xd8cdb4, 0.95);
+          g.fillCircle(x + f * 150 + Math.cos(a) * 54, wy + Math.sin(a) * 54, 8);
+        }
+        break;
+      }
+      case 'nobara-ult-resonance': {
+        // Nail ring converging + straw-doll cross.
+        for (let i = 0; i < 12; i += 1) {
+          const a = (i / 12) * Math.PI * 2 - tick * 0.09;
+          const r = 150 - Math.min(70, tick * 2.2);
+          const nx = x + Math.cos(a) * r;
+          const ny = y - 100 + Math.sin(a) * r * 0.72;
+          g.lineStyle(3.6, 0xc8ccd4, 0.95);
+          g.lineBetween(nx, ny, x + Math.cos(a) * (r - 30),
+            y - 100 + Math.sin(a) * (r - 30) * 0.72);
+          g.fillStyle(0xff8a4a, 0.95); g.fillCircle(nx, ny, 4.4);
+        }
+        break;
+      }
+      case 'yuki-black-hole': {
+        // Accretion disk spiralling into the core.
+        const p = Math.min(1, tick / 30);
+        const cx = x + f * 180; const cy = y - 110;
+        for (let i = 0; i < 16; i += 1) {
+          const phase = (t * 0.9 + i / 16) % 1;
+          const ang = i * 2.4 + phase * 6.2;
+          const dist = (1 - phase) * 320 + 30;
+          g.fillStyle(i % 3 ? 0xffd94d : 0xffffff,
+            Math.sin(phase * Math.PI) * 0.95);
+          g.fillCircle(cx + Math.cos(ang) * dist,
+            cy + Math.sin(ang) * dist * 0.66, 3 + phase * 4);
+        }
+        g.fillStyle(0x05040c, 0.97); g.fillCircle(cx, cy, 34 + p * 30);
+        g.lineStyle(5, 0xffd94d, 0.9);
+        g.strokeEllipse(cx, cy, 220 + p * 160, 62 + p * 36);
+        break;
+      }
       case 'kenjaku-gravity-collapse': {
         // 黑洞吸入: debris + light bending into the core between his
         // palms (existing cast spirals the spirit faces in).
@@ -545,6 +645,32 @@ export function ultimateStageFx(scene, event, stage) {
       if (scene.addGroundCrack) scene.addGroundCrack(x, groundY, 300, main);
       break;
     }
+    case 'nanami': // 7:3全屏分割
+      scene.spawnDamageNumber(x, y - 210, '7 : 3', true);
+      scene.impactFx.ring(x, y, { color: white, maxRadius: 360, width: 9, speed: 15 });
+      scene.spawnSparks(x, y - 80, main, 34);
+      break;
+    case 'maki': // 多方向残影斩终幕
+      for (let i = 0; i < 6; i += 1) {
+        scene.spawnSparks(x + Math.cos(i) * 130, y - 90 + Math.sin(i * 2.1) * 80, main, 10);
+      }
+      scene.spawnDamageNumber(x, y - 205, '灵魂创伤！', true);
+      break;
+    case 'megumi': // 魔虚罗降临
+      scene.impactFx.ring(x, groundY + 5, { color: main, maxRadius: 460, width: 11, speed: 13 });
+      scene.spawnDust(x, groundY, 30);
+      break;
+    case 'nobara': // 共鸣连爆
+      for (let i = 0; i < 5; i += 1) {
+        scene.impactFx.ring(x + (i - 2) * 56, y - 100, {
+          color: i % 2 ? white : main, maxRadius: 130, width: 6, speed: 12 });
+      }
+      break;
+    case 'yuki': // 黑洞崩塌
+      scene.impactFx.ring(x, y, { color: deep, maxRadius: 240, width: 16, speed: 7 });
+      scene.impactFx.ring(x, y, { color: white, maxRadius: 460, width: 9, speed: 16 });
+      scene.spawnSparks(x, y, main, 44);
+      break;
     case 'kenjaku': // 黑洞坍缩后爆开
       scene.impactFx.ring(x, y, { color: deep, maxRadius: 190, width: 14, speed: 7 });
       scene.impactFx.ring(x, y, { color: white, maxRadius: 360, width: 7, speed: 15 });
