@@ -36,10 +36,14 @@ export class ShinjukuStage {
     this.scene = scene;
     this.staticG = scene.add.graphics().setDepth(0);
     this.destG = scene.add.graphics().setDepth(0.3);
+    this.mapG = scene.add.graphics().setDepth(0.4);
+    this.mapId = 'shinjuku-street';
     this.dynG = scene.add.graphics().setDepth(0.5);
     this.destructionStage = 0;
     this.propStates = {};
     this.destAlpha = 1;
+    this.domainCover = 0; // 1 = a domain interior fully replaces the map
+    this.signDim = 1;
     this.frontG = scene.add.graphics().setDepth(2.5);
     this.signs = [];
     const sign = (x, y, text, size, color, alpha = 0.9) => {
@@ -69,7 +73,7 @@ export class ShinjukuStage {
 
   /** Camera transform without redrawing static layers. */
   applyTransform(offsetX, offsetY, scale) {
-    for (const g of [this.staticG, this.destG, this.dynG, this.frontG]) {
+    for (const g of [this.staticG, this.destG, this.mapG, this.dynG, this.frontG]) {
       g.setPosition(offsetX, offsetY);
       g.setScale(scale);
     }
@@ -81,7 +85,7 @@ export class ShinjukuStage {
   }
 
   layout(offsetX, offsetY, scale) {
-    for (const g of [this.staticG, this.destG, this.dynG, this.frontG]) {
+    for (const g of [this.staticG, this.destG, this.mapG, this.dynG, this.frontG]) {
       g.setPosition(offsetX, offsetY);
       g.setScale(scale);
     }
@@ -92,6 +96,7 @@ export class ShinjukuStage {
     }
     this.drawStatic();
     this.drawDestruction();
+    this.drawMapOverlay();
     this.drawFront();
   }
 
@@ -103,8 +108,129 @@ export class ShinjukuStage {
     this.destAlpha = 0;
     this.drawDestruction();
     // Neon signs die as the street is wrecked.
-    const dim = next >= 4 ? 0.25 : next >= 3 ? 0.5 : 1;
-    for (const obj of this.signs) obj.setAlpha((obj.baseAlpha || 0.9) * dim);
+    this.signDim = next >= 4 ? 0.25 : next >= 3 ? 0.5 : 1;
+    this.#applyDomainCover();
+  }
+
+  /** Switch map presentation (server-synced mapId). */
+  setMap(mapId) {
+    if (!mapId || mapId === this.mapId) return;
+    this.mapId = mapId;
+    this.drawMapOverlay();
+    this.signDim = mapId === 'underground' ? 0.15 : mapId === 'rooftop' ? 0.35 : 1;
+    this.#applyDomainCover();
+  }
+
+  /**
+   * Domain cover 0..1: while a domain is active its interior is the
+   * whole background, so every map layer (city, destruction, map
+   * overlay, atmosphere, foreground silhouettes, neon signs) fades
+   * out and hides. Map/destruction state keeps updating underneath,
+   * so when the domain ends the exact same map reappears.
+   */
+  setDomainCover(cover) {
+    const next = Math.max(0, Math.min(1, cover || 0));
+    if (Math.abs(next - this.domainCover) < 0.004
+      && (next === 0 || next === 1)) return;
+    this.domainCover = next;
+    this.#applyDomainCover();
+  }
+
+  #applyDomainCover() {
+    const alpha = 1 - this.domainCover;
+    const visible = alpha > 0.01;
+    for (const g of [this.staticG, this.mapG, this.dynG, this.frontG]) {
+      g.setAlpha(alpha);
+      g.setVisible(visible);
+    }
+    // Destruction layer keeps its own fade-in on top of the cover.
+    this.destG.setAlpha(alpha * this.destAlpha);
+    this.destG.setVisible(visible);
+    for (const obj of this.signs) {
+      obj.setAlpha((obj.baseAlpha || 0.9) * this.signDim * alpha);
+      obj.setVisible(visible);
+    }
+  }
+
+  /** Distinct layout overlay per map (ruins / underground / rooftop). */
+  drawMapOverlay() {
+    const g = this.mapG;
+    if (!g) return;
+    g.clear();
+    const GY = ARENA.groundY;
+    const rand = seededRand(4242);
+    if (this.mapId === 'shinjuku-ruins') {
+      g.fillStyle(0x140a08, 0.38); g.fillRect(0, 0, ARENA.width, ARENA.height);
+      // Collapsed slabs + leaning towers silhouettes.
+      poly(g, [[60, GY], [300, GY - 190], [420, GY]], 0x0d0f1e, 0.92);
+      poly(g, [[880, GY], [1060, GY - 240], [1240, GY]], 0x0d0f1e, 0.92);
+      poly(g, [[520, GY], [640, GY - 90], [770, GY]], 0x11142a, 0.9);
+      g.lineStyle(4, 0x000000, 0.8);
+      for (let i = 0; i < 16; i += 1) {
+        const x = rand() * 1280; const y = 260 + rand() * 320;
+        line(g, [[x, y], [x + (rand() - .5) * 70, y + 60 + rand() * 80]], 3, 0x05060f, 0.9);
+      }
+      g.fillStyle(0xff8a5c, 0.13); g.fillRect(0, GY - 160, 1280, 160);
+    } else if (this.mapId === 'underground') {
+      g.fillStyle(0x04120c, 0.78); g.fillRect(0, 0, ARENA.width, ARENA.height);
+      // Tunnel arches + pillars + pipes + hanging lights.
+      for (let i = 0; i < 5; i += 1) {
+        const x = 90 + i * 275;
+        g.lineStyle(26, 0x123528, 0.95);
+        g.beginPath(); g.arc(x, GY, 250, Math.PI, 0); g.strokePath();
+        g.lineStyle(4, 0x51ff9e, 0.35);
+        g.beginPath(); g.arc(x, GY, 232, Math.PI, 0); g.strokePath();
+      }
+      g.fillStyle(0x0b241a, 1);
+      for (const x of [0, 300, 610, 920, 1210]) g.fillRect(x, 120, 58, GY - 120);
+      g.lineStyle(12, 0x1d4a36, 1); g.lineBetween(0, 92, 1280, 92);
+      g.lineStyle(7, 0x2a6b4e, 1); g.lineBetween(0, 122, 1280, 122);
+      for (let x = 160; x < 1280; x += 240) {
+        g.lineStyle(3, 0x51ff9e, 0.8); g.lineBetween(x, 92, x, 150);
+        g.fillStyle(0xbfffe0, 0.95); g.fillCircle(x, 162, 13);
+        g.fillStyle(0x51ff9e, 0.16); g.fillCircle(x, 162, 58);
+      }
+      g.fillStyle(0x071a12, 1); g.fillRect(0, GY, 1280, 100);
+      g.lineStyle(3, 0x51ff9e, 0.5); g.lineBetween(0, GY, 1280, GY);
+      for (let x = 60; x < 1280; x += 120) {
+        g.lineStyle(2.5, 0x51ff9e, 0.3); g.lineBetween(x, GY + 16, x + 64, GY + 16);
+      }
+    } else if (this.mapId === 'rooftop') {
+      // Dusk sky wash + distant skyline below roof level + roof props.
+      g.fillStyle(0x2a1440, 0.42); g.fillRect(0, 0, 1280, GY);
+      g.fillStyle(0xff9a5c, 0.20); g.fillRect(0, GY - 260, 1280, 260);
+      g.fillStyle(0xffe9b0, 0.9); g.fillCircle(1080, 150, 44);
+      g.fillStyle(0x14102e, 0.95);
+      let x = -20;
+      while (x < 1300) {
+        const w = 60 + rand() * 90; const h = 90 + rand() * 190;
+        g.fillRect(x, GY - h, w, h);
+        g.fillStyle(0xffd98a, 0.75);
+        for (let wy = GY - h + 16; wy < GY - 18; wy += 24) {
+          for (let wx = x + 10; wx < x + w - 12; wx += 20) {
+            if (rand() > 0.45) g.fillRect(wx, wy, 7, 10);
+          }
+        }
+        g.fillStyle(0x14102e, 0.95);
+        x += w + 14;
+      }
+      // Roof floor + parapet + water tower + antenna.
+      g.fillStyle(0x1b1e33, 1); g.fillRect(0, GY, 1280, 100);
+      g.lineStyle(4, 0xc792ff, 0.65); g.lineBetween(0, GY, 1280, GY);
+      g.fillStyle(0x232742, 1); g.fillRect(70, GY - 118, 130, 118);
+      poly(g, [[60, GY - 118], [135, GY - 172], [210, GY - 118]], 0x2d3157, 1);
+      g.lineStyle(6, 0x0d0f22, 1); g.lineBetween(1150, GY, 1150, GY - 270);
+      g.lineBetween(1090, GY - 210, 1210, GY - 210);
+      g.lineBetween(1108, GY - 160, 1192, GY - 160);
+      g.fillStyle(0xff3355, 1); g.fillCircle(1150, GY - 278, 7);
+      g.fillStyle(0x232742, 1); g.fillRect(430, GY - 54, 150, 54);
+      g.fillRect(760, GY - 40, 110, 40);
+    }
+    // Manga halftone corner shading on every map.
+    g.fillStyle(0xffffff, 0.08);
+    for (let y = 20; y < 180; y += 24) {
+      for (let x = 20; x < 340; x += 24) if ((x + y) % 48 === 8) g.fillCircle(x, y, 2.4);
+    }
   }
 
   setInteractions(props) {
@@ -232,6 +358,15 @@ export class ShinjukuStage {
       g.fillCircle(rand() * W, rand() * 210, rand() * 1.4 + 0.4);
     }
 
+    // Manga halftone dots fading down the sky + ink hatch near horizon.
+    g.fillStyle(0xffffff, 0.10);
+    for (let y = 26; y < 300; y += 26) {
+      for (let x = (y % 52 === 0 ? 20 : 46); x < 1280; x += 52) {
+        g.fillCircle(x, y, 1.6 + (300 - y) / 220);
+      }
+    }
+    g.lineStyle(1.6, 0x000000, 0.35);
+    for (let x = -80; x < 1280; x += 46) g.lineBetween(x, GY - 6, x + 30, GY - 30);
     // ---- Far skyline: Shinjuku towers, some battle-damaged -------------
     this.#skyline(g, rand, GY + 4, 0x0a0c20, 240, 430, 0.5);
     this.#skyline(g, rand, GY + 2, 0x11142f, 170, 330, 0.75);
@@ -567,8 +702,9 @@ export class ShinjukuStage {
     if (!g) return;
     if (this.destAlpha < 1) {
       this.destAlpha = Math.min(1, this.destAlpha + 0.012);
-      if (this.destG) this.destG.setAlpha(this.destAlpha);
+      if (this.destG) this.destG.setAlpha(this.destAlpha * (1 - this.domainCover));
     }
+    if (this.domainCover > 0.98) return; // domain interior covers the map
     g.clear();
     const t = timeMs / 1000;
     const GY = ARENA.groundY;
@@ -622,7 +758,8 @@ export class ShinjukuStage {
     // Neon sign flicker (the Shinjuku sign stutters occasionally).
     if (this.flickerSign) {
       const stutter = Math.sin(t * 31) > 0.92 || Math.sin(t * 7.7 + 2) > 0.97;
-      this.flickerSign.setAlpha(stutter ? 0.25 : this.flickerSign.baseAlpha);
+      this.flickerSign.setAlpha((stutter ? 0.25 : this.flickerSign.baseAlpha)
+        * this.signDim * (1 - this.domainCover));
     }
     // Streetlight glow breathing.
     g.fillStyle(0xffe9a8, 0.07 + 0.03 * Math.sin(t * 5));

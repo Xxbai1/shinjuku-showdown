@@ -1,5 +1,6 @@
 import { ATTACKS } from '/shared/combat.mjs';
 import { poseForSkill, drawExtraArms } from './SkillAnimation.js';
+import { amberForm, amberParts } from './AmberForm.js';
 
 /**
  * Character art + animation (art upgrade, combat untouched).
@@ -29,8 +30,37 @@ const PALETTES = {
     accent: 0x33aaff, aura: 0x2288ff, eye: 0x2f9dff, marking: 0x1a2038,
     shoe: 0x10131f,
   },
+  yuji: { hair: 0xf2a65a, hairShade: 0xc97a34, hairLight: 0xffc98a, skin: 0xf2c9a4, skinShade: 0xd9a276, outfit: 0x27304f, outfitShade: 0x161d33, outfitDark: 0x10162a, pants: 0x1d2438, pantsShade: 0x11172a, accent: 0xff7a59, aura: 0xff6a3c, eye: 0x6b3a1e, marking: 0x27304f, shoe: 0xc23b2e },
+  yuta: { hair: 0x1e2a33, hairShade: 0x10181f, hairLight: 0x3a4a56, skin: 0xf6d8b8, skinShade: 0xdfb48c, outfit: 0xf2f4f6, outfitShade: 0xc9d2dc, outfitDark: 0x9fb0c0, pants: 0x23262e, pantsShade: 0x14161c, accent: 0x9fe0ff, aura: 0x7fd4ff, eye: 0x2a3a44, marking: 0x9fe0ff, shoe: 0xe8eaec },
+  kashimo: { hair: 0x8fe6c8, hairShade: 0x4fae94, hairLight: 0xd8fff0, skin: 0xf2c9a4, skinShade: 0xd9a276, outfit: 0xf2f0ea, outfitShade: 0xcac4d8, outfitDark: 0x9a94b0, pants: 0xeceaf2, pantsShade: 0xbdb6cc, accent: 0xffe14d, aura: 0xffd21f, eye: 0x2e7a6b, marking: 0x4a4458, shoe: 0x8a939e },
+  mahito: { hair: 0x91a9bd, hairShade: 0x5d768d, hairLight: 0xc7d8e2, skin: 0xf2e0cc, skinShade: 0xd8bda6, outfit: 0x1d2233, outfitShade: 0x2c3550, outfitDark: 0x0e111c, pants: 0x141722, pantsShade: 0x0c0f18, accent: 0x8fd8d2, aura: 0x6fc7c0, eye: 0x718ca3, marking: 0x6a5548, shoe: 0xe8e8e4 },
+  jogo: { hair: 0x54382a, hairShade: 0x342116, hairLight: 0x7a563e, skin: 0xecc79c, skinShade: 0xc99a68, outfit: 0xe6dcc4, outfitShade: 0xc9b995, outfitDark: 0x7a4a26, pants: 0x5e4632, pantsShade: 0x3e2c1e, accent: 0xff8a3c, aura: 0xff6a1f, eye: 0xff7a1f, marking: 0x3a2418, shoe: 0x2a1c14 },
+  kenjaku: { hair: 0x232838, hairShade: 0x10131f, hairLight: 0x4a5478, skin: 0xf0cda6, skinShade: 0xd4a87c, outfit: 0x232a4a, outfitShade: 0x161c36, outfitDark: 0x0e1226, pants: 0x1c2242, pantsShade: 0x12172e, accent: 0xc792ff, aura: 0xa86ee8, eye: 0x2a2138, marking: 0x6e5a6e, shoe: 0xf0ead8 },
 };
 
+/** Distinct body silhouettes — not palette swaps. */
+const BODY_PROFILES = {
+  gojo:    { leg: 84, torso: 56, shoulder: 10, lean: -4, crouch: 0, arm: 1.0, spread: 1.0 },
+  sukuna:  { leg: 76, torso: 54, shoulder: 15, lean: 7, crouch: 4, arm: 1.08, spread: 1.25 },
+  yuji:    { leg: 66, torso: 48, shoulder: 13, lean: 6, crouch: 10, arm: 0.95, spread: 1.3 },
+  yuta:    { leg: 82, torso: 56, shoulder: 8, lean: -2, crouch: 1, arm: 1.06, spread: 0.92 },
+  kashimo: { leg: 78, torso: 50, shoulder: 11, lean: 10, crouch: 7, arm: 1.05, spread: 1.15 },
+  mahito:  { leg: 84, torso: 58, shoulder: 10, lean: -5, crouch: 3, arm: 1.14, spread: 0.88 },
+  jogo:    { leg: 50, torso: 42, shoulder: 19, lean: 8, crouch: 10, arm: 0.92, spread: 1.22 },
+  kenjaku: { leg: 74, torso: 56, shoulder: 15, lean: -1, crouch: 1, arm: 1.0, spread: 1.04 },
+};
+
+/** Independent head/face shapes (Phase 2: Gojo + Yuji first). */
+const HEAD_PROFILES = {
+  gojo:   { jaw: 0.82, cheek: 13, chin: 19, eye: 3.8, brow: 0xdfe6f5 },
+  yuji:   { jaw: 1.18, cheek: 16, chin: 14, eye: 3.0, brow: 0x8a5a34 },
+  sukuna: { jaw: 1.0, cheek: 15, chin: 17, eye: 3.4, brow: 0x8a4a5e },
+  yuta:   { jaw: 0.9, cheek: 13.5, chin: 17, eye: 3.2, brow: 0xb9c2d4 },
+  jogo:   { jaw: 1.3, cheek: 19, chin: 12, eye: 5.2, brow: 0x8a5a34 }, // broad face, one huge eye
+  kashimo: { jaw: 0.94, cheek: 14, chin: 17.5, eye: 3.4, brow: 0x2e7a6b }, // lean face, sharp grin
+  mahito: { jaw: 0.86, cheek: 13, chin: 18, eye: 3.3, brow: 0x718ca3 }, // narrow face, stitched grin
+  kenjaku: { jaw: 0.88, cheek: 13.5, chin: 18, eye: 2.1, brow: 0x14161f }, // narrow face, smiling slit eyes
+};
 function poly(g, pts, color, alpha = 1) {
   g.fillStyle(color, alpha);
   g.fillPoints(pts.map(([x, y]) => ({ x, y })), true);
@@ -74,6 +104,16 @@ export class AnimationController {
         this.#body(g, fighter, palette, fighter.x - f * i * 26, 0.16 / i, t);
       }
     }
+    // Mythical Beast form leaves electric afterimages on the move and
+    // through attacks — the whole beast silhouette, not a blur blob.
+    if (fighter.characterId === 'kashimo'
+      && amberForm(fighter).amount > 0.5
+      && (state === 'run' || state === 'attack' || state === 'jump')) {
+      for (let i = 1; i <= 2; i += 1) {
+        this.#body(g, fighter, palette,
+          fighter.x - f * i * 22, 0.13 / i, t - i * 0.045);
+      }
+    }
     if (fighter.energy >= 100 || state === 'attack') {
       const pulse = 0.16 + 0.08 * Math.sin(t * 14);
       g.fillStyle(palette.aura, state === 'attack' ? pulse : pulse * 0.8);
@@ -97,6 +137,11 @@ export class AnimationController {
     const { state, stateTick } = fighter;
     const groundY = fighter.y;
     const isSukuna = fighter.characterId === 'sukuna';
+    // Kashimo Mythical Beast form amount (0 normal .. 1 full beast),
+    // read by the limb/torso/head painters below for this draw only.
+    this._amber = fighter.characterId === 'kashimo'
+      ? amberForm(fighter).amount : 0;
+    this._amberParts = amberParts(this._amber);
 
     if (state === 'down' || state === 'ko') {
       this.#lying(g, fighter, p, x, alpha, t);
@@ -109,6 +154,91 @@ export class AnimationController {
     if (state === 'run') bob = Math.abs(Math.sin(t * 13)) * -4.5;
     if (state === 'guard' || state === 'blockstun') { crouch = 15; lean = -5; bob = 0; }
     if (state === 'dash') { crouch = 11; lean = 28; bob = 0; }
+    if (fighter.characterId === 'yuta' && state === 'dash') { crouch = 15; lean = 19; }
+    if (fighter.characterId === 'yuta' && state === 'idle') { bob = Math.sin(t * 3.4 + fighter.slot * 1.7) * 1.6; }
+    if (fighter.characterId === 'jogo') {
+      // Heavy low centre of gravity: slow breathing bob, stomping run,
+      // deep crouch on guard/dash, crater-first skill leans.
+      if (state === 'idle') bob = Math.sin(t * 2.6 + fighter.slot * 1.7) * 1.4;
+      if (state === 'run') bob = Math.abs(Math.sin(t * 10.5)) * -3.2;
+      if (state === 'guard' || state === 'blockstun') { crouch = 19; lean = -3; }
+      if (state === 'dash') { crouch = 16; lean = 34; }
+      if (state === 'skill') {
+        crouch = 10; lean = 12;
+        if (fighter.skillId === 'jogo-ember-insects') {
+          lean = stateTick < 12 ? -14 : 24; crouch = stateTick < 12 ? 13 : 8;
+        } else if (fighter.skillId === 'jogo-magma-fist') {
+          lean = stateTick < 11 ? -8 : 22; crouch = stateTick < 11 ? 6 : 15;
+        } else if (fighter.skillId === 'jogo-volcano-eruption') {
+          lean = stateTick < 15 ? 4 : -10; crouch = stateTick < 15 ? 18 : 4;
+        } else if (fighter.skillId === 'jogo-maximum-meteor') {
+          lean = stateTick < 32 ? -12 : 26; crouch = stateTick < 32 ? 8 : 16;
+        } else if (fighter.skillId === 'jogo-coffin-iron-mountain') {
+          lean = 2; crouch = 12;
+        }
+      }
+    }
+    if (fighter.characterId === 'kashimo') {
+      // Battle-maniac stance: weight always forward, coiled to pounce;
+      // Mythical Beast form leans in even harder.
+      const beast = (fighter.buffs?.statuses || [])
+        .some((s) => s.statusId === 'attack-up');
+      if (state === 'idle') { lean = beast ? 13 : 9; crouch = 6; bob = Math.sin(t * 6.2 + fighter.slot * 1.7) * 2.2; }
+      if (state === 'run') { lean = 16; bob = Math.abs(Math.sin(t * 15)) * -4.2; }
+      if (state === 'guard' || state === 'blockstun') { crouch = 13; lean = 2; }
+      if (state === 'dash') { crouch = 14; lean = 36; }
+    }
+    if (fighter.characterId === 'mahito') {
+      // Loose, playful menace: weight slung to one side, head-led
+      // idle sway; soul-form stacks make the sway wronger and wider.
+      const soul = (fighter.buffs?.statuses || [])
+        .find((st) => st.statusId === 'soul-form')?.stackCount || 0;
+      if (state === 'idle') {
+        lean = -4 + Math.sin(t * 2.1 + fighter.slot) * (2.5 + soul * 0.8);
+        crouch = 4;
+        bob = Math.sin(t * 2.7 + fighter.slot * 1.7) * 2.4;
+      }
+      if (state === 'run') { lean = 9; bob = Math.abs(Math.sin(t * 12)) * -4; }
+      if (state === 'guard' || state === 'blockstun') { crouch = 12; lean = -2; }
+      if (state === 'dash') { crouch = 15; lean = 31; }
+      if (state === 'skill') {
+        crouch = 8; lean = 8;
+        if (fighter.skillId === 'mahito-soul-hand') {
+          lean = stateTick < 11 ? -13 : 24; crouch = stateTick < 11 ? 10 : 6;
+        } else if (fighter.skillId === 'mahito-transfigured-human') {
+          lean = stateTick < 13 ? -9 : 20; crouch = 9;
+        } else if (fighter.skillId === 'mahito-soul-multiplicity') {
+          lean = stateTick < 15 ? 14 : 30; crouch = stateTick < 15 ? 19 : 7;
+        } else if (fighter.skillId === 'mahito-instant-spirit') {
+          lean = stateTick < 29 ? -7 : 25; crouch = stateTick < 29 ? 3 : 10;
+        } else if (fighter.skillId === 'mahito-self-embodiment') {
+          lean = 1; crouch = 7;
+        }
+      }
+    }
+    if (fighter.characterId === 'kenjaku') {
+      // Composed千年术师: upright, unhurried, barely bobbing; he
+      // conducts spirits rather than lunging himself. Skill leans
+      // stay small — the spirits do the travelling.
+      if (state === 'idle') { lean = -1; crouch = 1; bob = Math.sin(t * 2.2 + fighter.slot) * 1.2; }
+      if (state === 'run') { lean = 7; bob = Math.abs(Math.sin(t * 11)) * -3; }
+      if (state === 'guard' || state === 'blockstun') { crouch = 10; lean = -3; }
+      if (state === 'dash') { crouch = 8; lean = 24; }
+      if (state === 'skill') {
+        crouch = 4; lean = 4;
+        if (fighter.skillId === 'kenjaku-gravity-wave') {
+          lean = stateTick < 12 ? -4 : 10; crouch = 3;
+        } else if (fighter.skillId === 'kenjaku-cursed-spirit') {
+          lean = stateTick < 12 ? -2 : 12; crouch = 5;
+        } else if (fighter.skillId === 'kenjaku-uzumaki') {
+          lean = stateTick < 16 ? 2 : -6; crouch = stateTick < 16 ? 9 : 3;
+        } else if (fighter.skillId === 'kenjaku-gravity-collapse') {
+          lean = stateTick < 30 ? -6 : 16; crouch = stateTick < 30 ? 6 : 9;
+        } else if (fighter.skillId === 'kenjaku-womb-profusion') {
+          lean = 0; crouch = 6;
+        }
+      }
+    }
     if (state === 'hitstun') {
       const recoil = Math.max(0, 1 - stateTick / 14);
       lean = -16 - recoil * 16; crouch = 7 + recoil * 5; bob = 0;
@@ -130,72 +260,1411 @@ export class AnimationController {
       }
     }
     if (state === 'skill') { lean = 9; crouch = 4; bob = 0; }
+    if (fighter.characterId === 'kashimo' && state === 'skill') {
+      crouch = 7; lean = 12;
+      if (fighter.skillId === 'kashimo-lightning-strike') {
+        lean = stateTick < 28 ? -10 : 26; crouch = stateTick < 28 ? 4 : 12;
+      } else if (fighter.skillId === 'kashimo-mythical-beast') {
+        lean = stateTick < 24 ? 16 : -8; crouch = stateTick < 24 ? 18 : 3;
+      } else if (fighter.skillId === 'kashimo-thunder-dash') {
+        lean = stateTick < 13 ? -14 : 30; crouch = 10;
+      }
+    }
+    if (fighter.characterId === 'yuji' && state === 'skill') {
+      if (fighter.skillId === 'yuji-blood-edge') {
+        // Twist away while the blood gathers, whip through on the fling.
+        const fling = Math.max(0, Math.min(1, (stateTick - 52) / 8));
+        lean = -13 + fling * 37; crouch = 9 - fling * 5;
+      } else if (fighter.skillId === 'yuji-cursed-fist') {
+        lean = stateTick < 14 ? 3 : 12; crouch = stateTick < 14 ? 13 : 6;
+      } else if (fighter.skillId === 'yuji-soul-domain') {
+        lean = 0; crouch = 7;
+      }
+    }
+    if (fighter.characterId === 'yuji' && state === 'attack'
+      && fighter.attackId === 'ground3') {
+      // Spinning elbow: coil away, then drive the whole torso through.
+      const atk3 = ATTACKS.ground3;
+      if (stateTick < atk3.startup) { lean = -18 * (stateTick / atk3.startup); crouch = 9; }
+      else if (stateTick < atk3.startup + atk3.active) { lean = 28; crouch = 8; }
+    }
     if (state === 'victory') {
       // Gojo: relaxed lean-back + head tilt; Sukuna: forward pressure.
-      lean = fighter.characterId === 'gojo' ? -8 : 6;
-      crouch = fighter.characterId === 'gojo' ? 2 : 7;
+      lean = fighter.characterId === 'gojo' ? -8
+        : fighter.characterId === 'yuta' ? -3
+          : fighter.characterId === 'jogo' ? -6
+            : fighter.characterId === 'kashimo' ? -10
+              : fighter.characterId === 'mahito' ? -7
+              : fighter.characterId === 'kenjaku' ? -4 : 6;
+      crouch = fighter.characterId === 'gojo' ? 2
+        : fighter.characterId === 'yuta' ? 4
+          : fighter.characterId === 'jogo' ? 5
+            : fighter.characterId === 'kashimo' ? 3
+              : fighter.characterId === 'mahito' ? 4
+              : fighter.characterId === 'kenjaku' ? 2 : 7;
       bob = Math.sin(t * 2.2) * 2;
     }
     if (state === 'launched') { lean = -34; bob = 0; }
     if (state === 'jump') bob = 0;
 
-    const hipY = groundY - 72 + crouch + bob;
-    const shoulderX = x + f * lean;
-    const shoulderY = hipY - 50;
+    const prof = BODY_PROFILES[fighter.characterId] || BODY_PROFILES.gojo;
+    const hipY = groundY - prof.leg + crouch + prof.crouch + bob;
+    const shoulderX = x + f * (lean + prof.lean);
+    const shoulderY = hipY - prof.torso;
     const headX = shoulderX + f * (state === 'hitstun' || state === 'launched' ? -7 : 5);
     const headY = shoulderY - 27;
 
     const pose = this.#pose(fighter, t);
-    const frontHand = { x: shoulderX + f * pose.frontHand[0], y: shoulderY + pose.frontHand[1] };
-    const backHand = { x: shoulderX + f * pose.backHand[0], y: shoulderY + pose.backHand[1] };
-    const frontFoot = { x: x + f * pose.frontFoot[0], y: groundY + pose.frontFoot[1] };
-    const backFoot = { x: x + f * pose.backFoot[0], y: groundY + pose.backFoot[1] };
-    const frontElbow = { x: (shoulderX + frontHand.x) / 2 + f * 7, y: (shoulderY + frontHand.y) / 2 + 15 };
-    const backElbow = { x: (shoulderX + backHand.x) / 2 - f * 7, y: (shoulderY + backHand.y) / 2 + 15 };
+    const frontHand = { x: shoulderX + f * pose.frontHand[0] * prof.arm, y: shoulderY + pose.frontHand[1] * prof.arm };
+    const backHand = { x: shoulderX + f * pose.backHand[0] * prof.arm, y: shoulderY + pose.backHand[1] * prof.arm };
+    const frontFoot = { x: x + f * pose.frontFoot[0] * prof.spread, y: groundY + pose.frontFoot[1] };
+    const backFoot = { x: x + f * pose.backFoot[0] * prof.spread, y: groundY + pose.backFoot[1] };
+    // Poses may pin the elbows explicitly (Yuji's spinning elbow drives
+    // the elbow tip itself); otherwise elbows sit at the arm midpoint.
+    const frontElbow = pose.frontElbow
+      ? { x: shoulderX + f * pose.frontElbow[0] * prof.arm, y: shoulderY + pose.frontElbow[1] * prof.arm }
+      : { x: (shoulderX + frontHand.x) / 2 + f * 7, y: (shoulderY + frontHand.y) / 2 + 15 };
+    const backElbow = pose.backElbow
+      ? { x: shoulderX + f * pose.backElbow[0] * prof.arm, y: shoulderY + pose.backElbow[1] * prof.arm }
+      : { x: (shoulderX + backHand.x) / 2 - f * 7, y: (shoulderY + backHand.y) / 2 + 15 };
     const frontKnee = { x: (x + frontFoot.x) / 2 + f * 14, y: (hipY + frontFoot.y) / 2 + 2 };
     const backKnee = { x: (x + backFoot.x) / 2 + f * 5, y: (hipY + backFoot.y) / 2 + 2 };
-    const shoulderBack = { x: shoulderX - f * 9, y: shoulderY + 3 };
-    const shoulderFront = { x: shoulderX + f * 9, y: shoulderY + 1 };
+    const shoulderBack = { x: shoulderX - f * prof.shoulder, y: shoulderY + 3 };
+    const shoulderFront = { x: shoulderX + f * prof.shoulder, y: shoulderY + 1 };
 
-    this.#arm(g, p, isSukuna, shoulderBack, backElbow, backHand, true, alpha, f);
-    this.#leg(g, p, { x: x - f * 6, y: hipY + 4 }, backKnee, backFoot, true, alpha, f);
+    if (this._amber > 0.02) {
+      this.#amberBack(g, fighter, p, x, groundY, hipY,
+        shoulderX, shoulderY, headX, headY, alpha, t);
+    }
+    this.#arm(g, p, isSukuna, shoulderBack, backElbow, backHand, true, alpha, f, fighter.characterId);
+    this.#leg(g, p, { x: x - f * 6, y: hipY + 4 }, backKnee, backFoot, true, alpha, f, fighter.characterId);
     this.#torso(g, fighter, p, x, hipY, shoulderX, shoulderY, alpha, t);
     drawExtraArms(g, fighter, shoulderX, shoulderY, alpha);
-    this.#leg(g, p, { x: x + f * 6, y: hipY + 4 }, frontKnee, frontFoot, false, alpha, f);
-    this.#arm(g, p, isSukuna, shoulderFront, frontElbow, frontHand, false, alpha, f);
+    this.#leg(g, p, { x: x + f * 6, y: hipY + 4 }, frontKnee, frontFoot, false, alpha, f, fighter.characterId);
+    this.#arm(g, p, isSukuna, shoulderFront, frontElbow, frontHand, false, alpha, f, fighter.characterId);
 
     const flash = state === 'hitstun' && stateTick < 5;
+    this.#signature(g, fighter, p, x, groundY, shoulderX, shoulderY, headX, headY, alpha, t);
     this.#head(g, fighter, p, headX, headY, alpha, t, flash);
+    this.#signatureHead(g, fighter, p, headX, headY, alpha, t);
 
-    if (state === 'attack' && fighter.attackId) {
+    if (state === 'attack' && fighter.attackId && fighter.characterId !== 'yuta') {
       const attack = ATTACKS[fighter.attackId];
       if (stateTick >= attack.startup && stateTick < attack.startup + attack.active + 3) {
         const progress = (stateTick - attack.startup) / (attack.active + 3);
-        const cx = x + f * 62;
-        const cy = groundY - 100;
-        const radius = 62 + progress * 32;
-        const start = f === 1 ? -1.5 + progress * 1.9 : Math.PI + 1.5 - progress * 1.9;
         const stageNo = { ground1: 1, ground2: 2, ground3: 3, ground4: 4,
           air1: 2, air2: 4, dashAttack: 3 }[fighter.attackId] || 1;
-        g.lineStyle(7 + stageNo * 2.2 - progress * 5, p.accent,
-          0.8 * (1 - progress));
+        if (fighter.characterId === 'yuji') {
+          // Per-stage impact language: straight fist-wind (J1/J2),
+          // horizontal elbow sweep (J3), overhead smash + ground
+          // shockwave (J4). Blue-flame palette while enchanted.
+          const enchanted = (fighter.buffs?.statuses || [])
+            .some((s) => s.statusId === 'cursed-fist');
+          const main = enchanted ? 0x33c8ff : 0xff7a59;
+          const deep = enchanted ? 0x1e6bff : 0xc2183a;
+          const fade = 1 - progress;
+          if (fighter.attackId === 'ground3') {
+            // Elbow arc: a wide horizontal band swept at elbow height.
+            const cx = x + f * 44;
+            const cy = groundY - 108;
+            for (const [radius, width, color, a] of [
+              [50, 13, deep, 0.4], [44, 8, main, 0.75], [38, 3.2, 0xffffff, 0.95],
+            ]) {
+              g.lineStyle(width, color, alpha * a * fade);
+              g.beginPath();
+              const a0 = -0.95 + progress * 0.85;
+              const a1 = 0.55 + progress * 0.85;
+              if (f > 0) g.arc(cx, cy, radius, a0, a1, false);
+              else g.arc(cx, cy, radius, Math.PI - a0, Math.PI - a1, true);
+              g.strokePath();
+            }
+            // Elbow-tip glint at the foremost point of the strike.
+            g.fillStyle(0xffffff, alpha * 0.95 * fade);
+            g.fillCircle(x + f * 92, groundY - 110, 4.5 * fade + 1);
+          } else if (stageNo === 4) {
+            // Smash: downward arc + expanding ground shockwave.
+            const cx = x + f * 42;
+            const cy = groundY - 112;
+            for (const [radius, width, color, a] of [
+              [62, 13, deep, 0.4], [55, 8, main, 0.8], [48, 3.2, 0xffffff, 0.95],
+            ]) {
+              g.lineStyle(width, color, alpha * a * fade);
+              g.beginPath();
+              const a0 = -1.7 + progress * 2.1;
+              const a1 = -0.5 + progress * 2.1;
+              if (f > 0) g.arc(cx, cy, radius, a0, a1, false);
+              else g.arc(cx, cy, radius, Math.PI - a0, Math.PI - a1, true);
+              g.strokePath();
+            }
+            if (fighter.grounded) {
+              g.lineStyle(5, main, alpha * 0.75 * fade);
+              g.strokeEllipse(x + f * 62, groundY + 5,
+                90 + progress * 190, 15 + progress * 22);
+              g.lineStyle(2.6, 0xffffff, alpha * 0.8 * fade);
+              g.strokeEllipse(x + f * 62, groundY + 5,
+                60 + progress * 140, 10 + progress * 15);
+            }
+          } else {
+            // J1/J2: straight fist-wind cone along the punch line.
+            const cy = groundY - (stageNo === 1 ? 104 : 100);
+            const reach = stageNo === 1 ? 92 : 112;
+            for (const [off, width, color, a] of [
+              [13, 5, deep, 0.55], [0, 7, main, 0.85], [-13, 5, deep, 0.55],
+            ]) {
+              g.lineStyle(width, color, alpha * a * fade);
+              g.beginPath();
+              g.moveTo(x + f * 34, cy + off);
+              g.lineTo(x + f * (34 + reach * (0.45 + progress * 0.55)),
+                cy + off * (1 - progress * 0.7));
+              g.strokePath();
+            }
+            g.lineStyle(3, 0xffffff, alpha * 0.95 * fade);
+            g.beginPath();
+            g.arc(x + f * (52 + progress * 44), cy, 17 + stageNo * 4 + progress * 13,
+              f > 0 ? -1.25 : Math.PI - 1.25, f > 0 ? 1.25 : Math.PI + 1.25, f < 0);
+            g.strokePath();
+          }
+        } else if (fighter.characterId === 'kashimo') {
+          // Staff language: a crackling electric arc swept along the
+          // staff tip's path, direction/height per stage; stage 4
+          // slams the staff down and discharges into the ground.
+          const fade = 1 - progress;
+          const cy = groundY - [0, 96, 104, 92, 78][stageNo];
+          const reach = [0, 96, 108, 104, 98][stageNo];
+          const sweepY = stageNo === 3 ? -progress * 44
+            : stageNo === 4 ? progress * 52 : Math.sin(progress * Math.PI) * 14;
+          // Beast form: the staff arc fattens and amber claw streaks
+          // rake alongside it (presentation only, same hitbox).
+          const beastK = 1 + (this._amber || 0) * 0.85;
+          for (const [width, color, a] of [
+            [10 * beastK, 0x2e9fd8, 0.4], [6 * beastK, 0xffe14d, 0.8],
+            [2.6 * beastK, 0xffffff, 0.95],
+          ]) {
+            g.lineStyle(width, color, alpha * a * fade);
+            g.beginPath();
+            const segs = 6;
+            for (let i = 0; i <= segs; i += 1) {
+              const px = x + f * (30 + reach * progress * (i / segs)
+                + reach * 0.35 * (i / segs));
+              const py = cy + sweepY * (i / segs)
+                + Math.sin(t * 46 + i * 2.6) * 7 * (i / segs);
+              if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
+            }
+            g.strokePath();
+          }
+          // Branch sparks jumping off the arc.
+          for (let i = 0; i < 5; i += 1) {
+            const bx = x + f * (44 + progress * reach * 0.8 + Math.sin(i * 3.3) * 22);
+            const by = cy + sweepY + Math.cos(i * 2.9) * 30;
+            g.lineStyle(2.2, i % 2 ? 0x9fe8ff : 0xffe14d, alpha * 0.9 * fade);
+            g.beginPath();
+            g.moveTo(bx, by);
+            g.lineTo(bx + f * 13, by - 9);
+            g.lineTo(bx + f * 7, by + 2);
+            g.lineTo(bx + f * 20, by + 6);
+            g.strokePath();
+          }
+          if (this._amber > 0.4) {
+            for (let claw = -1; claw <= 1; claw += 1) {
+              const off = claw * 19;
+              for (const [width, color, a] of [
+                [7, 0xd98a1f, 0.5], [3.6, 0xffb03c, 0.85],
+                [1.8, 0xffffff, 0.95],
+              ]) {
+                g.lineStyle(width * this._amber, color,
+                  alpha * a * fade * this._amber);
+                g.beginPath();
+                g.moveTo(x + f * 40, cy + off - 8 + sweepY * 0.3);
+                g.lineTo(x + f * (40 + reach * (0.3 + progress * 0.45)),
+                  cy + off + sweepY * 0.7);
+                g.lineTo(x + f * (40 + reach * (0.45 + progress * 0.65)),
+                  cy + off * 0.6 + sweepY + 10);
+                g.strokePath();
+              }
+            }
+          }
+          if (stageNo === 4 && fighter.grounded) {
+            // Ground discharge: ring + radial lightning cracks.
+            g.lineStyle(5, 0xffe14d, alpha * 0.8 * fade);
+            g.strokeEllipse(x + f * 72, groundY + 5,
+              90 + progress * 200, 15 + progress * 22);
+            g.lineStyle(2.6, 0x9fe8ff, alpha * 0.85 * fade);
+            for (let i = -2; i <= 2; i += 1) {
+              g.beginPath();
+              g.moveTo(x + f * 72, groundY + 4);
+              g.lineTo(x + f * (72 + i * 30) + i * 16, groundY + 7);
+              g.lineTo(x + f * (72 + i * 44) + i * 24, groundY + 11);
+              g.strokePath();
+            }
+          }
+        } else if (fighter.characterId === 'mahito') {
+          // Soul-texture language: wavy membrane rings, stitch crosses
+          // and soul bubbles bursting off the morphing limb — never a
+          // fist-wind cone, claw streak or staff arc.
+          const fade = 1 - progress;
+          const cy = groundY - [0, 104, 98, 96, 82][stageNo];
+          const reach = [0, 118, 112, 120, 108][stageNo];
+          const cx = x + f * (44 + reach * (0.35 + progress * 0.55));
+          for (const [radius, width, color, a] of [
+            [44, 11, 0x31556b, 0.42], [37, 7, 0x8fd8d2, 0.72],
+            [30, 3, 0xeafffb, 0.95],
+          ]) {
+            g.lineStyle(width, color, alpha * a * fade);
+            g.beginPath();
+            const segs = 14;
+            for (let i = 0; i <= segs; i += 1) {
+              const ang = -1.25 + (i / segs) * 2.5;
+              const rr = radius * (0.72 + progress * 0.55)
+                + Math.sin(t * 24 + i * 1.8) * 5;
+              const px = cx + f * Math.cos(ang) * rr * 0.72;
+              const py = cy + Math.sin(ang) * rr;
+              if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
+            }
+            g.strokePath();
+          }
+          // Stitch crosses tearing open along the impact seam.
+          for (let i = -2; i <= 2; i += 1) {
+            const sx = cx + f * i * 7;
+            const sy = cy + i * 19;
+            g.lineStyle(2.6, 0xeafffb, alpha * 0.9 * fade);
+            g.lineBetween(sx - 7, sy - 6, sx + 7, sy + 6);
+            g.lineBetween(sx - 7, sy + 6, sx + 7, sy - 6);
+          }
+          // Soul bubbles with tiny inner faces drifting off the hit.
+          for (let i = 0; i < 6; i += 1) {
+            const bx = cx + Math.sin(i * 2.6 + t * 7) * 34;
+            const by = cy - progress * 42 + Math.cos(i * 3.1) * 28;
+            const br = 5.5 - i * 0.45 + progress * 3;
+            g.fillStyle(0x8fd8d2, alpha * 0.32 * fade);
+            g.fillCircle(bx, by, br);
+            g.lineStyle(1.7, 0xeafffb, alpha * 0.8 * fade);
+            g.strokeCircle(bx, by, br);
+            g.fillStyle(0xeafffb, alpha * 0.85 * fade);
+            g.fillCircle(bx - 1.8, by - 1, 1.1);
+            g.fillCircle(bx + 1.8, by - 1, 1.1);
+          }
+          if (stageNo === 4 && fighter.grounded) {
+            g.lineStyle(5, 0x8fd8d2, alpha * 0.75 * fade);
+            g.strokeEllipse(x + f * 76, groundY + 5,
+              100 + progress * 210, 16 + progress * 24);
+            g.lineStyle(2.4, 0xeafffb, alpha * 0.8 * fade);
+            for (let i = -2; i <= 2; i += 1) {
+              g.lineBetween(x + f * 76, groundY + 4,
+                x + f * (76 + i * 42) + i * 18, groundY + 10);
+            }
+          }
+        } else if (fighter.characterId === 'kenjaku') {
+          // Conductor language: he barely moves — palm ripple rings
+          // (J1), a spirit lunging in to bite (J2), anti-gravity
+          // lift rings + rising debris (J3), spirit and palm shock
+          // together (J4). Purple-black, never fist-wind or claws.
+          const fade = 1 - progress;
+          const cy = groundY - [0, 104, 100, 92, 86][stageNo];
+          const cx = x + f * (46 + progress * 62);
+          if (stageNo === 1 || stageNo === 4) {
+            for (let ring = 0; ring < 3; ring += 1) {
+              const rr = 14 + progress * 40 + ring * 15;
+              g.lineStyle(4.4 - ring, ring ? 0x9b5ee8 : 0xe9dcff,
+                alpha * (0.9 - ring * 0.22) * fade);
+              g.beginPath();
+              g.ellipse(cx, cy, rr * 0.62, rr, 0,
+                f > 0 ? -1.35 : Math.PI - 1.35,
+                f > 0 ? 1.35 : Math.PI + 1.35, f < 0);
+              g.strokePath();
+            }
+            g.fillStyle(0xc792ff, alpha * 0.85 * fade);
+            g.fillCircle(cx - f * 16, cy, 5 * fade + 1.5);
+          }
+          if (stageNo === 2 || stageNo === 4) {
+            // Spirit silhouette snapping its jaws at the hit point.
+            const sx = cx + (stageNo === 4 ? f * 26 : 0);
+            const sy = cy + (stageNo === 4 ? -24 : 0);
+            const jaw = Math.sin(progress * Math.PI) * 13;
+            g.fillStyle(0x1c1633, alpha * 0.94 * fade);
+            g.fillEllipse(sx, sy, 56, 44);
+            g.fillTriangle(sx - f * 18, sy - 18, sx - f * 44, sy - 34,
+              sx - f * 30, sy - 2);
+            g.fillTriangle(sx + f * 20, sy - 6 - jaw, sx + f * 52, sy - 2,
+              sx + f * 18, sy + 6);
+            g.fillTriangle(sx + f * 20, sy + 8 + jaw, sx + f * 50, sy + 10,
+              sx + f * 16, sy + 16);
+            for (let i = 0; i < 3; i += 1) {
+              g.fillStyle(0xe9dcff, alpha * 0.95 * fade);
+              g.fillTriangle(sx + f * (28 + i * 8), sy - 3 - jaw * 0.6,
+                sx + f * (32 + i * 8), sy + 5, sx + f * (36 + i * 8),
+                sy - 3 - jaw * 0.6);
+            }
+            g.fillStyle(0xc792ff, alpha * fade);
+            g.fillCircle(sx + f * 8, sy - 12, 5);
+            g.fillStyle(0x1c0f33, alpha * fade);
+            g.fillCircle(sx + f * 9.5, sy - 12, 2.2);
+            for (let i = 1; i <= 3; i += 1) {
+              g.fillStyle(0x2a1c4a, alpha * (0.5 - i * 0.13) * fade);
+              g.fillEllipse(sx - f * i * 30, sy + Math.sin(t * 16 + i * 2) * 7,
+                44 - i * 7, 34 - i * 5);
+            }
+          }
+          if (stageNo === 3) {
+            // Anti-gravity lift: concentric rings rising off the
+            // ground, debris floating up through them.
+            for (let ring = 0; ring < 3; ring += 1) {
+              const ry = groundY - 8 - progress * 86 - ring * 26;
+              const rw = 52 + progress * 92 - ring * 16;
+              g.lineStyle(4.6 - ring, ring ? 0x9b5ee8 : 0xe9dcff,
+                alpha * (0.85 - ring * 0.2) * fade);
+              g.strokeEllipse(x + f * 74, ry, rw * 2, rw * 0.34);
+            }
+            for (let i = 0; i < 8; i += 1) {
+              const dx = x + f * (34 + (i % 4) * 30)
+                + Math.sin(t * 7 + i * 2.4) * 7;
+              const dy = groundY - 12 - ((progress * 130 + i * 23) % 128);
+              g.fillStyle(i % 2 ? 0x4a3a6e : 0xc792ff,
+                alpha * 0.85 * fade);
+              g.fillRect(dx - 3, dy - 3, 6.5, 6.5);
+            }
+            g.lineStyle(3, 0xc792ff, alpha * 0.7 * fade);
+            g.beginPath();
+            g.moveTo(x + f * 30, groundY - 4);
+            g.lineTo(x + f * 74, groundY - 58 - progress * 42);
+            g.lineTo(x + f * 118, groundY - 4);
+            g.strokePath();
+          }
+          if (stageNo === 4 && fighter.grounded) {
+            g.lineStyle(5, 0x9b5ee8, alpha * 0.75 * fade);
+            g.strokeEllipse(x + f * 78, groundY + 5,
+              100 + progress * 200, 16 + progress * 24);
+          }
+        } else if (fighter.characterId === 'jogo') {
+          // Flame-claw language: three parallel claw streaks per swipe,
+          // direction/height per stage; stage 4 slams both claws down
+          // into a lava-crack ground shockwave.
+          const fade = 1 - progress;
+          const cy = groundY - [0, 84, 92, 88, 70][stageNo];
+          const reach = [0, 82, 94, 102, 92][stageNo];
+          for (let claw = -1; claw <= 1; claw += 1) {
+            const off = claw * 17;
+            const drop = stageNo === 4 ? 44 * progress : claw * 10 * progress;
+            for (const [width, color, a] of [
+              [9, 0xc93a08, 0.5], [5.5, 0xff7a1f, 0.85], [2.4, 0xffe45e, 0.95],
+            ]) {
+              g.lineStyle(width, color, alpha * a * fade);
+              g.beginPath();
+              g.moveTo(x + f * 54, cy + off - drop * 0.4);
+              g.lineTo(x + f * (54 + reach * (0.25 + progress * 0.35)),
+                cy + off - 7 - drop * 0.2);
+              g.lineTo(x + f * (54 + reach * (0.4 + progress * 0.6)),
+                cy + off * (1 - progress * 0.5) + drop);
+              g.strokePath();
+            }
+          }
+          // Ember spray off the claw tips.
+          for (let i = 0; i < 6; i += 1) {
+            const ex = x + f * (58 + progress * reach * 0.7 + Math.sin(i * 2.7) * 14);
+            const ey = cy + Math.cos(i * 3.1) * 30 - progress * 18;
+            g.fillStyle(i % 2 ? 0xffb03c : 0xff7a1f, alpha * 0.9 * fade);
+            g.fillCircle(ex, ey, 3.4 - i * 0.3);
+          }
+          if (stageNo === 4 && fighter.grounded) {
+            g.lineStyle(6, 0xff7a1f, alpha * 0.8 * fade);
+            g.strokeEllipse(x + f * 66, groundY + 5,
+              100 + progress * 210, 16 + progress * 24);
+            g.lineStyle(3, 0xffe45e, alpha * 0.85 * fade);
+            for (let i = -2; i <= 2; i += 1) {
+              g.beginPath();
+              g.moveTo(x + f * 66, groundY + 4);
+              g.lineTo(x + f * (66 + i * 34) + i * 18, groundY + 9 + Math.abs(i) * 2);
+              g.strokePath();
+            }
+          }
+        } else {
+          const cx = x + f * 62;
+          const cy = groundY - 100;
+          const radius = 62 + progress * 32;
+          const start = f === 1 ? -1.5 + progress * 1.9 : Math.PI + 1.5 - progress * 1.9;
+          g.lineStyle(7 + stageNo * 2.2 - progress * 5, p.accent,
+            0.8 * (1 - progress));
+          g.beginPath();
+          g.arc(cx, cy, radius, start, start + f * 1.15, f !== 1);
+          g.strokePath();
+          g.lineStyle(3, 0xffffff, 0.85 * (1 - progress));
+          g.beginPath();
+          g.arc(cx, cy, radius - 8, start, start + f * 1.15, f !== 1);
+          g.strokePath();
+        }
+      }
+    }
+  }
+
+  /**
+   * Mythical Beast Amber back layer: electric mane cape, lightning
+   * wings and a long plated tail. Drawn behind the body in EVERY
+   * state while the form lasts, scaled by per-part growth so the
+   * transformation sprouts piece by piece and dissolves in reverse.
+   */
+  #amberBack(g, fighter, p, x, groundY, hipY, shoulderX, shoulderY,
+    headX, headY, alpha, t) {
+    const f = fighter.facing;
+    const parts = this._amberParts;
+    const sway = Math.sin(t * 5.2 + fighter.slot) * 4
+      - Math.max(-10, Math.min(10, (fighter.vx || 0) * 1.1));
+    // Mane cape: layered mint spikes streaming off the back, tips
+    // crackling amber. This is what changes the silhouette most.
+    if (parts.mane > 0.02) {
+      const m = parts.mane;
+      for (let layer = 0; layer < 3; layer += 1) {
+        const topY = headY + 2 + layer * 16;
+        const len = (86 - layer * 14) * m;
+        const drop = (64 + layer * 22) * m;
+        poly(g, [
+          [shoulderX - f * (6 + layer * 3), topY - 14],
+          [shoulderX - f * (26 + layer * 7), topY - 4],
+          [shoulderX - f * (30 + len * 0.55) + sway, topY + drop * 0.55],
+          [shoulderX - f * (18 + len) + sway * 1.4, topY + drop],
+          [shoulderX - f * (8 + len * 0.4) + sway * 0.7, topY + drop * 0.72],
+          [x - f * 12, hipY + 8 + layer * 6],
+          [shoulderX - f * 8, topY + 18],
+        ], [0x2e7a6b, 0x4fae94, 0x8fe6c8][layer],
+        alpha * (0.82 - layer * 0.12));
+        // Electric tip on each mane layer.
+        const tipX = shoulderX - f * (18 + len) + sway * 1.4;
+        const tipY = topY + drop;
+        line(g, [[tipX + f * 16, tipY - 12], [tipX, tipY],
+          [tipX + f * 12, tipY + 8]], 2.6, 0xffe14d, alpha * 0.9 * m);
+      }
+    }
+    // Lightning wings: segmented electric feather blades fanning
+    // from the shoulder blades, beating slowly.
+    if (parts.wings > 0.02) {
+      const w = parts.wings;
+      const beat = Math.sin(t * 3.4 + fighter.slot) * 7;
+      for (let i = 0; i < 4; i += 1) {
+        const baseX = shoulderX - f * 8;
+        const baseY = shoulderY + 2 + i * 7;
+        const tipX = baseX - f * (58 + i * 17) * w + sway * 0.6;
+        const tipY = baseY - (52 - i * 17) * w + beat * (1 - i * 0.18);
+        const midX = baseX - f * (34 + i * 10) * w;
+        const midY = baseY - (34 - i * 11) * w + beat * 0.5;
+        poly(g, [
+          [baseX, baseY - 5], [midX, midY - 6], [tipX, tipY],
+          [midX + f * 4, midY + 7], [baseX - f * 3, baseY + 7],
+        ], i % 2 ? 0xffb03c : 0xd98a1f, alpha * (0.62 - i * 0.07) * w);
+        line(g, [[baseX, baseY], [midX, midY], [tipX, tipY]],
+          2.4, 0xffe14d, alpha * 0.85 * w);
+        line(g, [[tipX, tipY], [tipX - f * 13, tipY - 9],
+          [tipX - f * 7, tipY + 2]], 2, 0x9fe8ff, alpha * 0.8 * w);
+      }
+    }
+    // Long plated tail: segmented curve off the hip, swaying, with
+    // a lightning fork at the tip. Anchored to the hip so it follows
+    // every pose (run/jump/hitstun/victory alike).
+    if (parts.tail > 0.02) {
+      const tl = parts.tail;
+      const segs = 7;
+      let px = x - f * 12;
+      let py = hipY + 8;
+      for (let i = 1; i <= segs; i += 1) {
+        const k = i / segs;
+        const nx = x - f * (12 + 96 * tl * k) + Math.sin(t * 4.4 + k * 3.4) * 9 * k;
+        const ny = hipY + 8 + Math.sin(k * Math.PI * 0.92) * 34 * tl
+          - k * k * 52 * tl + Math.cos(t * 3.8 + k * 2.6) * 5 * k;
+        const wdt = (15 - k * 9) * tl;
+        segment(g, px, py, nx, ny, wdt + 3, wdt,
+          i % 2 ? 0xd98a1f : 0xb96f14, alpha);
+        // Amber plate ridge + electric seam on each segment.
+        line(g, [[px, py - wdt * 0.42], [nx, ny - wdt * 0.36]],
+          2.2, 0xffe14d, alpha * 0.75 * tl);
+        poly(g, [
+          [(px + nx) / 2 - f * 3, (py + ny) / 2 - wdt * 0.5],
+          [(px + nx) / 2 + f * 2, (py + ny) / 2 - wdt * 0.5 - 8 * tl],
+          [(px + nx) / 2 + f * 6, (py + ny) / 2 - wdt * 0.42],
+        ], 0xffb03c, alpha * tl);
+        px = nx; py = ny;
+      }
+      // Lightning fork tail tip.
+      line(g, [[px, py], [px - f * 20 * tl, py - 15 * tl],
+        [px - f * 11 * tl, py - 4 * tl], [px - f * 26 * tl, py + 9 * tl]],
+        3, 0xffe14d, alpha * 0.95 * tl);
+      line(g, [[px, py], [px - f * 14 * tl, py + 14 * tl]],
+        2.4, 0x9fe8ff, alpha * 0.85 * tl);
+      g.fillStyle(0xffffff, alpha * 0.9 * tl);
+      g.fillCircle(px, py, 3.4 * tl);
+    }
+    // Ground electric ring under the beast (feet stay readable).
+    if (fighter.grounded !== false) {
+      const a = this._amber;
+      g.lineStyle(3, 0xffe14d, alpha * 0.55 * a);
+      g.strokeEllipse(x, groundY + 5, 118 * a + 30, 22 * a + 6);
+      g.lineStyle(1.8, 0x9fe8ff, alpha * 0.5 * a);
+      g.strokeEllipse(x, groundY + 5, 88 * a + 22, 16 * a + 5);
+    }
+  }
+
+  #signature(g, fighter, p, x, groundY, shoulderX, shoulderY, headX, headY, alpha, t) {
+    const f = fighter.facing;
+    const id = fighter.characterId;
+    if (id === 'yuta') {
+      // Katana gripped in the front hand exactly where the arm ends.
+      // Blade angle comes from the pose keyframes, so the edge always
+      // travels in the direction of the slash being performed.
+      const pose = this.#pose(fighter, t);
+      const prof = BODY_PROFILES.yuta;
+      const handX = shoulderX + f * pose.frontHand[0] * prof.arm;
+      const handY = shoulderY + pose.frontHand[1] * prof.arm;
+      const ang = ((pose.blade ?? 64) * Math.PI) / 180;
+      const dx = f * Math.cos(ang);
+      const dy = Math.sin(ang);
+      const nx = -dy;
+      const ny = dx;
+      const bladeLen = 82;
+      const tipX = handX + dx * bladeLen;
+      const tipY = handY + dy * bladeLen;
+      // Slash crescent during the active frames, swept along the blade's
+      // own travel direction (different shape per move, never Yuji's).
+      const atk = fighter.state === 'attack' ? ATTACKS[fighter.attackId] : null;
+      if (atk && fighter.stateTick >= atk.startup
+        && fighter.stateTick < atk.startup + atk.active + 3) {
+        const prog = (fighter.stateTick - atk.startup) / (atk.active + 3);
+        const sweep = {
+          ground1: [-0.5, 0.55], ground2: [-1.9, 0.75], ground3: [-0.16, 0.16],
+          ground4: [1.9, -1.25], air1: [-1.8, 0.8], air2: [1.9, -1.15],
+          dashAttack: [-0.35, 0.7],
+        }[fighter.attackId] || [-0.6, 0.6];
+        const a0 = sweep[0] + (sweep[1] - sweep[0]) * Math.max(0, prog - 0.45);
+        const a1 = sweep[0] + (sweep[1] - sweep[0]) * Math.min(1, prog + 0.25);
+        const cx = shoulderX + f * 10;
+        const cy = shoulderY + 16;
+        for (const [radius, width, color, a] of [
+          [104, 13, 0x3f8fd8, 0.34], [98, 8, 0xbfe9ff, 0.62], [92, 3.4, 0xffffff, 0.9],
+        ]) {
+          g.lineStyle(width, color, alpha * a * (1 - prog * 0.75));
+          g.beginPath();
+          if (f > 0) g.arc(cx, cy, radius, a0, a1, a1 < a0);
+          else g.arc(cx, cy, radius, Math.PI - a0, Math.PI - a1, a1 > a0);
+          g.strokePath();
+        }
+      }
+      // Wrapped handle behind the hand, gold tsuba, tapered blade with
+      // bright edge and fuller line — complete in every state.
+      const gripX = handX - dx * 17;
+      const gripY = handY - dy * 17;
+      line(g, [[gripX, gripY], [handX, handY]], 6.4, 0x24304a, alpha);
+      for (let i = 1; i <= 3; i += 1) {
+        const wx = handX - dx * i * 5;
+        const wy = handY - dy * i * 5;
+        line(g, [[wx + nx * 3.4, wy + ny * 3.4], [wx - nx * 3.4, wy - ny * 3.4]],
+          1.7, 0x9fd4ff, alpha * 0.9);
+      }
+      g.fillStyle(0xc9a24d, alpha);
+      g.fillCircle(gripX, gripY, 3.6);
+      poly(g, [
+        [handX + nx * 8, handY + ny * 8], [handX - nx * 8, handY - ny * 8],
+        [handX + dx * 4 - nx * 8, handY + dy * 4 - ny * 8],
+        [handX + dx * 4 + nx * 8, handY + dy * 4 + ny * 8],
+      ], 0xc9a24d, alpha);
+      poly(g, [
+        [handX + dx * 4 + nx * 3.1, handY + dy * 4 + ny * 3.1],
+        [handX + dx * 4 - nx * 3.1, handY + dy * 4 - ny * 3.1],
+        [tipX - dx * 13 - nx * 1.7, tipY - dy * 13 - ny * 1.7],
+        [tipX, tipY],
+        [tipX - dx * 13 + nx * 1.7, tipY - dy * 13 + ny * 1.7],
+      ], 0xeaf6ff, alpha);
+      line(g, [[handX + dx * 8, handY + dy * 8],
+        [tipX - dx * 16, tipY - dy * 16]], 1.5, 0x8fc8ee, alpha * 0.95);
+      // Cursed-energy sheen running along the edge while attacking.
+      if (fighter.state === 'attack' || fighter.state === 'skill') {
+        line(g, [[handX + dx * 10 + nx * 3.4, handY + dy * 10 + ny * 3.4],
+          [tipX - dx * 10 + nx * 1.8, tipY - dy * 10 + ny * 1.8]],
+          2.6, 0x9fe0ff, alpha * 0.85);
+      }
+    } else if (id === 'kenjaku') {
+      // Flowing hakama skirt panels over the legs (pleats swaying
+      // against movement) + resident cursed spirits orbiting him:
+      // one base spirit always, one more per 咒灵储备 stack (max 5),
+      // each a different silhouette — eyeball, horned blob, eel,
+      // winged mask, many-eyed head. They are his stock made visible.
+      const stock = (fighter.buffs?.statuses || [])
+        .find((st) => st.statusId === 'spirit-stock')?.stackCount || 0;
+      const hemSway = Math.sin(t * 3.4 + fighter.slot) * 3
+        - Math.max(-8, Math.min(8, (fighter.vx || 0) * 0.9));
+      poly(g, [
+        [x - 20, shoulderY + 34], [x + 20, shoulderY + 34],
+        [x + 36 + hemSway, groundY - 16], [x + 14 + hemSway * 0.6, groundY - 9],
+        [x + hemSway * 0.4, groundY - 18], [x - 15 + hemSway * 0.6, groundY - 9],
+        [x - 36 + hemSway, groundY - 16],
+      ], p.outfitShade, alpha * 0.97);
+      poly(g, [
+        [x + f * 4, shoulderY + 34], [x + 20, shoulderY + 34],
+        [x + 36 + hemSway, groundY - 16], [x + 14 + hemSway * 0.6, groundY - 9],
+        [x + f * 4 + hemSway * 0.4, groundY - 18],
+      ], p.outfitDark, alpha * 0.65);
+      for (let i = -2; i <= 2; i += 1) {
+        line(g, [[x + i * 8, shoulderY + 38],
+          [x + i * 13 + hemSway * 0.7, groundY - 15]],
+          1.9, 0x454e6e, alpha * 0.85);
+      }
+      line(g, [[x - 34 + hemSway, groundY - 17],
+        [x + 34 + hemSway, groundY - 17]], 2.4, 0x454e6e, alpha * 0.7);
+      const spirits = 1 + Math.min(5, stock);
+      const drawSpirit = (i, cx, cy, scale, dir) => {
+        const wob = Math.sin(t * (5 + i) + i * 2.1) * 2.4;
+        if (i % 5 === 0) { // eyeball spirit
+          g.fillStyle(0x1c1633, alpha * 0.94);
+          g.fillEllipse(cx, cy, 34 * scale, 38 * scale);
+          g.fillTriangle(cx - 10 * scale, cy - 15 * scale,
+            cx - 18 * scale, cy - 30 * scale, cx - 2 * scale, cy - 17 * scale);
+          g.fillStyle(0xe9dcff, alpha);
+          g.fillEllipse(cx + dir * 4 * scale, cy - 4 * scale,
+            19 * scale, 16 * scale);
+          g.fillStyle(0x9b5ee8, alpha);
+          g.fillCircle(cx + dir * 6 * scale, cy - 4 * scale, 5.6 * scale);
+          g.fillStyle(0x1c0f33, alpha);
+          g.fillCircle(cx + dir * 7 * scale, cy - 4 * scale, 2.6 * scale);
+          g.lineStyle(2.2, 0xc792ff, alpha * 0.9);
+          g.beginPath();
+          g.moveTo(cx - 8 * scale, cy + 10 * scale);
+          g.lineTo(cx + 9 * scale, cy + 10 * scale + wob * 0.4);
+          g.strokePath();
+        } else if (i % 5 === 1) { // horned blob
+          g.fillStyle(0x241a42, alpha * 0.94);
+          g.fillEllipse(cx, cy, 38 * scale, 32 * scale);
+          g.fillTriangle(cx - 13 * scale, cy - 11 * scale,
+            cx - 20 * scale, cy - 27 * scale, cx - 5 * scale, cy - 14 * scale);
+          g.fillTriangle(cx + 13 * scale, cy - 11 * scale,
+            cx + 20 * scale, cy - 27 * scale, cx + 5 * scale, cy - 14 * scale);
+          g.fillStyle(0xc792ff, alpha);
+          g.fillCircle(cx - 6 * scale, cy - 3 * scale, 3.4 * scale);
+          g.fillCircle(cx + 7 * scale, cy - 3 * scale, 3.4 * scale);
+          g.fillStyle(0x120a24, alpha);
+          g.fillEllipse(cx + dir * 2 * scale, cy + 8 * scale,
+            17 * scale, 9 * scale);
+          for (let k = -1; k <= 1; k += 1) {
+            g.fillStyle(0xe9dcff, alpha);
+            g.fillTriangle(cx + k * 6 * scale - 2.4 * scale, cy + 5 * scale,
+              cx + k * 6 * scale, cy + 11 * scale,
+              cx + k * 6 * scale + 2.4 * scale, cy + 5 * scale);
+          }
+        } else if (i % 5 === 2) { // eel spirit, S-curve body
+          for (const [width, color, a] of [
+            [15, 0x1c1633, 0.94], [8, 0x2e2154, 0.95],
+          ]) {
+            g.lineStyle(width * scale, color, alpha * a);
+            g.beginPath();
+            for (let k = 0; k <= 8; k += 1) {
+              const px = cx - dir * (k / 8) * 46 * scale;
+              const py = cy + Math.sin(t * 7 + k * 1.15 + i) * 9 * scale
+                - (k / 8) * 6 * scale;
+              if (k === 0) g.moveTo(px, py); else g.lineTo(px, py);
+            }
+            g.strokePath();
+          }
+          g.fillStyle(0x2e2154, alpha);
+          g.fillEllipse(cx + dir * 5 * scale, cy, 24 * scale, 19 * scale);
+          g.fillStyle(0xc792ff, alpha);
+          g.fillCircle(cx + dir * 9 * scale, cy - 4 * scale, 3.6 * scale);
+          g.fillTriangle(cx + dir * 13 * scale, cy + 3 * scale,
+            cx + dir * 24 * scale, cy + 7 * scale + wob,
+            cx + dir * 11 * scale, cy + 9 * scale);
+        } else if (i % 5 === 3) { // winged mask
+          const flap = Math.sin(t * 11 + i * 2) * 9 * scale;
+          g.fillStyle(0x2a1c4a, alpha * 0.92);
+          g.fillTriangle(cx - 6 * scale, cy, cx - 34 * scale, cy - 16 * scale - flap,
+            cx - 26 * scale, cy + 9 * scale);
+          g.fillTriangle(cx + 6 * scale, cy, cx + 34 * scale, cy - 16 * scale - flap,
+            cx + 26 * scale, cy + 9 * scale);
+          g.fillStyle(0xe6ddf2, alpha);
+          g.fillEllipse(cx, cy, 23 * scale, 29 * scale);
+          g.fillStyle(0x1c1633, alpha);
+          g.fillEllipse(cx - 5 * scale, cy - 3 * scale, 6 * scale, 9 * scale);
+          g.fillEllipse(cx + 5 * scale, cy - 3 * scale, 6 * scale, 9 * scale);
+          g.lineStyle(2.2, 0x6e5a6e, alpha);
+          g.beginPath();
+          g.moveTo(cx - 6 * scale, cy + 8 * scale);
+          g.lineTo(cx + 6 * scale, cy + 8 * scale);
+          g.strokePath();
+        } else { // many-eyed head
+          g.fillStyle(0x1c1633, alpha * 0.94);
+          g.fillEllipse(cx, cy, 36 * scale, 40 * scale);
+          for (const [ex, ey, er] of [[-8, -8, 4.4], [7, -11, 3.6],
+            [0, 0, 5.2], [-10, 6, 3.2], [10, 5, 3.8]]) {
+            g.fillStyle(0xe9dcff, alpha);
+            g.fillCircle(cx + ex * scale, cy + ey * scale, er * scale);
+            g.fillStyle(0x9b5ee8, alpha);
+            g.fillCircle(cx + ex * scale + dir * 1.4, cy + ey * scale,
+              er * 0.52 * scale);
+          }
+          g.lineStyle(2.4, 0xc792ff, alpha * 0.85);
+          g.beginPath();
+          g.moveTo(cx - 9 * scale, cy + 14 * scale);
+          g.lineTo(cx + 9 * scale, cy + 14 * scale + wob * 0.5);
+          g.strokePath();
+        }
+        // Wispy tail under every spirit.
+        g.fillStyle(0x2a1c4a, alpha * 0.55);
+        g.fillTriangle(cx - 8 * scale, cy + 15 * scale,
+          cx + 8 * scale, cy + 15 * scale,
+          cx + wob, cy + 30 * scale);
+      };
+      for (let i = 0; i < spirits; i += 1) {
+        const ang = t * (0.9 + stock * 0.12) + (i / 6) * Math.PI * 2;
+        const orbitX = Math.cos(ang) * (52 + (i % 2) * 14);
+        const orbitY = Math.sin(ang) * 46;
+        const behind = orbitY < -18;
+        drawSpirit(i, x + orbitX, groundY - 96 + orbitY,
+          behind ? 0.72 : 0.92, f);
+      }
+      // Stock pips: a faint purple mote per stack above the robe hem.
+      for (let i = 0; i < stock; i += 1) {
+        const phase = (t * 0.7 + i / 5) % 1;
+        g.fillStyle(0xc792ff, alpha * 0.75 * (1 - phase));
+        g.fillCircle(x + Math.sin(i * 2.6 + t * 1.8) * 40,
+          groundY - 20 - phase * 116, 3.2);
+      }
+    } else if (id === 'kashimo') {
+      // Lightning staff gripped in the front hand in EVERY state —
+      // angle comes from the pose keyframes (staff = degrees, 0
+      // forward, -90 up, 90 down, 180 back), so the charged tip
+      // always leads the swing. Charge stacks grow the tip orb and
+      // thicken the arcs crawling over his body; Mythical Beast form
+      // (attack-up) wraps him in a full electric shroud.
+      const pose = this.#pose(fighter, t);
+      const prof = BODY_PROFILES.kashimo;
+      const handX = shoulderX + f * pose.frontHand[0] * prof.arm;
+      const handY = shoulderY + pose.frontHand[1] * prof.arm;
+      const ang = ((pose.staff ?? -38) * Math.PI) / 180;
+      const dx = f * Math.cos(ang);
+      const dy = Math.sin(ang);
+      const nx = -dy;
+      const ny = dx;
+      const charge = (fighter.buffs?.statuses || [])
+        .find((s) => s.statusId === 'charge')?.stackCount || 0;
+      const beast = this._amber > 0.3;
+      const tipLen = 96;
+      const buttLen = 44;
+      const tipX = handX + dx * tipLen;
+      const tipY = handY + dy * tipLen;
+      const buttX = handX - dx * buttLen;
+      const buttY = handY - dy * buttLen;
+      // Reference staff: RED shaft, black cord-wrapped grips near
+      // both ends, gold caps on the very ends.
+      line(g, [[buttX, buttY], [tipX, tipY]], 6.6, 0xb8321e, alpha);
+      line(g, [[buttX + nx * 1.6, buttY + ny * 1.6],
+        [tipX + nx * 1.6, tipY + ny * 1.6]], 2, 0xe86a4a, alpha * 0.95);
+      for (const d of [-38, -33, -28, 74, 79, 84]) {
+        const bx = handX + dx * d;
+        const by = handY + dy * d;
+        line(g, [[bx + nx * 4.4, by + ny * 4.4],
+          [bx - nx * 4.4, by - ny * 4.4]], 4.4, 0x2a2320, alpha);
+      }
+      // Gold butt cap + charged tip orb (grows with charge stacks).
+      g.fillStyle(0xd9a83c, alpha);
+      g.fillCircle(buttX, buttY, 5.6);
+      g.fillStyle(0xffe9a8, alpha);
+      g.fillCircle(buttX - 1.4, buttY - 1.4, 2.2);
+      const orbR = 6 + charge * 1.9 + (beast ? 3.4 : 0)
+        + Math.sin(t * 16) * 0.8;
+      g.fillStyle(0xffe14d, alpha * 0.2);
+      g.fillCircle(tipX, tipY, orbR * 1.55);
+      g.fillStyle(0xd9a83c, alpha);
+      g.fillCircle(tipX, tipY, Math.max(5.6, orbR * 0.78));
+      g.fillStyle(0xffe14d, alpha * (0.75 + charge * 0.05));
+      g.fillCircle(tipX, tipY, orbR * 0.52);
+      g.fillStyle(0xffffff, alpha * 0.95);
+      g.fillCircle(tipX - dx * 1.6, tipY - 1.6, orbR * 0.24);
+      // Arcs crawling along the shaft and jumping off the tip.
+      const arcCount = 2 + charge + (beast ? 3 : 0);
+      for (let i = 0; i < arcCount; i += 1) {
+        const phase = (t * (2.4 + charge * 0.5) + i * 0.37) % 1;
+        const ax = handX + dx * (-26 + phase * 118);
+        const ay = handY + dy * (-26 + phase * 118);
+        const jag = Math.sin(t * 40 + i * 5.1) * 8;
+        g.lineStyle(2.2, i % 2 ? 0x9fe8ff : 0xffe14d,
+          alpha * (0.55 + charge * 0.08) * (1 - Math.abs(phase - 0.5)));
         g.beginPath();
-        g.arc(cx, cy, radius, start, start + f * 1.15, f !== 1);
+        g.moveTo(ax, ay);
+        g.lineTo(ax + nx * jag + dx * 9, ay + ny * jag + dy * 9);
+        g.lineTo(ax - nx * jag * 0.5 + dx * 17, ay - ny * jag * 0.5 + dy * 17);
         g.strokePath();
-        g.lineStyle(3, 0xffffff, 0.85 * (1 - progress));
+      }
+      // Body arcs: density follows charge; beast form is a shroud.
+      const bodyArcs = beast ? 7 : charge;
+      for (let i = 0; i < bodyArcs; i += 1) {
+        const phase = (t * 1.9 + i * 0.29) % 1;
+        const bx = x + Math.sin(i * 4.7 + t * 3) * 24;
+        const by = groundY - 26 - phase * 118;
+        g.lineStyle(2, i % 2 ? 0x9fe8ff : 0xffe14d,
+          alpha * (beast ? 0.85 : 0.6) * (1 - phase * 0.6));
         g.beginPath();
-        g.arc(cx, cy, radius - 8, start, start + f * 1.15, f !== 1);
+        g.moveTo(bx, by);
+        g.lineTo(bx + f * 11, by - 10);
+        g.lineTo(bx + f * 4, by - 17);
+        g.lineTo(bx + f * 15, by - 26);
+        g.strokePath();
+      }
+      if (beast) {
+        // Electric shroud silhouette + speed afterimages handled by
+        // dash ghosts; here a crackling outline around the torso.
+        g.lineStyle(3, 0xffe14d, alpha * (0.5 + 0.25 * Math.sin(t * 18)));
+        g.beginPath();
+        g.ellipse(x, groundY - 82, 46, 88, 0, 0, Math.PI * 2);
+        g.strokePath();
+        g.lineStyle(1.8, 0x9fe8ff, alpha * 0.55);
+        g.beginPath();
+        g.ellipse(x, groundY - 82, 54, 96, 0, t * 2, t * 2 + 4.2);
+        g.strokePath();
+      }
+    } else if (id === 'mahito') {
+      // Idle Transfiguration made visible: extra arms bud from his
+      // back/side as soul-form stacks grow, stitch seams glow, and
+      // attack/skill poses continuously morph the striking limb —
+      // pointed extension, side arm, torso sweep or hammer fist.
+      // The pose keyframes carry the morph amounts, so anticipation
+      // grows the shape, the strike lands it, recovery melts it back.
+      const pose = this.#pose(fighter, t);
+      const prof = BODY_PROFILES.mahito;
+      const soul = (fighter.buffs?.statuses || [])
+        .find((st) => st.statusId === 'soul-form')?.stackCount || 0;
+      const frontHand = {
+        x: shoulderX + f * pose.frontHand[0] * prof.arm,
+        y: shoulderY + pose.frontHand[1] * prof.arm,
+      };
+      const backHand = {
+        x: shoulderX + f * pose.backHand[0] * prof.arm,
+        y: shoulderY + pose.backHand[1] * prof.arm,
+      };
+      const glow = 0.25 + soul * 0.15 + 0.12 * Math.sin(t * (5 + soul));
+      const drawMorphHand = (hx, hy, scale, dir = f) => {
+        g.fillStyle(p.skin, alpha);
+        g.fillEllipse(hx, hy, 17 * scale, 14 * scale);
+        for (let i = -2; i <= 2; i += 1) {
+          const fx = hx + dir * (10 + Math.abs(i) * 1.5) * scale;
+          const fy = hy + i * 5.2 * scale;
+          line(g, [[hx + dir * 5 * scale, hy + i * 3.4 * scale],
+            [fx + dir * 9 * scale, fy + Math.sin(t * 9 + i * 1.7) * 2.4]],
+            3.2 * scale, p.skin, alpha);
+          line(g, [[fx + dir * 4 * scale, fy - 2.4 * scale],
+            [fx + dir * 4 * scale, fy + 2.4 * scale]],
+            1.6, p.marking, alpha * 0.8);
+        }
+      };
+      const drawExtraArm = (i, extend) => {
+        const side = i % 2 ? 1 : -1;
+        const wave = Math.sin(t * (4.6 + i * 0.7) + i * 1.9) * (7 + soul * 1.6);
+        const sx = shoulderX - f * 7;
+        const sy = shoulderY + 9 + i * 11;
+        const elbowX = x - f * (34 + extend * 24) + side * 7;
+        const elbowY = sy + 22 + wave * 0.55;
+        const handX = x - f * (42 + extend * 46) + side * 12;
+        const handY = sy + 30 + wave + side * extend * 22;
+        segment(g, sx, sy, elbowX, elbowY, 13, 9.5, p.skinShade, alpha);
+        segment(g, elbowX, elbowY, handX, handY, 9.5, 7, p.skin, alpha);
+        // Stitch seam along the grown arm, brighter with stacks.
+        line(g, [[sx, sy + 3], [elbowX, elbowY + 3], [handX, handY + 2]],
+          2.1, 0x8fd8d2, alpha * glow);
+        for (const fr of [0.3, 0.55, 0.8]) {
+          const wx = elbowX + (handX - elbowX) * fr;
+          const wy = elbowY + (handY - elbowY) * fr;
+          line(g, [[wx - 3.6, wy - 3.6], [wx + 3.6, wy + 3.6]],
+            1.7, p.marking, alpha * 0.85);
+        }
+        drawMorphHand(handX, handY, 0.82 + extend * 0.28, -f);
+      };
+      const skillExtra = fighter.state === 'skill'
+        && fighter.skillId === 'mahito-transfigured-human' ? 4 : 0;
+      const morphExtra = pose.morphExtra || 0;
+      const extraCount = Math.max(skillExtra,
+        Math.round(morphExtra * 2), soul > 0 ? Math.min(3, soul) : 0);
+      for (let i = 0; i < extraCount; i += 1) {
+        const base = skillExtra ? 0.75 : 0.2 + soul * 0.1;
+        drawExtraArm(i, Math.min(1, base + morphExtra * 0.72));
+      }
+      // Ground2's side arm sweeps THROUGH the body to the front.
+      if (morphExtra > 0.03 && fighter.state === 'attack') {
+        const sx = shoulderX - f * 4;
+        const sy = shoulderY + 18;
+        const elbowX = x + f * (8 + morphExtra * 34);
+        const elbowY = sy + 34 - morphExtra * 18;
+        const handX = x + f * (30 + morphExtra * 82);
+        const handY = shoulderY + 12 + Math.sin(t * 18) * 4;
+        segment(g, sx, sy, elbowX, elbowY, 14, 10, p.skinShade, alpha);
+        segment(g, elbowX, elbowY, handX, handY, 10, 7.5, p.skin, alpha);
+        line(g, [[sx, sy + 4], [elbowX, elbowY + 4], [handX, handY + 3]],
+          2.3, 0x8fd8d2, alpha * (0.45 + morphExtra * 0.5));
+        drawMorphHand(handX, handY, 0.9 + morphExtra * 0.35);
+      }
+      // Ground1 / U: front arm stretches into a pointed spear-hand.
+      const morphFront = pose.morphFront || 0;
+      if (morphFront > 0.03) {
+        const tipX = frontHand.x + f * (22 + morphFront * 58);
+        const tipY = frontHand.y + Math.sin(t * 15) * 2.5;
+        poly(g, [
+          [frontHand.x - f * 8, frontHand.y - 10 - morphFront * 4],
+          [tipX, tipY],
+          [frontHand.x - f * 8, frontHand.y + 10 + morphFront * 4],
+          [frontHand.x + f * 12, frontHand.y],
+        ], p.skin, alpha);
+        line(g, [[frontHand.x - f * 4, frontHand.y],
+          [tipX - f * 9, tipY]], 2.4, 0x8fd8d2,
+          alpha * (0.4 + morphFront * 0.55));
+        for (let i = -1; i <= 1; i += 1) {
+          line(g, [[tipX - f * 15, tipY + i * 6],
+            [tipX + f * 5, tipY + i * 10]],
+            2.7, p.skin, alpha);
+        }
+      }
+      // Ground4 / air2: the whole forearm swells into a hammer fist.
+      const morphHammer = pose.morphHammer || 0;
+      if (morphHammer > 0.03) {
+        const hs = 0.55 + morphHammer * 0.95;
+        g.fillStyle(p.skinShade, alpha);
+        g.fillEllipse(frontHand.x - f * 7, frontHand.y + 3,
+          42 * hs, 38 * hs);
+        g.fillStyle(p.skin, alpha);
+        g.fillEllipse(frontHand.x + f * 5, frontHand.y - 2,
+          46 * hs, 42 * hs);
+        for (let i = -1; i <= 1; i += 1) {
+          line(g, [[frontHand.x + f * (2 + i * 3), frontHand.y - 17 * hs],
+            [frontHand.x + f * (5 + i * 3), frontHand.y + 15 * hs]],
+            2.4, p.marking, alpha * 0.75);
+          g.fillStyle(p.skinShade, alpha);
+          g.fillCircle(frontHand.x + f * (17 + Math.abs(i) * 2),
+            frontHand.y + i * 13 * hs, 6.5 * hs);
+        }
+        line(g, [[frontHand.x - f * 18 * hs, frontHand.y + 8],
+          [frontHand.x + f * 20 * hs, frontHand.y - 7]],
+          2.6, 0x8fd8d2, alpha * (0.4 + morphHammer * 0.55));
+      }
+      // Ground3 / L: torso itself warps into the sweep — a translucent
+      // stretched silhouette trailing the real body.
+      const morphTorso = pose.morphTorso || 0;
+      if (morphTorso > 0.03
+        && (fighter.state === 'attack' || fighter.state === 'skill')) {
+        const stretch = morphTorso * 74;
+        poly(g, [
+          [shoulderX - f * 18, shoulderY - 8],
+          [shoulderX + f * (34 + stretch), shoulderY + 16],
+          [x + f * (28 + stretch * 0.72), groundY - 48],
+          [x - f * 20, groundY - 38],
+        ], 0x31556b, alpha * 0.34 * morphTorso);
+        for (let i = 0; i < 4; i += 1) {
+          const wy = shoulderY + 12 + i * 24;
+          g.lineStyle(2.6, 0x8fd8d2, alpha * (0.3 + morphTorso * 0.5));
+          g.beginPath();
+          g.moveTo(shoulderX - f * 14, wy);
+          g.lineTo(x + f * (22 + stretch * (0.55 + i * 0.12)),
+            wy + Math.sin(t * 17 + i * 2) * 7);
+          g.strokePath();
+        }
+        drawMorphHand(x + f * (38 + stretch), shoulderY + 18,
+          0.85 + morphTorso * 0.4);
+      }
+      // H Instant Spirit Body: elongated soul silhouette around him,
+      // stitch seams burning through the shirt.
+      if (fighter.state === 'skill'
+        && fighter.skillId === 'mahito-instant-spirit') {
+        const phase = Math.min(1, fighter.stateTick / 29);
+        g.fillStyle(0x8fd8d2, alpha * (0.08 + phase * 0.12));
+        g.fillEllipse(x, groundY - 92, 86 + phase * 42, 196 + phase * 34);
+        g.lineStyle(3, 0xeafffb, alpha * (0.35 + phase * 0.5));
+        g.beginPath();
+        g.ellipse(x, groundY - 92, 48 + phase * 22, 102 + phase * 18,
+          0, t * 2.4, t * 2.4 + 4.4);
+        g.strokePath();
+        for (let i = 0; i < 5; i += 1) {
+          const wy = groundY - 150 + i * 27;
+          line(g, [[x - 20, wy], [x + 20, wy + 7]],
+            2.2, 0xeafffb, alpha * (0.3 + phase * 0.6));
+        }
+      }
+      // Soul bubbles shed from the stitches, denser with stacks.
+      if (fighter.state !== 'down' && fighter.state !== 'ko') {
+        for (let i = 0; i < 2 + soul; i += 1) {
+          const phase = (t * (0.34 + soul * 0.05) + i / 7) % 1;
+          const bx = x + Math.sin(i * 2.8 + t * 1.6) * (30 + soul * 4);
+          const by = groundY - 24 - phase * 132;
+          g.fillStyle(0x8fd8d2, alpha * (0.16 + soul * 0.06) * (1 - phase));
+          g.fillCircle(bx, by, 4.6 + soul * 0.7);
+          g.lineStyle(1.4, 0xeafffb, alpha * 0.5 * (1 - phase));
+          g.strokeCircle(bx, by, 4.6 + soul * 0.7);
+        }
+      }
+      // Back hand always ends in long restless fingers.
+      drawMorphHand(backHand.x, backHand.y, 0.9, -f);
+    } else if (id === 'jogo') {
+      // Black claws on both hands, wreathed in flame while attacking
+      // or casting; embers shed from the fingertips at idle.
+      const pose = this.#pose(fighter, t);
+      const prof = BODY_PROFILES.jogo;
+      const hands = [
+        [shoulderX + f * pose.frontHand[0] * prof.arm, shoulderY + pose.frontHand[1] * prof.arm],
+        [shoulderX + f * pose.backHand[0] * prof.arm, shoulderY + pose.backHand[1] * prof.arm],
+      ];
+      const hot = fighter.state === 'attack' || fighter.state === 'skill';
+      hands.forEach(([hx, hy], hi) => {
+        if (hot) {
+          for (let layer = 0; layer < 3; layer += 1) {
+            const w = 15 - layer * 4;
+            const h = 34 - layer * 8;
+            const sway = Math.sin(t * 15 + hi * 2.4 + layer * 1.6) * 5;
+            g.fillStyle([0xc93a08, 0xff7a1f, 0xffd23c][layer],
+              alpha * (0.5 + layer * 0.18));
+            g.beginPath();
+            g.moveTo(hx - w, hy + 9);
+            g.lineTo(hx - w * 0.4 + sway * 0.4, hy - h * 0.55);
+            g.lineTo(hx + sway, hy - h);
+            g.lineTo(hx + w * 0.5 + sway * 0.4, hy - h * 0.5);
+            g.lineTo(hx + w, hy + 9);
+            g.lineTo(hx, hy + 14);
+            g.closePath();
+            g.fillPath();
+          }
+        }
+        for (let claw = -1; claw <= 1; claw += 1) {
+          poly(g, [
+            [hx + f * 4, hy + claw * 6 - 3],
+            [hx + f * (hot ? 24 : 19), hy + claw * 8],
+            [hx + f * 4, hy + claw * 6 + 3],
+          ], 0x17171c, alpha);
+        }
+        if (!hot && fighter.state !== 'down') {
+          const rise = (t * 30 + hi * 17) % 30;
+          g.fillStyle(0xff9a3c, alpha * 0.8 * (1 - rise / 30));
+          g.fillCircle(hx + Math.sin(t * 5 + hi * 3) * 7, hy - 8 - rise, 2.4);
+        }
+      });
+    } else if (id === 'yuji') {
+      // Hood behind neck + red shoes stance already; hood silhouette.
+      poly(g, [[shoulderX - f * 20, shoulderY - 6], [shoulderX - f * 30, shoulderY + 22], [shoulderX - f * 4, shoulderY + 16]], 0xc23b2e, alpha);
+    }
+  }
+
+  #signatureHead(g, fighter, p, headX, headY, alpha, t) {
+    const f = fighter.facing;
+    const id = fighter.characterId;
+    if (id === 'jogo') {
+      // Volcano head: layered rock cone, strata, glowing lava seams,
+      // crater pool, constant smoke + spark venting. Heat stacks make
+      // the crater burn brighter and vent harder.
+      const heat = (fighter.buffs?.statuses || [])
+        .find((s) => s.statusId === 'heat')?.stackCount || 0;
+      const erupt = fighter.state === 'victory'
+        || (fighter.state === 'skill'
+          && ['jogo-ember-insects', 'jogo-volcano-eruption',
+            'jogo-maximum-meteor', 'jogo-coffin-iron-mountain']
+            .includes(fighter.skillId));
+      const glow = 0.72 + heat * 0.06 + 0.18 * Math.sin(t * (6 + heat));
+      poly(g, [[headX - 33, headY - 4], [headX - 18, headY - 44],
+        [headX + 18, headY - 44], [headX + 33, headY - 4],
+        [headX + 14, headY - 11], [headX - 14, headY - 11]], 0x54382a, alpha);
+      poly(g, [[headX - 33, headY - 4], [headX - 18, headY - 44],
+        [headX - 5, headY - 44], [headX - 10, headY - 9]], 0x3e2a1e, alpha);
+      line(g, [[headX - 27, headY - 18], [headX + 27, headY - 18]],
+        3, 0x2e1c12, alpha * 0.8);
+      line(g, [[headX - 22, headY - 31], [headX + 22, headY - 31]],
+        2.6, 0x2e1c12, alpha * 0.75);
+      line(g, [[headX - 7, headY - 42], [headX - 4, headY - 28],
+        [headX - 10, headY - 14]], 2.8, 0xff7a1f, alpha * glow);
+      line(g, [[headX + 8, headY - 42], [headX + 5, headY - 29],
+        [headX + 11, headY - 16]], 2.8, 0xff7a1f, alpha * glow);
+      g.fillStyle(0x2e1c12, alpha);
+      g.fillEllipse(headX, headY - 44, 37, 11);
+      g.fillStyle(0xff8a2a, alpha * Math.min(1, glow + 0.15));
+      g.fillEllipse(headX, headY - 45, 30, 8.4);
+      g.fillStyle(0xffe45e, alpha * Math.min(1, glow + 0.25));
+      g.fillEllipse(headX - 4, headY - 46, 16, 4.6);
+      // Lava drips over the rim.
+      line(g, [[headX - 16, headY - 41], [headX - 14, headY - 28]],
+        3.6, 0xff8a2a, alpha * 0.9);
+      line(g, [[headX + 17, headY - 41], [headX + 15, headY - 31]],
+        3.2, 0xff8a2a, alpha * 0.85);
+      // Smoke: three puffs cycling upward, drifting against facing.
+      for (let i = 0; i < 3; i += 1) {
+        const phase = (t * (0.32 + heat * 0.05) + i / 3) % 1;
+        const px = headX - f * phase * 16 + Math.sin(t * 2 + i * 2.2) * 5;
+        const py = headY - 54 - phase * 34;
+        g.fillStyle(0x4a4250, alpha * 0.42 * (1 - phase));
+        g.fillCircle(px, py, 7 + phase * 9);
+      }
+      // Sparks venting from the crater (more when hot / erupting).
+      const sparks = erupt ? 9 : 4 + heat;
+      for (let i = 0; i < sparks; i += 1) {
+        const phase = (t * (erupt ? 1.5 : 0.8) + i * 0.37) % 1;
+        const px = headX + Math.sin(i * 4.7) * (6 + phase * (erupt ? 30 : 15));
+        const py = headY - 48 - phase * (erupt ? 62 : 34)
+          + phase * phase * 22;
+        g.fillStyle(i % 2 ? 0xffb03c : 0xff7a1f,
+          alpha * 0.95 * (1 - phase));
+        g.fillCircle(px, py, 2.8 - phase * 1.4);
+      }
+      if (erupt) {
+        // Eruption jet: layered flame column out of the crater.
+        for (let layer = 0; layer < 3; layer += 1) {
+          const w = 15 - layer * 4.5;
+          const h = 52 - layer * 11 + Math.sin(t * 17 + layer) * 7;
+          g.fillStyle([0xc93a08, 0xff7a1f, 0xffd23c][layer],
+            alpha * (0.55 + layer * 0.16));
+          g.beginPath();
+          g.moveTo(headX - w, headY - 42);
+          g.lineTo(headX - w * 0.35, headY - 42 - h * 0.6);
+          g.lineTo(headX + Math.sin(t * 13 + layer * 2) * 6, headY - 42 - h);
+          g.lineTo(headX + w * 0.4, headY - 42 - h * 0.6);
+          g.lineTo(headX + w, headY - 42);
+          g.closePath();
+          g.fillPath();
+        }
+      }
+    } else if (id === 'mahito') {
+      // Stitch seam crossing the whole face + neck, glowing faintly
+      // as soul-form stacks build (reference look).
+      const soul = (fighter.buffs?.statuses || [])
+        .find((st) => st.statusId === 'soul-form')?.stackCount || 0;
+      const seamGlow = 0.16 + soul * 0.15 + 0.08 * Math.sin(t * 6);
+      line(g, [[headX - f * 14, headY + 1], [headX + f * 15, headY + 5]],
+        4.6, 0x8fd8d2, alpha * seamGlow);
+      line(g, [[headX - f * 14, headY + 1], [headX + f * 15, headY + 5]],
+        2.4, p.marking, alpha * 0.95);
+      for (let i = -2; i <= 2; i += 1) {
+        const sx = headX + f * i * 6;
+        const sy = headY + 3 + i * 0.8;
+        line(g, [[sx, sy - 5], [sx, sy + 5]], 1.9, p.marking, alpha * 0.95);
+      }
+      line(g, [[headX - f * 7, headY + 19], [headX + f * 8, headY + 20]],
+        2.2, p.marking, alpha * 0.9);
+      for (let i = -1; i <= 1; i += 1) {
+        line(g, [[headX + f * i * 5, headY + 16],
+          [headX + f * i * 5, headY + 23]], 1.7, p.marking, alpha * 0.9);
+      }
+    } else if (id === 'kenjaku') {
+      // Half topknot + THE forehead stitch line (his signature),
+      // glowing faintly while he gathers a domain / vortex.
+      const gathering = fighter.state === 'skill'
+        && ['kenjaku-womb-profusion', 'kenjaku-gravity-collapse']
+          .includes(fighter.skillId);
+      const knotX = headX - f * 2;
+      const knotY = headY - 27;
+      g.fillStyle(p.hair, alpha);
+      g.fillEllipse(knotX, knotY, 17, 14);
+      g.fillStyle(p.hairShade, alpha * 0.8);
+      g.fillEllipse(knotX + 3, knotY + 2, 12, 10);
+      line(g, [[knotX - 6, knotY - 2], [knotX + 6, knotY - 4]],
+        1.7, p.hairLight, alpha * 0.8);
+      line(g, [[knotX, knotY + 6], [headX, headY - 17]],
+        5, p.hair, alpha);
+      if (gathering) {
+        line(g, [[headX - 15, headY - 13], [headX + 15, headY - 13]],
+          6.5, 0xc792ff, alpha * (0.3 + 0.2 * Math.sin(t * 12)));
+      }
+      line(g, [[headX - 15, headY - 13], [headX + 15, headY - 13]],
+        2.8, 0x6e5a6e, alpha);
+      for (let i = -3; i <= 3; i += 1) {
+        line(g, [[headX + i * 4.5, headY - 16.5],
+          [headX + i * 4.5, headY - 9.5]], 1.6, 0x6e5a6e, alpha);
+      }
+      // Small dark ear studs (reference).
+      g.fillStyle(0x14161f, alpha);
+      g.fillCircle(headX - f * 12, headY + 6, 2.2);
+    } else if (id === 'kashimo') {
+      // Reference look: two SMALL upright topknots like little
+      // antennae, each bound with wrapped cord, mint-green hair.
+      // No earring. Beast form: the knots sprout into curved amber
+      // lightning horns with arcs jumping between the tips.
+      const hornK = this._amberParts?.horns || 0;
+      for (const side of [-1, 1]) {
+        const bx = headX + side * 10;
+        const by = headY - 20;
+        const tipX = bx + side * 5;
+        const tipY = by - 15;
+        // Slim tapered knot leaning outward.
+        poly(g, [
+          [bx - 4.6, by + 3], [tipX - 2.6, tipY], [tipX + 2.8, tipY + 1],
+          [bx + 4.6, by + 3],
+        ], p.hair, alpha);
+        poly(g, [
+          [bx, by + 3], [tipX, tipY], [tipX + 2.8, tipY + 1],
+          [bx + 4.6, by + 3],
+        ], p.hairShade, alpha * 0.75);
+        // Cord wraps around the knot.
+        for (let i = 0; i < 3; i += 1) {
+          const wy = by - 2 - i * 4.4;
+          const wx = bx + side * (1.6 + i * 1.1);
+          line(g, [[wx - 4.2, wy], [wx + 4.2, wy - 1.6]],
+            1.9, 0x3f8a72, alpha);
+        }
+        g.fillStyle(p.hairLight, alpha);
+        g.fillCircle(tipX, tipY + 1, 2.2);
+        if (hornK > 0.02) {
+          // Curved amber horn growing out of the knot, ringed
+          // segments, electric edge, forked spark at the tip.
+          const hx = tipX;
+          const hy = tipY + 2;
+          const len = 34 * hornK;
+          const tx2 = hx + side * len * 0.52;
+          const ty2 = hy - len;
+          const mx = hx + side * len * 0.34;
+          const my = hy - len * 0.55;
+          poly(g, [
+            [hx - 5.2 * hornK, hy + 2], [mx - 3.6 * hornK, my],
+            [tx2, ty2], [mx + 4.4 * hornK, my + 3],
+            [hx + 5.2 * hornK, hy + 2],
+          ], 0xd98a1f, alpha * hornK);
+          poly(g, [
+            [hx, hy + 2], [mx, my], [tx2, ty2],
+            [mx + 4.4 * hornK, my + 3], [hx + 5.2 * hornK, hy + 2],
+          ], 0xb96f14, alpha * 0.8 * hornK);
+          for (let i = 1; i <= 3; i += 1) {
+            const k = i / 4;
+            const rx = hx + (tx2 - hx) * k;
+            const ry = hy + (ty2 - hy) * k;
+            line(g, [[rx - 4.6 * hornK * (1 - k * 0.6), ry + 2],
+              [rx + 4.6 * hornK * (1 - k * 0.6), ry - 1]],
+              2, 0xffe14d, alpha * 0.75 * hornK);
+          }
+          line(g, [[hx - 3 * hornK, hy], [mx - 2 * hornK, my],
+            [tx2, ty2]], 2.2, 0xffe14d, alpha * 0.9 * hornK);
+          line(g, [[tx2, ty2], [tx2 + side * 11 * hornK, ty2 - 8 * hornK],
+            [tx2 + side * 5 * hornK, ty2 - 3 * hornK],
+            [tx2 + side * 15 * hornK, ty2 + 5 * hornK]],
+            2.2, 0x9fe8ff, alpha * 0.9 * hornK);
+        }
+      }
+      if (hornK > 0.5) {
+        // Arc jumping between the two horn tips.
+        const lx = headX - 15 - 13 * hornK;
+        const rx = headX + 15 + 13 * hornK;
+        const hy = headY - 52 * hornK - 12;
+        g.lineStyle(2.2, 0xffe14d, alpha * 0.75 * hornK);
+        g.beginPath();
+        g.moveTo(lx, hy);
+        g.lineTo(headX - 8, hy - 7 + Math.sin(t * 31) * 3);
+        g.lineTo(headX + 4, hy + 3);
+        g.lineTo(rx, hy);
         g.strokePath();
       }
     }
   }
 
-  #arm(g, p, isSukuna, shoulder, elbow, hand, back, alpha, f) {
+  #arm(g, p, isSukuna, shoulder, elbow, hand, back, alpha, f, id) {
     const sleeve = back ? p.outfitShade : p.outfit;
     const skin = back ? p.skinShade : p.skin;
-    segment(g, shoulder.x, shoulder.y, elbow.x, elbow.y, 17, 12, sleeve, alpha);
-    segment(g, elbow.x, elbow.y, hand.x, hand.y, 11, 8,
-      isSukuna ? skin : sleeve, alpha);
+    if (id === 'mahito') {
+      // Reference sleeves are uneven: the front arm's black checkered
+      // sleeve ends above the elbow, leaving a bare stitched forearm;
+      // the back arm keeps a longer loose sleeve. Hands end in long
+      // restless fingers, never a plain fist ellipse.
+      if (back) {
+        segment(g, shoulder.x, shoulder.y, elbow.x, elbow.y, 20, 14, sleeve, alpha);
+        const cuffX = elbow.x + (hand.x - elbow.x) * 0.42;
+        const cuffY = elbow.y + (hand.y - elbow.y) * 0.42;
+        segment(g, elbow.x, elbow.y, cuffX, cuffY, 14, 11, sleeve, alpha);
+        segment(g, cuffX, cuffY, hand.x, hand.y, 9.5, 7.5, skin, alpha);
+        line(g, [[cuffX - 5, cuffY - 4], [cuffX + 5, cuffY + 4]],
+          2.2, 0x46506b, alpha);
+      } else {
+        const cuffX = shoulder.x + (elbow.x - shoulder.x) * 0.58;
+        const cuffY = shoulder.y + (elbow.y - shoulder.y) * 0.58;
+        segment(g, shoulder.x, shoulder.y, cuffX, cuffY, 21, 15, sleeve, alpha);
+        segment(g, cuffX, cuffY, elbow.x, elbow.y, 11, 9.5, skin, alpha);
+        segment(g, elbow.x, elbow.y, hand.x, hand.y, 9.5, 7.5, skin, alpha);
+        line(g, [[cuffX - 6, cuffY - 4], [cuffX + 6, cuffY + 4]],
+          2.4, 0x46506b, alpha);
+      }
+      // Stitch seam circling the forearm.
+      const mx = elbow.x + (hand.x - elbow.x) * 0.55;
+      const my = elbow.y + (hand.y - elbow.y) * 0.55;
+      line(g, [[mx - 5, my - 4], [mx + 5, my + 4]], 2.4, p.marking, alpha * 0.9);
+      for (const off of [-3, 0, 3]) {
+        line(g, [[mx + off - 2, my + off - 4], [mx + off + 2, my + off + 4]],
+          1.5, p.marking, alpha * 0.85);
+      }
+      g.fillStyle(p.skin, alpha);
+      g.fillEllipse(hand.x, hand.y, 14, 12);
+      for (let i = -2; i <= 2; i += 1) {
+        line(g, [[hand.x + f * 4, hand.y + i * 3.2],
+          [hand.x + f * (15 - Math.abs(i) * 1.6), hand.y + i * 5.4]],
+          3, p.skin, alpha);
+      }
+      return;
+    }
+    if (id === 'kenjaku') {
+      // Very wide navy monk sleeve: a hanging bell of cloth from
+      // shoulder to wrist, cuff opening dark, hand emerging with
+      // long conducting fingers. The sleeve IS the silhouette.
+      const swayX = (hand.x - shoulder.x) * 0.18;
+      poly(g, [
+        [shoulder.x - f * 11, shoulder.y - 7],
+        [shoulder.x + f * 13, shoulder.y - 5],
+        [elbow.x + f * 19, elbow.y + 18],
+        [hand.x + f * 12, hand.y + 17],
+        [hand.x - f * 14, hand.y + 22],
+        [elbow.x - f * 6 + swayX, elbow.y + 46],
+        [elbow.x - f * 17 + swayX, elbow.y + 30],
+        [shoulder.x - f * 16, shoulder.y + 18],
+      ], sleeve, alpha);
+      poly(g, [
+        [shoulder.x + f * 3, shoulder.y - 5],
+        [shoulder.x + f * 11, shoulder.y - 4],
+        [elbow.x + f * 15, elbow.y + 16],
+        [hand.x + f * 9, hand.y + 15],
+        [hand.x - f * 1, hand.y + 10],
+        [elbow.x + f * 2, elbow.y + 8],
+      ], p.outfitDark, alpha * 0.55);
+      line(g, [[shoulder.x - f * 6, shoulder.y + 8],
+        [elbow.x - f * 8 + swayX, elbow.y + 22]], 2, 0x454e6e, alpha * 0.9);
+      line(g, [[shoulder.x + f * 6, shoulder.y + 6],
+        [hand.x - f * 5, hand.y + 15]], 2, 0x454e6e, alpha * 0.8);
+      // Dark cuff mouth the hand emerges from.
+      g.fillStyle(0x0a0d1e, alpha);
+      g.fillEllipse(hand.x - f * 3, hand.y + 7, 19, 13);
+      line(g, [[hand.x - f * 11, hand.y + 16], [hand.x + f * 8, hand.y + 13]],
+        2.6, 0x454e6e, alpha);
+      // Forearm stub + hand with long fingers.
+      segment(g, elbow.x, elbow.y, hand.x, hand.y, 10, 8, skin, alpha);
+      g.fillStyle(p.skin, alpha);
+      g.fillEllipse(hand.x, hand.y, 14, 12);
+      for (let i = -2; i <= 2; i += 1) {
+        line(g, [[hand.x + f * 4, hand.y + i * 3],
+          [hand.x + f * (14 - Math.abs(i) * 1.8), hand.y + i * 5]],
+          2.8, p.skin, alpha);
+      }
+      return;
+    }
+    if (id === 'kashimo') {
+      // Wide loose white sleeve gathered at the elbow cuff, then a
+      // white bandage-wrapped forearm (reference look).
+      segment(g, shoulder.x, shoulder.y, elbow.x, elbow.y, 21, 13, sleeve, alpha);
+      segment(g, elbow.x, elbow.y, hand.x, hand.y, 10.5, 8, 0xf4f1e8, alpha);
+      for (const fr of [0.22, 0.45, 0.68, 0.88]) {
+        const wx = elbow.x + (hand.x - elbow.x) * fr;
+        const wy = elbow.y + (hand.y - elbow.y) * fr;
+        line(g, [[wx - 4.6, wy - 3.4], [wx + 4.6, wy + 3.4]],
+          2, 0xb8b2c4, alpha);
+      }
+      // Beast form: amber shell plates over the bandaged forearm,
+      // elbow spike — the bandages still peek through the seams.
+      const sh = this._amberParts?.shell || 0;
+      if (sh > 0.02) {
+        for (let i = 0; i < 3; i += 1) {
+          const a = 0.08 + i * 0.3;
+          const b = a + 0.26;
+          const ax = elbow.x + (hand.x - elbow.x) * a;
+          const ay = elbow.y + (hand.y - elbow.y) * a;
+          const bx = elbow.x + (hand.x - elbow.x) * b;
+          const by = elbow.y + (hand.y - elbow.y) * b;
+          segment(g, ax, ay, bx, by, 13.5 * sh + 2, 12 * sh + 2,
+            i % 2 ? 0xb96f14 : 0xd98a1f, alpha * sh);
+          line(g, [[bx - 5, by - 4], [bx + 5, by + 4]],
+            2, 0xffe14d, alpha * 0.7 * sh);
+        }
+        poly(g, [
+          [elbow.x - f * 4, elbow.y - 6],
+          [elbow.x - f * (16 * sh + 4), elbow.y - 16 * sh - 4],
+          [elbow.x + f * 3, elbow.y + 2],
+        ], 0xffb03c, alpha * sh);
+      }
+    } else {
+      segment(g, shoulder.x, shoulder.y, elbow.x, elbow.y, 17, 12, sleeve, alpha);
+      segment(g, elbow.x, elbow.y, hand.x, hand.y, 11, 8,
+        isSukuna ? skin : sleeve, alpha);
+    }
     if (isSukuna) {
       const mx = elbow.x + (hand.x - elbow.x) * 0.72;
       const my = elbow.y + (hand.y - elbow.y) * 0.72;
@@ -214,12 +1683,114 @@ export class AnimationController {
       2.2, p.skinShade, alpha);
     line(g, [[hand.x + f * 3, hand.y - 1], [hand.x + f * 7, hand.y + 2]],
       2.2, p.skinShade, alpha);
+    // Beast claws: three curved amber blades off each hand, electric
+    // edge, grown by the claws part amount. Both hands, every state.
+    if (id === 'kashimo') {
+      const cl = this._amberParts?.claws || 0;
+      if (cl > 0.02) {
+        for (let i = -1; i <= 1; i += 1) {
+          const len = (26 - Math.abs(i) * 5) * cl;
+          const bx = hand.x + f * 6;
+          const by = hand.y + i * 5.5;
+          poly(g, [
+            [bx, by - 3.4], [bx + f * len * 0.62, by + i * 4 - 2.4],
+            [bx + f * len, by + i * 7 + 3.4],
+            [bx + f * len * 0.5, by + i * 3 + 3],
+            [bx, by + 3.4],
+          ], 0xd98a1f, alpha * cl);
+          line(g, [[bx + f * 2, by - 1.6],
+            [bx + f * len * 0.66, by + i * 4 - 0.6],
+            [bx + f * len, by + i * 7 + 3.4]],
+            1.9, 0xffe14d, alpha * 0.9 * cl);
+        }
+        g.fillStyle(0xffe14d, alpha * 0.35 * cl);
+        g.fillCircle(hand.x + f * 8, hand.y, 9 * cl);
+      }
+    }
   }
 
-  #leg(g, p, hip, knee, foot, back, alpha, f) {
+  #leg(g, p, hip, knee, foot, back, alpha, f, id) {
     const pants = back ? p.pantsShade : p.pants;
-    segment(g, hip.x, hip.y, knee.x, knee.y, 19, 13, pants, alpha);
-    segment(g, knee.x, knee.y, foot.x, foot.y - 6, 12, 9, pants, alpha);
+    if (id === 'mahito') {
+      // Slim black trousers on long legs, white shoes (palette).
+      segment(g, hip.x, hip.y, knee.x, knee.y, 16, 11, pants, alpha);
+      segment(g, knee.x, knee.y, foot.x, foot.y - 7, 10.5, 8, pants, alpha);
+      line(g, [[(hip.x + knee.x) / 2 + f * 3, (hip.y + knee.y) / 2],
+        [knee.x + f * 2, knee.y - 5]], 1.8, 0x46506b, alpha * 0.8);
+      line(g, [[knee.x - 4, knee.y + 8], [knee.x + 4, knee.y + 12]],
+        1.7, p.marking, alpha * 0.65);
+    } else if (id === 'kenjaku') {
+      // Wide pleated hakama legs flaring to the ankle, white tabi
+      // socks, red-strapped zori sandals (reference look).
+      poly(g, [
+        [hip.x - 13, hip.y - 4], [hip.x + 13, hip.y - 4],
+        [knee.x + f * 15, knee.y + 6], [foot.x + f * 13, foot.y - 13],
+        [foot.x - f * 13, foot.y - 13], [knee.x - f * 15, knee.y + 6],
+      ], pants, alpha);
+      poly(g, [
+        [hip.x + f * 3, hip.y - 4], [hip.x + 13, hip.y - 4],
+        [knee.x + f * 15, knee.y + 6], [foot.x + f * 13, foot.y - 13],
+        [foot.x + f * 2, foot.y - 13],
+      ], p.pantsShade, alpha * 0.7);
+      for (const off of [-8, 0, 8]) {
+        line(g, [[hip.x + off, hip.y + 2],
+          [foot.x + off * 1.25, foot.y - 15]], 1.9, 0x454e6e, alpha * 0.9);
+      }
+      line(g, [[foot.x - f * 13, foot.y - 14], [foot.x + f * 13, foot.y - 14]],
+        2.6, 0x454e6e, alpha);
+      // White tabi + zori sole with red thong straps.
+      poly(g, [
+        [foot.x - f * 8, foot.y - 13], [foot.x + f * 8, foot.y - 13],
+        [foot.x + f * 16, foot.y - 3], [foot.x - f * 9, foot.y - 3],
+      ], 0xf0ead8, alpha);
+      poly(g, [
+        [foot.x - f * 11, foot.y - 4], [foot.x + f * 18, foot.y - 4],
+        [foot.x + f * 18, foot.y], [foot.x - f * 11, foot.y],
+      ], 0xc9b995, alpha);
+      line(g, [[foot.x - f * 11, foot.y - 1], [foot.x + f * 18, foot.y - 1]],
+        2, 0x8a6a48, alpha);
+      line(g, [[foot.x + f * 12, foot.y - 5], [foot.x + f * 1, foot.y - 12]],
+        3, 0xb8322e, alpha);
+      line(g, [[foot.x + f * 12, foot.y - 5], [foot.x - f * 7, foot.y - 9]],
+        3, 0xb8322e, alpha);
+      g.fillStyle(0xb8322e, alpha);
+      g.fillCircle(foot.x + f * 12, foot.y - 5, 2.6);
+      return;
+    } else if (id === 'kashimo') {
+      // Loose white cropped pants gathered below the knee, white
+      // bandage-wrapped calf, grey short boot (reference look).
+      segment(g, hip.x, hip.y, knee.x, knee.y, 21, 14, pants, alpha);
+      const cuffX = knee.x + (foot.x - knee.x) * 0.3;
+      const cuffY = knee.y + (foot.y - 6 - knee.y) * 0.3;
+      segment(g, knee.x, knee.y, cuffX, cuffY, 14, 11, pants, alpha);
+      line(g, [[cuffX - 6, cuffY - 2], [cuffX + 6, cuffY + 2]],
+        2.6, p.pantsShade, alpha);
+      segment(g, cuffX, cuffY, foot.x, foot.y - 7, 10, 8.4, 0xf4f1e8, alpha);
+      for (const fr of [0.25, 0.5, 0.75]) {
+        const wx = cuffX + (foot.x - cuffX) * fr;
+        const wy = cuffY + (foot.y - 7 - cuffY) * fr;
+        line(g, [[wx - 4.4, wy - 3], [wx + 4.4, wy + 3]],
+          2, 0xb8b2c4, alpha);
+      }
+      // Beast form: amber shin shell over the bandages + knee spike.
+      const sh = this._amberParts?.shell || 0;
+      if (sh > 0.02) {
+        segment(g, cuffX, cuffY, foot.x, foot.y - 8,
+          13 * sh + 2, 10.5 * sh + 2, 0xd98a1f, alpha * sh);
+        segment(g, cuffX + f * 2, cuffY + 4, foot.x + f * 2, foot.y - 10,
+          6 * sh + 1, 4.5 * sh + 1, 0xffb03c, alpha * 0.8 * sh);
+        line(g, [[cuffX - 5, cuffY + 8], [foot.x - 4, foot.y - 12]],
+          2, 0xffe14d, alpha * 0.7 * sh);
+        poly(g, [
+          [knee.x + f * 5, knee.y - 6],
+          [knee.x + f * (17 * sh + 5), knee.y - 13 * sh - 3],
+          [knee.x + f * 7, knee.y + 5],
+        ], 0xffb03c, alpha * sh);
+      }
+    } else {
+      segment(g, hip.x, hip.y, knee.x, knee.y, 19, 13, pants, alpha);
+      segment(g, knee.x, knee.y, foot.x, foot.y - 6, 12, 9, pants, alpha);
+    }
     line(g, [[(hip.x + knee.x) / 2 + 3, (hip.y + knee.y) / 2],
       [knee.x + 2, knee.y - 4]], 2, p.pantsShade, alpha * 0.9);
     poly(g, [
@@ -229,6 +1800,22 @@ export class AnimationController {
     ], p.shoe, alpha);
     line(g, [[foot.x - f * 10, foot.y - 1], [foot.x + f * 17, foot.y - 1]],
       2.4, 0x000000, alpha * 0.55);
+    // Beast toe claws raking out of the boot front.
+    if (id === 'kashimo') {
+      const cl = this._amberParts?.claws || 0;
+      if (cl > 0.02) {
+        for (let i = 0; i < 3; i += 1) {
+          const bx = foot.x + f * (13 + i * 2);
+          const by = foot.y - 5 + i * 2.2;
+          poly(g, [
+            [bx, by - 2.4], [bx + f * 15 * cl, by + 2.6],
+            [bx - f * 2, by + 3.2],
+          ], 0xd98a1f, alpha * cl);
+          line(g, [[bx, by - 1.4], [bx + f * 15 * cl, by + 2.6]],
+            1.6, 0xffe14d, alpha * 0.85 * cl);
+        }
+      }
+    }
   }
 
   #torso(g, fighter, p, x, hipY, shoulderX, shoulderY, alpha, t) {
@@ -271,6 +1858,358 @@ export class AnimationController {
       poly(g, [[x - 16, hipY + 1], [x + 16, hipY + 1],
         [x + 15, hipY + 12], [x - 15, hipY + 12]], p.outfitDark, alpha);
       line(g, [[x - 16, hipY + 6], [x + 16, hipY + 6]], 2.4, p.accent, alpha * 0.9);
+    } else if (fighter.characterId === 'yuji') {
+      // Yuji: dark uniform jacket, red hood, zipper, kangaroo pocket.
+      poly(g, [
+        [shoulderX - 19, shoulderY - 4], [shoulderX + 19, shoulderY - 4],
+        [x + 16, hipY + 12], [x - 16, hipY + 12],
+      ], p.outfit, alpha);
+      poly(g, [
+        [shoulderX - 13, shoulderY - 12], [shoulderX + 13, shoulderY - 12],
+        [shoulderX + 16, shoulderY - 1], [shoulderX - 16, shoulderY - 1],
+      ], 0xc23b2e, alpha); // red hood collar
+      line(g, [[shoulderX + f * 2, shoulderY - 2], [x + f * 2, hipY + 10]], 2.6, 0xd8dee8, alpha);
+      poly(g, [[x - 11, hipY - 6], [x + 11, hipY - 6], [x + 13, hipY + 8], [x - 13, hipY + 8]], p.outfitShade, alpha * 0.9);
+      line(g, [[x - 11, hipY - 6], [x + 11, hipY - 6]], 2.2, 0xc23b2e, alpha * 0.8);
+    } else if (fighter.characterId === 'yuta') {
+      // Yuta: white high-collar jacket, center zipper, flared hem that
+      // sways against his movement, dark belt.
+      const hem = Math.sin(t * 4.2 + fighter.slot) * 2.4
+        - Math.max(-6, Math.min(6, (fighter.vx || 0) * 0.7));
+      poly(g, [
+        [shoulderX - 19, shoulderY - 5], [shoulderX + 19, shoulderY - 5],
+        [x + 20 + hem, hipY + 13], [x - 20 + hem, hipY + 13],
+      ], p.outfit, alpha);
+      poly(g, [
+        [shoulderX + f * 3, shoulderY - 5], [shoulderX + f * 19, shoulderY - 5],
+        [x + f * 20 + hem, hipY + 13], [x + f * 3 + hem * 0.5, hipY + 13],
+      ], p.outfitShade, alpha * 0.55);
+      // High collar standing up around the neck.
+      poly(g, [
+        [shoulderX - 12, shoulderY - 19], [shoulderX + 13, shoulderY - 19],
+        [shoulderX + 15, shoulderY - 4], [shoulderX - 14, shoulderY - 4],
+      ], 0xffffff, alpha);
+      poly(g, [
+        [shoulderX + f * 4, shoulderY - 19], [shoulderX + f * 13, shoulderY - 19],
+        [shoulderX + f * 15, shoulderY - 4], [shoulderX + f * 4, shoulderY - 4],
+      ], p.outfitShade, alpha * 0.7);
+      line(g, [[shoulderX - 12, shoulderY - 19], [shoulderX + 13, shoulderY - 19]],
+        2.2, 0x9fe0ff, alpha * 0.75);
+      // Zipper + pull tab, chest seam, hem stitching.
+      line(g, [[shoulderX + f * 2, shoulderY - 16], [x + f * 2 + hem * 0.4, hipY + 11]],
+        2.6, 0x7e93a8, alpha);
+      g.fillStyle(0xc9a24d, alpha);
+      g.fillRect(shoulderX + f * 2 - 2, shoulderY - 12, 4, 7);
+      line(g, [[shoulderX - 14, shoulderY + 14], [x - 12 + hem * 0.6, hipY + 12]],
+        1.7, p.outfitShade, alpha);
+      line(g, [[shoulderX + 15, shoulderY + 16], [x + 14 + hem * 0.6, hipY + 12]],
+        1.7, p.outfitShade, alpha);
+      poly(g, [[x - 15, hipY + 3], [x + 15, hipY + 3],
+        [x + 15, hipY + 11], [x - 15, hipY + 11]], 0x23262e, alpha);
+      g.fillStyle(0xc9a24d, alpha);
+      g.fillRect(x - 4, hipY + 4.5, 8, 5);
+    } else if (fighter.characterId === 'jogo') {
+      // Jogo: wide cream robe over a spotted bare chest, rope belt,
+      // lava cracks glowing through the skin when heat is stacked.
+      const heat = (fighter.buffs?.statuses || [])
+        .find((s) => s.statusId === 'heat')?.stackCount || 0;
+      poly(g, [
+        [shoulderX - 26, shoulderY - 5], [shoulderX + 26, shoulderY - 5],
+        [x + 25, hipY + 13], [x - 25, hipY + 13],
+      ], p.outfit, alpha);
+      poly(g, [
+        [shoulderX - 10, shoulderY - 4], [shoulderX + 12, shoulderY - 4],
+        [x + 10, hipY + 12], [x - 8, hipY + 12],
+      ], p.skin, alpha);
+      poly(g, [
+        [shoulderX + f * 12, shoulderY - 5], [shoulderX + f * 24, shoulderY - 5],
+        [x + f * 21, hipY + 13], [x + f * 10, hipY + 13],
+      ], p.outfitShade, alpha * 0.8);
+      line(g, [[shoulderX - 12, shoulderY - 2], [x - 9, hipY + 11]],
+        3.4, p.outfitDark, alpha);
+      line(g, [[shoulderX + 14, shoulderY - 2], [x + 11, hipY + 11]],
+        3.4, p.outfitDark, alpha);
+      for (const [sx, sy, sr] of [[-17, 12, 3.6], [18, 20, 3.2],
+        [-14, 30, 2.8], [3, 16, 2.6], [-3, 32, 2.4]]) {
+        g.fillStyle(0xa8733f, alpha * 0.8);
+        g.fillCircle(shoulderX + sx, shoulderY + sy, sr);
+      }
+      if (heat > 0) {
+        line(g, [[shoulderX + 1, shoulderY + 4], [shoulderX - 3, shoulderY + 18],
+          [shoulderX + 2, shoulderY + 32]],
+          2.6, 0xff7a1f, alpha * (0.45 + heat * 0.11));
+      }
+      poly(g, [[x - 19, hipY + 4], [x + 19, hipY + 4],
+        [x + 18, hipY + 13], [x - 18, hipY + 13]], p.outfitDark, alpha);
+      line(g, [[x - 19, hipY + 8.5], [x + 19, hipY + 8.5]],
+        2.4, 0xa8733f, alpha);
+      g.fillStyle(0x54382a, alpha);
+      g.fillCircle(x + f * 6, hipY + 9, 4);
+    } else if (fighter.characterId === 'kashimo') {
+      // Kashimo (reference look): white high-collar loose top with a
+      // stacked collar, cloth sash wrapped around the waist, wide
+      // sleeves gathered at the cuff. Beast form adds glowing
+      // electric veins crawling over the white cloth.
+      const beast = (fighter.buffs?.statuses || [])
+        .some((st) => st.statusId === 'attack-up');
+      const hem = Math.sin(t * 5.4 + fighter.slot) * 2.6
+        - Math.max(-7, Math.min(7, (fighter.vx || 0) * 0.8));
+      // Loose white top, wider than the waist, hem swaying.
+      poly(g, [
+        [shoulderX - 22, shoulderY - 5], [shoulderX + 22, shoulderY - 5],
+        [x + 20 + hem, hipY + 13], [x - 20 + hem, hipY + 13],
+      ], p.outfit, alpha);
+      poly(g, [
+        [shoulderX + f * 8, shoulderY - 5], [shoulderX + f * 22, shoulderY - 5],
+        [x + f * 20 + hem, hipY + 13], [x + f * 7, hipY + 13],
+      ], p.outfitShade, alpha * 0.65);
+      // Cloth folds.
+      line(g, [[shoulderX - 14, shoulderY + 6], [x - 12 + hem * 0.6, hipY + 10]],
+        1.9, p.outfitShade, alpha);
+      line(g, [[shoulderX + 15, shoulderY + 8], [x + 13 + hem * 0.6, hipY + 10]],
+        1.9, p.outfitShade, alpha);
+      line(g, [[shoulderX - 6, shoulderY + 18], [x - 4 + hem * 0.5, hipY + 8]],
+        1.6, p.outfitShade, alpha * 0.8);
+      // Stacked high collar up around the chin.
+      poly(g, [
+        [shoulderX - 13, shoulderY - 20], [shoulderX + 14, shoulderY - 20],
+        [shoulderX + 16, shoulderY - 4], [shoulderX - 15, shoulderY - 4],
+      ], 0xf7f5ef, alpha);
+      poly(g, [
+        [shoulderX + f * 5, shoulderY - 20], [shoulderX + f * 14, shoulderY - 20],
+        [shoulderX + f * 16, shoulderY - 4], [shoulderX + f * 5, shoulderY - 4],
+      ], p.outfitShade, alpha * 0.6);
+      line(g, [[shoulderX - 13, shoulderY - 20], [shoulderX + 14, shoulderY - 20]],
+        2.4, p.outfitDark, alpha * 0.8);
+      line(g, [[shoulderX - 14, shoulderY - 13], [shoulderX + 15, shoulderY - 13]],
+        2, p.outfitShade, alpha);
+      line(g, [[shoulderX - 15, shoulderY - 7], [shoulderX + 16, shoulderY - 7]],
+        2, p.outfitShade, alpha);
+      if (beast || this._amber > 0.02) {
+        // Amber shell plates growing OVER the white top (the white
+        // collar and sash stay visible — he is still Kashimo):
+        // chest plate, segmented abdomen, shoulder pauldrons, all
+        // seamed with electric veins.
+        const sh = this._amberParts?.shell || 0;
+        if (sh > 0.02) {
+          const grow = (v) => v * sh;
+          // Chest plate.
+          poly(g, [
+            [shoulderX - grow(17), shoulderY + 1],
+            [shoulderX + grow(18), shoulderY + 1],
+            [shoulderX + grow(14), shoulderY + grow(24)],
+            [shoulderX + grow(3), shoulderY + grow(31)],
+            [shoulderX - grow(11), shoulderY + grow(25)],
+          ], 0xd98a1f, alpha * sh);
+          poly(g, [
+            [shoulderX + f * grow(2), shoulderY + 1],
+            [shoulderX + grow(18), shoulderY + 1],
+            [shoulderX + grow(14), shoulderY + grow(24)],
+            [shoulderX + f * grow(3), shoulderY + grow(31)],
+          ], 0xb96f14, alpha * 0.75 * sh);
+          // Amber core in the chest.
+          g.fillStyle(0xffe14d, alpha * (0.55 + 0.3 * Math.sin(t * 13)) * sh);
+          g.fillEllipse(shoulderX + f * 2, shoulderY + grow(14),
+            grow(13), grow(17));
+          g.fillStyle(0xffffff, alpha * 0.9 * sh);
+          g.fillCircle(shoulderX + f * 2, shoulderY + grow(14), grow(3.4));
+          // Segmented abdomen plates down to the sash.
+          for (let i = 0; i < 3; i += 1) {
+            const py = shoulderY + grow(30 + i * 9);
+            const pw = grow(13 - i * 1.6);
+            poly(g, [
+              [x - pw, py], [x + pw, py],
+              [x + pw * 0.82, py + grow(8)], [x - pw * 0.82, py + grow(8)],
+            ], i % 2 ? 0xb96f14 : 0xd98a1f, alpha * sh);
+            line(g, [[x - pw, py + grow(8)], [x + pw * 0.82, py + grow(8)]],
+              2, 0xffe14d, alpha * 0.7 * sh);
+          }
+          // Shoulder pauldrons with a back spike each.
+          for (const side of [-1, 1]) {
+            const sx = shoulderX + side * grow(19);
+            poly(g, [
+              [sx - side * grow(9), shoulderY - grow(6)],
+              [sx + side * grow(8), shoulderY - grow(3)],
+              [sx + side * grow(11), shoulderY + grow(11)],
+              [sx - side * grow(4), shoulderY + grow(14)],
+              [sx - side * grow(11), shoulderY + grow(5)],
+            ], side === f ? 0xd98a1f : 0xb96f14, alpha * sh);
+            poly(g, [
+              [sx - side * grow(2), shoulderY - grow(5)],
+              [sx - side * grow(12), shoulderY - grow(19)],
+              [sx + side * grow(5), shoulderY - grow(6)],
+            ], 0xffb03c, alpha * sh);
+            line(g, [[sx - side * grow(8), shoulderY + grow(4)],
+              [sx + side * grow(9), shoulderY + grow(7)]],
+              2, 0xffe14d, alpha * 0.75 * sh);
+          }
+        }
+        line(g, [[shoulderX + 1, shoulderY + 2], [shoulderX - 5, shoulderY + 16],
+          [shoulderX + 3, shoulderY + 30]],
+          2.4, 0xffe14d, alpha * (0.7 + 0.3 * Math.sin(t * 17)));
+        line(g, [[shoulderX - 4, shoulderY + 10], [shoulderX - 12, shoulderY + 22]],
+          1.9, 0x9fe8ff, alpha * 0.8);
+        line(g, [[shoulderX + 6, shoulderY + 12], [shoulderX + 14, shoulderY + 24]],
+          1.9, 0x9fe8ff, alpha * 0.8);
+      }
+      // Waist cloth wrap: layered sash bands with a side knot.
+      poly(g, [[x - 18, hipY + 2], [x + 18, hipY + 2],
+        [x + 17, hipY + 13], [x - 17, hipY + 13]], p.outfitShade, alpha);
+      line(g, [[x - 18, hipY + 6], [x + 18, hipY + 6]], 2, p.outfitDark, alpha * 0.8);
+      line(g, [[x - 17, hipY + 10], [x + 17, hipY + 10]], 2, p.outfitDark, alpha * 0.8);
+      g.fillStyle(p.outfitDark, alpha);
+      g.fillCircle(x + f * 13, hipY + 8, 3.6);
+    } else if (fighter.characterId === 'mahito') {
+      // Reference top: loose black checkered shirt, wide body,
+      // uneven hem, one shoulder slipping. The tied hair bundle
+      // hangs over his chest; soul stacks light the stitch seams
+      // crawling across the cloth.
+      const soul = (fighter.buffs?.statuses || [])
+        .find((st) => st.statusId === 'soul-form')?.stackCount || 0;
+      const hem = Math.sin(t * 3.8 + fighter.slot) * 3
+        - Math.max(-7, Math.min(7, (fighter.vx || 0) * 0.8));
+      const warp = fighter.state === 'attack'
+        && fighter.attackId === 'ground3' ? 10 : 0;
+      poly(g, [
+        [shoulderX - 23, shoulderY - 7], [shoulderX + 22, shoulderY - 5],
+        [x + 21 + hem + f * warp, hipY + 15], [x - 19 + hem, hipY + 11],
+      ], p.outfit, alpha);
+      poly(g, [
+        [shoulderX + f * 7, shoulderY - 6], [shoulderX + f * 22, shoulderY - 5],
+        [x + f * 21 + hem + f * warp, hipY + 15], [x + f * 6 + hem, hipY + 13],
+      ], p.outfitShade, alpha * 0.55);
+      // Checkered grid clipped loosely to the shirt body.
+      for (let i = -2; i <= 2; i += 1) {
+        line(g, [[shoulderX + i * 10, shoulderY - 5],
+          [x + i * 9 + hem, hipY + 13]],
+          1.7, 0x556284, alpha * 0.9);
+      }
+      for (let i = 0; i < 4; i += 1) {
+        const wy = shoulderY + 8 + i * 13;
+        line(g, [[shoulderX - 21 + i, wy],
+          [shoulderX + 20 + f * warp * (i / 3), wy + 2]],
+          1.7, 0x556284, alpha * 0.85);
+      }
+      // Slipped collar + neck stitch showing above it.
+      poly(g, [
+        [shoulderX - 13, shoulderY - 13], [shoulderX + 14, shoulderY - 10],
+        [shoulderX + 16, shoulderY - 2], [shoulderX - 15, shoulderY - 3],
+      ], p.outfitDark, alpha);
+      line(g, [[shoulderX - 13, shoulderY - 13],
+        [shoulderX + 14, shoulderY - 10]], 2.2, 0x46506b, alpha);
+      // Stitch seams across the shirt, glowing with soul stacks.
+      const seamA = alpha * (0.35 + soul * 0.13
+        + 0.08 * Math.sin(t * (5 + soul)));
+      line(g, [[shoulderX - 17, shoulderY + 17],
+        [x + 15 + hem, hipY - 2]], 2.3, 0x8fd8d2, seamA);
+      for (let i = 0; i < 5; i += 1) {
+        const sx = shoulderX - 12 + i * 7;
+        const sy = shoulderY + 20 + i * 5;
+        line(g, [[sx, sy - 4], [sx, sy + 4]], 1.7, p.marking, alpha * 0.8);
+      }
+      // Tied grey-blue hair bundle hanging over the chest, swaying
+      // against his movement (signature silhouette from the ref).
+      const bundleX = shoulderX + f * 3 - hem * 0.7;
+      const bundleTop = shoulderY + 2;
+      const bundleTipY = hipY + 3 + Math.sin(t * 3.1) * 2.5;
+      poly(g, [
+        [bundleX - 6.5, bundleTop], [bundleX + 6.5, bundleTop],
+        [bundleX + 5, bundleTipY - 15], [bundleX, bundleTipY],
+        [bundleX - 5, bundleTipY - 15],
+      ], p.hair, alpha);
+      poly(g, [
+        [bundleX, bundleTop], [bundleX + 6.5, bundleTop],
+        [bundleX + 5, bundleTipY - 15], [bundleX, bundleTipY],
+      ], p.hairShade, alpha * 0.7);
+      line(g, [[bundleX - 3, bundleTop + 7],
+        [bundleX - 2, bundleTipY - 14]], 1.8, p.hairShade, alpha);
+      line(g, [[bundleX + 3, bundleTop + 7],
+        [bundleX + 2, bundleTipY - 14]], 1.8, p.hairLight, alpha * 0.9);
+      g.fillStyle(0x20263a, alpha);
+      g.fillEllipse(bundleX, bundleTop + 2, 17, 8);
+      line(g, [[bundleX - 8, bundleTop + 2], [bundleX + 8, bundleTop + 2]],
+        2, 0x8fd8d2, alpha * 0.8);
+      // Uneven hem band.
+      poly(g, [[x - 19 + hem, hipY + 9], [x + 21 + hem + f * warp, hipY + 13],
+        [x + 20 + hem, hipY + 16], [x - 18 + hem, hipY + 13]],
+        p.outfitDark, alpha);
+    } else if (fighter.characterId === 'kenjaku') {
+      // Reference robe: deep-navy monk robe with wide shoulders,
+      // white inner collar V, and the green gold-trimmed kesa sash
+      // worn diagonally across the torso. Hem sways against motion;
+      // the kesa grid is his instant read at gameplay size.
+      const hem = Math.sin(t * 3.2 + fighter.slot) * 2.6
+        - Math.max(-7, Math.min(7, (fighter.vx || 0) * 0.8));
+      poly(g, [
+        [shoulderX - 28, shoulderY - 6], [shoulderX + 28, shoulderY - 6],
+        [x + 25 + hem, hipY + 14], [x - 25 + hem, hipY + 14],
+      ], p.outfit, alpha);
+      poly(g, [
+        [shoulderX + f * 10, shoulderY - 6], [shoulderX + f * 28, shoulderY - 6],
+        [x + f * 25 + hem, hipY + 14], [x + f * 9 + hem * 0.5, hipY + 14],
+      ], p.outfitShade, alpha * 0.7);
+      // Robe folds.
+      line(g, [[shoulderX - 20, shoulderY + 8], [x - 18 + hem * 0.6, hipY + 11]],
+        2, 0x454e6e, alpha * 0.9);
+      line(g, [[shoulderX + 21, shoulderY + 10], [x + 19 + hem * 0.6, hipY + 11]],
+        2, 0x454e6e, alpha * 0.8);
+      // White inner collar V.
+      poly(g, [
+        [shoulderX - 11, shoulderY - 15], [shoulderX + 12, shoulderY - 15],
+        [shoulderX + f * 2, shoulderY + 8],
+      ], 0xf2eee2, alpha);
+      poly(g, [
+        [shoulderX - 13, shoulderY - 16], [shoulderX - 4, shoulderY - 16],
+        [shoulderX + f * 2, shoulderY + 8], [shoulderX - 8, shoulderY + 2],
+      ], p.outfitShade, alpha);
+      poly(g, [
+        [shoulderX + 14, shoulderY - 16], [shoulderX + 5, shoulderY - 16],
+        [shoulderX + f * 2, shoulderY + 8], [shoulderX + 9, shoulderY + 2],
+      ], p.outfit, alpha);
+      // Green kesa: rectangular front panel with gold border and
+      // gold grid hanging from a diagonal gold shoulder strap
+      // (reference look), knot with tails at the side.
+      const kL = shoulderX - 20 + hem * 0.3;
+      const kR = shoulderX + f * 4 + 20 + hem * 0.3;
+      const kTopY = shoulderY + 14;
+      const kBotY = hipY + 13;
+      const kBotL = x - 22 + hem * 0.6;
+      const kBotR = x + f * 4 + 22 + hem * 0.6;
+      poly(g, [[kL, kTopY], [kR, kTopY], [kBotR, kBotY], [kBotL, kBotY]],
+        0x1f4a38, alpha);
+      poly(g, [[(kL + kR) / 2, kTopY], [kR, kTopY],
+        [kBotR, kBotY], [(kBotL + kBotR) / 2, kBotY]], 0x16382a, alpha * 0.75);
+      line(g, [[kL, kTopY], [kR, kTopY]], 3.6, 0xc9a24d, alpha);
+      line(g, [[kBotL, kBotY], [kBotR, kBotY]], 3.6, 0xc9a24d, alpha);
+      line(g, [[kL, kTopY], [kBotL, kBotY]], 3.6, 0xc9a24d, alpha);
+      line(g, [[kR, kTopY], [kBotR, kBotY]], 3.6, 0xc9a24d, alpha);
+      // Gold grid across the panel.
+      for (const fr of [0.34, 0.67]) {
+        line(g, [[kL + (kBotL - kL) * fr, kTopY + (kBotY - kTopY) * fr],
+          [kR + (kBotR - kR) * fr, kTopY + (kBotY - kTopY) * fr]],
+          2.4, 0xc9a24d, alpha * 0.95);
+        line(g, [[kL + (kR - kL) * fr, kTopY],
+          [kBotL + (kBotR - kBotL) * fr, kBotY]],
+          2.4, 0xc9a24d, alpha * 0.95);
+      }
+      // Diagonal gold strap from the front shoulder to the panel,
+      // with the side knot and ribbon tails.
+      line(g, [[shoulderX + f * 15, shoulderY - 13],
+        [shoulderX + f * 6, kTopY + 2]], 7, 0xc9a24d, alpha);
+      line(g, [[shoulderX + f * 15, shoulderY - 13],
+        [shoulderX + f * 6, kTopY + 2]], 2.4, 0xffe9a8, alpha * 0.9);
+      g.fillStyle(0xc9a24d, alpha);
+      g.fillCircle(shoulderX + f * 19, shoulderY + 8, 4.4);
+      poly(g, [[shoulderX + f * 19, shoulderY + 8],
+        [shoulderX + f * 33, shoulderY + 2],
+        [shoulderX + f * 30, shoulderY + 14]], 0xa8842f, alpha);
+      poly(g, [[shoulderX + f * 19, shoulderY + 8],
+        [shoulderX + f * 31, shoulderY + 16],
+        [shoulderX + f * 24, shoulderY + 20]], 0xc9a24d, alpha);
+      // Hem band.
+      poly(g, [[x - 25 + hem, hipY + 10], [x + 25 + hem, hipY + 10],
+        [x + 25 + hem, hipY + 15], [x - 25 + hem, hipY + 15]],
+        p.outfitDark, alpha);
     } else {
       poly(g, [
         [shoulderX - 18, shoulderY - 6], [shoulderX + 18, shoulderY - 6],
@@ -313,11 +2252,12 @@ export class AnimationController {
         2.6, p.marking, alpha * 0.85);
     }
 
+    const hp = HEAD_PROFILES[fighter.characterId] || HEAD_PROFILES.sukuna;
     poly(g, [
-      [headX - f * 13, headY - 13], [headX + f * 11, headY - 14],
-      [headX + f * 15, headY - 2], [headX + f * 12, headY + 8],
-      [headX + f * 5, headY + 17], [headX - f * 4, headY + 16],
-      [headX - f * 12, headY + 7], [headX - f * 14, headY - 4],
+      [headX - f * 13 * hp.jaw, headY - 13], [headX + f * 11 * hp.jaw, headY - 14],
+      [headX + f * hp.cheek, headY - 2], [headX + f * 12 * hp.jaw, headY + 8],
+      [headX + f * 5 * hp.jaw, headY + hp.chin], [headX - f * 4 * hp.jaw, headY + hp.chin - 1],
+      [headX - f * 12 * hp.jaw, headY + 7], [headX - f * 14 * hp.jaw, headY - 4],
     ], skin, alpha);
     poly(g, [
       [headX - f * 13, headY - 6], [headX - f * 5, headY - 8],
@@ -326,6 +2266,64 @@ export class AnimationController {
     g.fillStyle(flash ? skin : p.skinShade, alpha);
     g.fillEllipse(headX - f * 11, headY + 1, 7, 10);
 
+    if (fighter.characterId === 'jogo') {
+      // Jogo face: spotted skin, cork ear plugs, ONE huge central eye
+      // under an angry brow ridge, wide black-toothed grin. The volcano
+      // cone itself is drawn in #signatureHead; no hair, ever.
+      for (const [sx, sy, sr] of [[-13, 6, 2.8], [-9, 12, 2.2],
+        [14, 8, 2.4], [-15, -4, 2]]) {
+        g.fillStyle(0xa8733f, alpha * 0.85);
+        g.fillCircle(headX + f * sx, headY + sy, sr);
+      }
+      // Ear + dark cork plug on the back side of the head.
+      g.fillStyle(p.skinShade, alpha);
+      g.fillEllipse(headX - f * 16, headY + 2, 9, 13);
+      g.fillStyle(0x3a3f4a, alpha);
+      g.fillRect(headX - f * 21 - 4, headY - 3, 8, 10);
+      line(g, [[headX - f * 24, headY], [headX - f * 18, headY]],
+        1.8, 0x6a7284, alpha);
+      line(g, [[headX - f * 24, headY + 4], [headX - f * 18, headY + 4]],
+        1.8, 0x6a7284, alpha);
+      // Brow ridge slanting down toward the eye (permanent scowl).
+      poly(g, [[headX - f * 14, headY - 12], [headX + f * 16, headY - 9],
+        [headX + f * 15, headY - 3], [headX - f * 12, headY - 6]],
+        0x8a5a34, alpha);
+      const eyeX = headX + f * 4;
+      const eyeY2 = headY + 1;
+      if (hurt) {
+        line(g, [[eyeX - 8, eyeY2 - 6], [eyeX + 8, eyeY2 + 6]],
+          3.4, p.marking, alpha);
+        line(g, [[eyeX - 8, eyeY2 + 6], [eyeX + 8, eyeY2 - 6]],
+          3.4, p.marking, alpha);
+      } else {
+        g.fillStyle(0xfff6e8, alpha);
+        g.fillEllipse(eyeX, eyeY2, 23, 18);
+        g.fillStyle(0x7a2b08, alpha);
+        g.fillCircle(eyeX + f * 2, eyeY2, 7.6);
+        g.fillStyle(p.eye, alpha * (0.8 + 0.2 * Math.sin(t * 7)));
+        g.fillCircle(eyeX + f * 2, eyeY2, 5.2);
+        g.fillStyle(0x1a0d04, alpha);
+        g.fillCircle(eyeX + f * 2.6, eyeY2, 2.5);
+        g.fillStyle(0xffffff, alpha);
+        g.fillCircle(eyeX + f * 4.6, eyeY2 - 2.6, 1.7);
+        line(g, [[eyeX - 11, eyeY2 - 6], [eyeX + 11, eyeY2 - 7]],
+          3.4, p.marking, alpha);
+      }
+      // Black-toothed grin (open snarl while attacking/casting).
+      const snarl = fighter.state === 'attack' || fighter.state === 'skill'
+        || fighter.state === 'victory';
+      const mouthY = headY + 13;
+      poly(g, [[headX - f * 8, mouthY - 3], [headX + f * 16, mouthY - 4],
+        [headX + f * 14, mouthY + (snarl ? 7 : 4)],
+        [headX - f * 5, mouthY + (snarl ? 6 : 3)]],
+        0x2a1408, alpha);
+      for (let i = 0; i < 4; i += 1) {
+        const tx = headX + f * (-4 + i * 6);
+        poly(g, [[tx, mouthY - 2], [tx + f * 3, mouthY + (snarl ? 5 : 3)],
+          [tx + f * 5, mouthY - 2]], 0x17171c, alpha);
+      }
+      return; // volcano cone + smoke drawn by #signatureHead
+    }
     line(g, [[headX + f * 12, headY + 2], [headX + f * 14, headY + 6],
       [headX + f * 11, headY + 7]], 1.8, p.skinShade, alpha);
     if (isSukuna) {
@@ -338,6 +2336,60 @@ export class AnimationController {
     } else if (hurt) {
       g.fillStyle(0x6e3446, alpha);
       g.fillEllipse(headX + f * 7, headY + 12, 8, 6);
+    } else if (fighter.characterId === 'kashimo') {
+      // Manic battle grin: open mouth, teeth showing, wider while
+      // attacking / casting / victorious.
+      const wild = fighter.state === 'attack' || fighter.state === 'skill'
+        || fighter.state === 'victory';
+      poly(g, [[headX + f * 0, headY + 10], [headX + f * 13, headY + 9],
+        [headX + f * 11, headY + (wild ? 16 : 14)],
+        [headX + f * 2, headY + (wild ? 15 : 13.5)]], 0x5e2436, alpha);
+      poly(g, [[headX + f * 2, headY + 10.4], [headX + f * 11.4, headY + 9.8],
+        [headX + f * 10.4, headY + 12.6], [headX + f * 3, headY + 13]],
+        0xffffff, alpha);
+      line(g, [[headX + f * 5.4, headY + 10.4], [headX + f * 5.4, headY + 12.8]],
+        1.3, 0xc9c2b8, alpha);
+      line(g, [[headX + f * 8.4, headY + 10.1], [headX + f * 8.4, headY + 12.6]],
+        1.3, 0xc9c2b8, alpha);
+      // Beast fangs: two long canines over the grin, lower tusks up.
+      const fangK = this._amberParts?.horns || 0;
+      if (fangK > 0.05) {
+        for (const fx of [3.4, 10.6]) {
+          poly(g, [
+            [headX + f * (fx - 1.7), headY + 10],
+            [headX + f * fx, headY + 10 + 8.5 * fangK],
+            [headX + f * (fx + 1.7), headY + 10],
+          ], 0xffffff, alpha * fangK);
+        }
+        poly(g, [
+          [headX + f * 5.6, headY + 15.4],
+          [headX + f * 7.2, headY + 15.4 - 5 * fangK],
+          [headX + f * 8.8, headY + 15.4],
+        ], 0xf2ead8, alpha * fangK);
+      }
+    } else if (fighter.characterId === 'mahito') {
+      // Crooked playful grin, wider while attacking/casting/victory.
+      const wild = fighter.state === 'attack' || fighter.state === 'skill'
+        || fighter.state === 'victory';
+      poly(g, [[headX - f * 1, headY + 11], [headX + f * 13, headY + 9],
+        [headX + f * 11, headY + (wild ? 16 : 14.5)],
+        [headX + f * 2, headY + (wild ? 15 : 14)]], 0x5e3440, alpha);
+      poly(g, [[headX + f * 2, headY + 11.2], [headX + f * 11.4, headY + 10],
+        [headX + f * 10.2, headY + 12.8], [headX + f * 3.4, headY + 13.2]],
+        0xffffff, alpha);
+    } else if (fighter.characterId === 'kenjaku') {
+      // Calm sinister smile — wider when casting / victorious,
+      // never an open shout. A millennium of patience.
+      const pleased = fighter.state === 'skill'
+        || fighter.state === 'victory' || fighter.state === 'attack';
+      g.lineStyle(2.5, 0x7a4250, alpha);
+      g.beginPath();
+      g.arc(headX + f * 5, headY + (pleased ? 8 : 9.5),
+        pleased ? 7.5 : 6, f > 0 ? 0.25 : Math.PI - 2.5,
+        f > 0 ? 2.5 : Math.PI - 0.25, f < 0);
+      g.strokePath();
+      line(g, [[headX + f * 1, headY + 13.5], [headX + f * 9, headY + 13]],
+        1.6, 0xa86a72, alpha * 0.7);
     } else {
       line(g, [[headX + f * 2, headY + 12], [headX + f * 10, headY + 11]],
         2.2, 0x8a4a56, alpha);
@@ -351,20 +2403,43 @@ export class AnimationController {
         2.6, p.marking, alpha);
     } else {
       g.fillStyle(0xffffff, alpha);
-      g.fillEllipse(headX + f * 7, eyeY, 10, 7);
+      g.fillEllipse(headX + f * 7, eyeY, 10,
+        fighter.characterId === 'kenjaku' ? 4.6 : 7);
+      if (fighter.characterId === 'kenjaku') {
+        // Heavy smiling eyelid over a slit eye.
+        g.lineStyle(2.6, p.marking, alpha);
+        g.beginPath();
+        g.arc(headX + f * 7, eyeY + 1.5, 5.6,
+          f > 0 ? Math.PI + 0.35 : -0.35,
+          f > 0 ? Math.PI * 2 - 0.35 : Math.PI + 0.35, f < 0);
+        g.strokePath();
+      }
       g.fillStyle(p.eye, alpha);
-      g.fillCircle(headX + f * 8, eyeY, 3.4);
+      g.fillCircle(headX + f * 8, eyeY, (HEAD_PROFILES[fighter.characterId] || HEAD_PROFILES.sukuna).eye);
       g.fillStyle(0x10131f, alpha);
       g.fillCircle(headX + f * 8.4, eyeY, 1.7);
       g.fillStyle(0xffffff, alpha);
       g.fillCircle(headX + f * 9.4, eyeY - 1.4, 1.1);
-      if (!isSukuna) {
+      if (fighter.characterId === 'gojo') {
         g.fillStyle(0x7fd0ff, alpha * (0.35 + 0.2 * Math.sin(t * 6)));
         g.fillCircle(headX + f * 8, eyeY, 5.6);
       }
+      if (fighter.characterId === 'yuta') {
+        // Tired dark circles under the eyes — his signature look.
+        g.lineStyle(2, 0x8a7a72, alpha * 0.75);
+        g.beginPath();
+        g.arc(headX + f * 7, eyeY + 3.4, 5.4, 0.25, Math.PI - 0.25, false);
+        g.strokePath();
+        g.beginPath();
+        g.arc(headX - f * 3, eyeY + 3.2, 4.2, 0.25, Math.PI - 0.25, false);
+        g.strokePath();
+      }
       line(g, [[headX + f * 2, eyeY - 3.4], [headX + f * 12, eyeY - 3]],
         2.6, p.marking, alpha);
-      g.fillStyle(p.eye, alpha * 0.85);
+      // Mahito's far eye is amber (heterochromia); everyone else
+      // keeps their palette eye colour on both sides.
+      g.fillStyle(fighter.characterId === 'mahito' ? 0xc99a3c : p.eye,
+        alpha * 0.95);
       g.fillCircle(headX - f * 3, eyeY, 2.2);
       line(g, [[headX - f * 6, eyeY - 3.2], [headX - f * 0.5, eyeY - 3.4]],
         2.2, p.marking, alpha * 0.8);
@@ -372,12 +2447,60 @@ export class AnimationController {
     if (isSukuna) {
       line(g, [[headX + f * 1, eyeY - 8], [headX + f * 12, eyeY - 6]],
         3.2, 0x8a4a5e, alpha);
+    } else if (fighter.characterId === 'yuta') {
+      // Straight dark brows, slightly worried tilt.
+      line(g, [[headX + f * 1, eyeY - 9], [headX + f * 12, eyeY - 7]],
+        2.8, 0x1e2a33, alpha);
+      line(g, [[headX - f * 6, eyeY - 8], [headX - f * 0.5, eyeY - 8.6]],
+        2.4, 0x1e2a33, alpha * 0.85);
+    } else if (fighter.characterId === 'mahito') {
+      // Grey-blue brows, one raised higher — amused, not angry.
+      line(g, [[headX + f * 1, eyeY - 9.5], [headX + f * 12, eyeY - 7.5]],
+        2.8, 0x718ca3, alpha);
+      line(g, [[headX - f * 6.5, eyeY - 7], [headX - f * 0.5, eyeY - 8.6]],
+        2.4, 0x718ca3, alpha * 0.9);
+    } else if (fighter.characterId === 'kashimo') {
+      // Teal brows angled down toward the nose — permanent battle scowl.
+      line(g, [[headX + f * 0.5, eyeY - 6.5], [headX + f * 12.5, eyeY - 10]],
+        3, 0x2e7a6b, alpha);
+      line(g, [[headX - f * 6.5, eyeY - 9.5], [headX - f * 0.5, eyeY - 7]],
+        2.6, 0x2e7a6b, alpha * 0.9);
+    } else if (fighter.characterId === 'kenjaku') {
+      // Thin arched black brows, raised in mild amusement.
+      g.lineStyle(2.6, 0x14161f, alpha);
+      g.beginPath();
+      g.arc(headX + f * 6.5, eyeY - 4.5, 6.4,
+        f > 0 ? Math.PI + 0.5 : -0.5,
+        f > 0 ? Math.PI * 2 - 0.5 : Math.PI + 0.5, f < 0);
+      g.strokePath();
+      line(g, [[headX - f * 6.5, eyeY - 8], [headX - f * 0.5, eyeY - 9]],
+        2.3, 0x14161f, alpha * 0.9);
     } else {
       line(g, [[headX + f * 1, eyeY - 8], [headX + f * 12, eyeY - 7]],
         2.8, 0xdfe6f5, alpha);
     }
 
     if (isSukuna) this.#sukunaMarkings(g, p, headX, headY, alpha, f);
+    if (fighter.characterId === 'kashimo' && this._amber > 0.05) {
+      // Beast markings: amber stripes raking the cheeks and brow,
+      // glowing beast eye with a slit pupil.
+      const mk = this._amber;
+      for (let i = 0; i < 3; i += 1) {
+        line(g, [[headX - f * (2 + i * 3.4), headY + 3 + i * 3.6],
+          [headX + f * (9 - i * 1.6), headY + 6.4 + i * 3.6]],
+          2.6, 0xd98a1f, alpha * 0.85 * mk);
+      }
+      line(g, [[headX + f * 1, headY - 12.5], [headX + f * 12, headY - 14]],
+        3, 0xd98a1f, alpha * 0.8 * mk);
+      if (!hurt) {
+        g.fillStyle(0xffe14d, alpha * (0.5 + 0.25 * Math.sin(t * 15)) * mk);
+        g.fillCircle(headX + f * 8, eyeY, 5.6);
+        g.fillStyle(0x2a1a04, alpha * mk);
+        g.fillEllipse(headX + f * 8.4, eyeY, 2.2, 6.4);
+        g.fillStyle(0xffffff, alpha * mk);
+        g.fillCircle(headX + f * 9.6, eyeY - 1.6, 1.2);
+      }
+    }
     this.#hair(g, fighter, p, headX, headY, alpha, t);
   }
 
@@ -409,6 +2532,190 @@ export class AnimationController {
       + (fighter.state === 'hitstun' || fighter.state === 'launched' ? -f * 4 : 0)
       + (fighter.state === 'dash' ? -f * 6 : 0);
     const lift = fighter.grounded === false ? -3 : 0;
+    if (fighter.characterId === 'kashimo') {
+      // Mint hair swept BACK off the forehead (never Gojo's white
+      // spikes, never Yuta's droop), side locks, twin buns drawn in
+      // #signatureHead. Mythical Beast form: the hair becomes an
+      // electric mane — longer, standing on end, amber-lit tips.
+      const maneK = this._amberParts?.mane || 0;
+      const rise = -13 * maneK;
+      poly(g, [
+        [headX - 16, headY - 4], [headX - 14, headY - 18 + rise],
+        [headX - 5, headY - 23 + rise], [headX + 6, headY - 22 + rise],
+        [headX + 14, headY - 16 + rise], [headX + 16, headY - 3],
+        [headX + 9, headY - 10], [headX, headY - 12], [headX - 9, headY - 10],
+      ], p.hairShade, alpha);
+      const locks = [
+        [-13, -18, -14, 7], [-7, -11, -20, 7], [0, -2, -22, 7],
+        [7, 10, -19, 7], [13, 18, -12, 6],
+      ];
+      locks.forEach(([bx, tx, ty, w], i) => {
+        const tipX = headX + tx * f * (1 + maneK * 0.55) + sway * 0.8;
+        const tipY = headY + ty * (1 + maneK * 0.8) + rise + lift;
+        const baseX = headX + bx * f;
+        poly(g, [
+          [baseX - w / 2 - maneK * 2, headY - 11], [tipX, tipY],
+          [baseX + w / 2 + maneK * 2, headY - 11], [baseX, headY - 16],
+        ], i % 2 ? p.hairShade : p.hair, alpha);
+        line(g, [[baseX, headY - 13], [tipX, tipY + 2]],
+          1.6, p.hairLight, alpha * 0.85);
+        if (maneK > 0.05) {
+          // Amber electric tip on every mane spike.
+          poly(g, [
+            [tipX - f * 3.4 * maneK, tipY + 9 * maneK],
+            [tipX, tipY - 3 * maneK],
+            [tipX + f * 3.4 * maneK, tipY + 9 * maneK],
+          ], 0xffb03c, alpha * 0.9 * maneK);
+          line(g, [[tipX, tipY - 3 * maneK],
+            [tipX + f * 7 * maneK, tipY - 11 * maneK]],
+            1.8, 0xffe14d, alpha * 0.85 * maneK);
+        }
+      });
+      // Side locks framing the ears, swept back.
+      poly(g, [[headX - f * 15, headY - 10], [headX - f * 9, headY - 12],
+        [headX - f * 13 + sway * 0.5, headY + 10]], p.hair, alpha);
+      poly(g, [[headX + f * 13, headY - 12], [headX + f * 16, headY - 6],
+        [headX + f * 12 + sway * 0.5, headY + 2]], p.hair, alpha);
+      return;
+    }
+    if (fighter.characterId === 'mahito') {
+      // Grey-blue LONG hair: crown cap, uneven fringe, and two long
+      // locks falling past the shoulders to the waist (the tied
+      // chest bundle is drawn with the torso). Locks sway and lag
+      // behind movement; soul stacks make the tips curl outward.
+      const soul = (fighter.buffs?.statuses || [])
+        .find((st) => st.statusId === 'soul-form')?.stackCount || 0;
+      poly(g, [
+        [headX - 16, headY - 5], [headX - 13, headY - 17],
+        [headX - 4, headY - 21], [headX + 6, headY - 20],
+        [headX + 14, headY - 15], [headX + 16, headY - 4],
+        [headX + 10, headY - 10], [headX, headY - 12],
+        [headX - 10, headY - 10],
+      ], p.hairShade, alpha);
+      // Long back lock down to the waist.
+      const backSway = sway * 1.5 - f * soul * 1.6;
+      poly(g, [
+        [headX - f * 15, headY - 12], [headX - f * 6, headY - 14],
+        [headX - f * 8 + backSway, headY + 62],
+        [headX - f * 14 + backSway, headY + 78],
+        [headX - f * 19 + backSway, headY + 58],
+      ], p.hairShade, alpha);
+      line(g, [[headX - f * 12, headY - 8],
+        [headX - f * 13 + backSway, headY + 64]],
+        1.8, p.hair, alpha * 0.9);
+      // Long front-side lock past the shoulder.
+      const frontSway = sway * 1.2 + f * soul * 1.2;
+      poly(g, [
+        [headX + f * 12, headY - 13], [headX + f * 17, headY - 6],
+        [headX + f * 16 + frontSway, headY + 48],
+        [headX + f * 11 + frontSway, headY + 60],
+        [headX + f * 9, headY + 20],
+      ], p.hair, alpha);
+      line(g, [[headX + f * 14, headY - 8],
+        [headX + f * 13 + frontSway, headY + 50]],
+        1.7, p.hairLight, alpha * 0.9);
+      // Uneven fringe locks over the forehead.
+      const fringe = [
+        [-12, -15, 1, 7], [-7, -9, -2, 7], [-2, -3, 2, 7],
+        [3, 4, -2, 7], [8, 11, 1, 7], [12, 15, -3, 6],
+      ];
+      fringe.forEach(([bx, tx, ty, w], i) => {
+        const tipX = headX + tx * f + sway * 0.7;
+        const tipY = headY + ty + lift;
+        const baseX = headX + bx * f;
+        poly(g, [
+          [baseX - w / 2, headY - 14], [tipX, tipY],
+          [baseX + w / 2, headY - 14], [baseX, headY - 18],
+        ], i % 2 ? p.hairShade : p.hair, alpha);
+        line(g, [[baseX, headY - 15], [tipX, tipY - 2]],
+          1.5, p.hairLight, alpha * 0.8);
+      });
+      return;
+    }
+    if (fighter.characterId === 'kenjaku') {
+      // Black LONG hair pulled back off the forehead (centre part,
+      // stitch line fully exposed), half topknot drawn in
+      // #signatureHead, long mass falling behind the shoulders to
+      // the waist. Sways and lags like cloth, never spikes.
+      poly(g, [
+        [headX - 16, headY - 5], [headX - 13, headY - 17],
+        [headX - 4, headY - 21], [headX + 6, headY - 20],
+        [headX + 14, headY - 15], [headX + 16, headY - 4],
+        [headX + 11, headY - 11], [headX, headY - 13],
+        [headX - 11, headY - 11],
+      ], p.hairShade, alpha);
+      // Long back mass to the waist.
+      const backSway = sway * 1.6;
+      poly(g, [
+        [headX - f * 15, headY - 13], [headX - f * 5, headY - 15],
+        [headX - f * 7 + backSway, headY + 66],
+        [headX - f * 13 + backSway, headY + 84],
+        [headX - f * 20 + backSway, headY + 62],
+        [headX - f * 18, headY + 8],
+      ], p.hairShade, alpha);
+      line(g, [[headX - f * 12, headY - 8],
+        [headX - f * 13 + backSway, headY + 70]],
+        1.9, p.hairLight, alpha * 0.85);
+      line(g, [[headX - f * 8, headY - 10],
+        [headX - f * 9 + backSway, headY + 58]],
+        1.6, p.hair, alpha * 0.9);
+      // Front side lock past the shoulder.
+      const frontSway = sway * 1.25;
+      poly(g, [
+        [headX + f * 12, headY - 14], [headX + f * 16, headY - 7],
+        [headX + f * 15 + frontSway, headY + 34],
+        [headX + f * 11 + frontSway, headY + 44],
+        [headX + f * 10, headY + 14],
+      ], p.hair, alpha);
+      line(g, [[headX + f * 13.5, headY - 9],
+        [headX + f * 12.5 + frontSway, headY + 36]],
+        1.7, p.hairLight, alpha * 0.85);
+      // Swept-back crown strands from the centre part.
+      for (const [bx, tx] of [[-11, -15], [-6, -11], [0, -2],
+        [5, 7], [10, 14]]) {
+        const baseX = headX + bx * f;
+        const tipX = headX + tx * f + sway * 0.6;
+        poly(g, [
+          [baseX - 3.4, headY - 13], [tipX, headY - 20 + lift],
+          [baseX + 3.4, headY - 13], [baseX, headY - 16],
+        ], p.hair, alpha);
+        line(g, [[baseX, headY - 14], [tipX, headY - 19 + lift]],
+          1.5, p.hairLight, alpha * 0.8);
+      }
+      line(g, [[headX, headY - 20], [headX, headY - 13]],
+        2, p.hairLight, alpha * 0.7);
+      return;
+    }
+    if (fighter.characterId === 'yuta') {
+      // Yuta: messy black hair falling DOWN over the forehead and ears,
+      // uneven fringe, longer side locks — the opposite of Gojo's spikes.
+      const locks = [
+        // [baseX, tipX, tipY, width] drooping locks, back layer first
+        [-14, -19, 12, 8], [-10, -14, 16, 8], [12, 17, 10, 7], [15, 20, 4, 7],
+        [-12, -15, 2, 7], [-7, -9, -2, 7], [-2, -3, 1, 7], [3, 4, -3, 7],
+        [8, 11, 0, 7], [12, 15, -4, 6],
+      ];
+      // Crown cap so no scalp shows between locks.
+      poly(g, [
+        [headX - 16, headY - 6], [headX - 13, headY - 17], [headX - 4, headY - 21],
+        [headX + 6, headY - 20], [headX + 14, headY - 15], [headX + 16, headY - 5],
+        [headX + 10, headY - 10], [headX, headY - 12], [headX - 10, headY - 10],
+      ], p.hairShade, alpha);
+      locks.forEach(([bx, tx, ty, w], i) => {
+        const tipX = headX + tx * f + sway * 0.7;
+        const tipY = headY + ty + lift;
+        const baseX = headX + bx * f;
+        poly(g, [
+          [baseX - w / 2, headY - 14], [tipX, tipY],
+          [baseX + w / 2, headY - 14], [baseX, headY - 18],
+        ], i < 4 ? p.hairShade : p.hair, alpha);
+        if (i >= 4) {
+          line(g, [[baseX, headY - 15], [tipX, tipY - 2]],
+            1.6, p.hairLight, alpha * 0.8);
+        }
+      });
+      return;
+    }
     // Individual strand spikes: [baseX, baseY, tipX, tipY, width]
     const strands = isSukuna ? [
       // back layer (darker)
@@ -481,14 +2788,219 @@ export class AnimationController {
       13, 9, isSukuna ? p.skin : p.outfit, alpha);
     g.fillStyle(p.skin, alpha);
     g.fillCircle(x + dir * 62, groundY - 7, 7);
+    if (fighter.characterId === 'yuta') {
+      // His katana rests on the ground beside the outstretched hand.
+      line(g, [[x + dir * 56, groundY - 5], [x + dir * 128, groundY - 2]],
+        4.2, 0xeaf6ff, alpha);
+      line(g, [[x + dir * 62, groundY - 3.4], [x + dir * 120, groundY - 1.2]],
+        1.6, 0x8fc8ee, alpha);
+      g.fillStyle(0xc9a24d, alpha);
+      g.fillEllipse(x + dir * 54, groundY - 5, 7, 11);
+      line(g, [[x + dir * 38, groundY - 6], [x + dir * 52, groundY - 5]],
+        6, 0x24304a, alpha);
+    }
+    if (fighter.characterId === 'mahito') {
+      // Hair bundle spilled on the ground, stitch seam across the
+      // shirt, one extra arm gone limp beside him.
+      poly(g, [
+        [x + dir * 18, groundY - 18], [x + dir * 42, groundY - 12],
+        [x + dir * 58, groundY - 4], [x + dir * 34, groundY - 3],
+        [x + dir * 16, groundY - 8],
+      ], p.hair, alpha);
+      g.fillStyle(0x20263a, alpha);
+      g.fillEllipse(x + dir * 24, groundY - 14, 13, 7);
+      line(g, [[x - dir * 14, groundY - 24], [x + dir * 24, groundY - 12]],
+        2.3, 0x8fd8d2, alpha * 0.55);
+      segment(g, x - dir * 4, groundY - 24, x - dir * 44, groundY - 10,
+        11, 8, p.skinShade, alpha);
+      g.fillStyle(p.skin, alpha);
+      g.fillEllipse(x - dir * 48, groundY - 8, 15, 11);
+      for (let i = -1; i <= 1; i += 1) {
+        line(g, [[x - dir * 52, groundY - 8 + i * 3],
+          [x - dir * 64, groundY - 6 + i * 5]], 2.8, p.skin, alpha);
+      }
+    }
+    if (fighter.characterId === 'kashimo') {
+      // His staff lies on the ground beside the outstretched hand,
+      // tip orb dimming with a fading arc.
+      line(g, [[x + dir * 30, groundY - 4], [x + dir * 138, groundY - 2]],
+        5.6, 0xb8321e, alpha);
+      line(g, [[x + dir * 34, groundY - 5.6], [x + dir * 132, groundY - 3.6]],
+        1.8, 0xe86a4a, alpha * 0.9);
+      line(g, [[x + dir * 112, groundY - 6], [x + dir * 112, groundY + 1]],
+        5, 0x2a2320, alpha);
+      g.fillStyle(0xd9a83c, alpha);
+      g.fillCircle(x + dir * 140, groundY - 3, 6);
+      g.fillStyle(0xffe14d, alpha * (0.35 + 0.2 * Math.sin(t * 6)));
+      g.fillCircle(x + dir * 140, groundY - 3, 3);
+      g.fillStyle(0xd9a83c, alpha);
+      g.fillCircle(x + dir * 28, groundY - 4, 4.6);
+      // Beast form down: plated tail sprawled behind him, amber
+      // shell still on the torso, mane pooled under the shoulders.
+      if (this._amber > 0.05) {
+        const tl = this._amberParts.tail;
+        let px = x - dir * 18;
+        let py = groundY - 16;
+        for (let i = 1; i <= 6; i += 1) {
+          const k = i / 6;
+          const nx = x - dir * (18 + 104 * tl * k);
+          const ny = groundY - 16 + Math.sin(k * 2.6) * 7 * tl + k * 9;
+          segment(g, px, py, nx, ny, (14 - k * 8) * tl + 2,
+            (12 - k * 8) * tl + 2, i % 2 ? 0xd98a1f : 0xb96f14,
+            alpha * tl);
+          line(g, [[px, py - 5 * tl], [nx, ny - 4 * tl]],
+            2, 0xffe14d, alpha * 0.65 * tl);
+          px = nx; py = ny;
+        }
+        line(g, [[px, py], [px - dir * 18 * tl, py - 10 * tl]],
+          2.6, 0xffe14d, alpha * 0.8 * tl);
+        const sh = this._amberParts.shell;
+        poly(g, [
+          [x - dir * 14, groundY - 27], [x + dir * 30, groundY - 29],
+          [x + dir * 36, groundY - 12], [x - dir * 10, groundY - 9],
+        ], 0xd98a1f, alpha * 0.9 * sh);
+        line(g, [[x - dir * 8, groundY - 24], [x + dir * 28, groundY - 15]],
+          2.4, 0xffe14d, alpha * 0.7 * sh);
+        poly(g, [
+          [x + dir * 8, groundY - 30], [x + dir * 44, groundY - 22],
+          [x + dir * 58, groundY - 4], [x + dir * 24, groundY - 3],
+          [x + dir * 6, groundY - 12],
+        ], p.hairShade, alpha * 0.85 * this._amberParts.mane);
+      }
+    }
     const headX = x + dir * 52;
     const headY = groundY - 24;
     g.fillStyle(p.skin, alpha);
     g.fillEllipse(headX, headY, 30, 26);
+    if (fighter.characterId === 'jogo') {
+      // Volcano cone tipped sideways, crater dimming, thin smoke wisp,
+      // single eye shut, black teeth bared.
+      poly(g, [[headX - dir * 4, headY - 14], [headX + dir * 30, headY - 26],
+        [headX + dir * 44, headY - 12], [headX + dir * 18, headY + 2]],
+        0x54382a, alpha);
+      g.fillStyle(0xff8a2a, alpha * (0.4 + 0.2 * Math.sin(t * 5)));
+      g.fillEllipse(headX + dir * 38, headY - 19, 13, 7);
+      for (let i = 0; i < 3; i += 1) {
+        const phase = (t * 0.3 + i / 3) % 1;
+        g.fillStyle(0x4a4250, alpha * 0.4 * (1 - phase));
+        g.fillCircle(headX + dir * 40 - dir * phase * 10,
+          headY - 28 - phase * 30, 6 + phase * 8);
+      }
+      line(g, [[headX - dir * 2, headY - 4], [headX + dir * 12, headY - 5]],
+        3.2, p.marking, alpha);
+      for (let i = 0; i < 3; i += 1) {
+        const tx = headX + dir * (2 + i * 6);
+        poly(g, [[tx, headY + 6], [tx + dir * 3, headY + 12],
+          [tx + dir * 5, headY + 6]], 0x17171c, alpha);
+      }
+      g.fillStyle(0x3a3f4a, alpha);
+      g.fillRect(headX - dir * 14 - 4, headY - 2, 8, 10);
+      return;
+    }
+    if (fighter.characterId === 'mahito') {
+      // Long hair pooled horizontally on the ground, stitch seam
+      // across the face, heterochromatic eyes shut in a grin.
+      poly(g, [
+        [headX - dir * 12, headY - 13], [headX + dir * 30, headY - 16],
+        [headX + dir * 58, headY - 2], [headX + dir * 34, headY + 7],
+        [headX - dir * 8, headY + 8],
+      ], p.hair, alpha);
+      poly(g, [
+        [headX - dir * 4, headY - 15], [headX + dir * 34, headY - 13],
+        [headX + dir * 52, headY - 3], [headX + dir * 20, headY + 2],
+      ], p.hairShade, alpha * 0.75);
+      line(g, [[headX - dir * 6, headY + 2], [headX + dir * 16, headY + 5]],
+        2.4, p.marking, alpha * 0.95);
+      for (let i = -1; i <= 2; i += 1) {
+        line(g, [[headX + dir * i * 6, headY - 1],
+          [headX + dir * i * 6, headY + 8]], 1.8, p.marking, alpha * 0.9);
+      }
+      line(g, [[headX + dir * 1, headY - 5], [headX + dir * 10, headY - 5]],
+        2.6, p.marking, alpha);
+      g.fillStyle(0xc99a3c, alpha);
+      g.fillCircle(headX - dir * 4, headY - 5, 2);
+      line(g, [[headX + dir * 2, headY + 11], [headX + dir * 12, headY + 9]],
+        2.4, 0x5e3440, alpha);
+      return;
+    }
+    if (fighter.characterId === 'kenjaku') {
+      // Robe and kesa spread on the ground, long hair pooled,
+      // topknot loosened, stitch line across the forehead, one
+      // spirit wisp still drifting off him.
+      poly(g, [
+        [x - dir * 30, groundY - 24], [x + dir * 26, groundY - 27],
+        [x + dir * 38, groundY - 5], [x - dir * 26, groundY - 3],
+      ], 0x1f4a38, alpha * 0.95);
+      line(g, [[x - dir * 28, groundY - 23], [x + dir * 34, groundY - 6]],
+        3, 0xc9a24d, alpha);
+      line(g, [[x - dir * 12, groundY - 25], [x + dir * 16, groundY - 5]],
+        2.4, 0xc9a24d, alpha * 0.9);
+      poly(g, [
+        [headX - dir * 14, headY - 13], [headX + dir * 34, headY - 15],
+        [headX + dir * 62, headY - 2], [headX + dir * 36, headY + 8],
+        [headX - dir * 10, headY + 8],
+      ], p.hair, alpha);
+      poly(g, [
+        [headX - dir * 4, headY - 15], [headX + dir * 36, headY - 12],
+        [headX + dir * 54, headY - 2], [headX + dir * 20, headY + 3],
+      ], p.hairShade, alpha * 0.8);
+      g.fillStyle(p.hair, alpha);
+      g.fillEllipse(headX + dir * 30, headY - 13, 17, 12);
+      line(g, [[headX - dir * 8, headY - 8], [headX + dir * 14, headY - 10]],
+        2.6, 0x6e5a6e, alpha);
+      for (let i = -1; i <= 2; i += 1) {
+        line(g, [[headX + dir * i * 6, headY - 13],
+          [headX + dir * i * 6, headY - 5]], 1.8, 0x6e5a6e, alpha);
+      }
+      line(g, [[headX + dir * 1, headY - 1], [headX + dir * 10, headY - 2]],
+        2.6, p.marking, alpha);
+      line(g, [[headX + dir * 2, headY + 9], [headX + dir * 11, headY + 7]],
+        2.3, 0x7a4250, alpha);
+      const wispPhase = (t * 0.4) % 1;
+      g.fillStyle(0x2a1c4a, alpha * 0.65 * (1 - wispPhase));
+      g.fillEllipse(x - dir * 20, groundY - 44 - wispPhase * 52,
+        30, 36);
+      g.fillStyle(0xc792ff, alpha * 0.8 * (1 - wispPhase));
+      g.fillCircle(x - dir * 16, groundY - 50 - wispPhase * 52, 3.2);
+      if (fighter.state === 'ko') {
+        const wisp = 0.35 + 0.2 * Math.sin(t * 3);
+        g.fillStyle(0xffffff, wisp * alpha);
+        g.fillEllipse(headX, headY - 44 - Math.sin(t * 2) * 4, 16, 22);
+      }
+      return;
+    }
     if (isSukuna) this.#sukunaMarkings(g, p, headX, headY, alpha, dir);
     line(g, [[headX + dir * 2, headY - 1], [headX + dir * 11, headY - 1]],
       2.6, p.marking, alpha);
     this.#hair(g, { ...fighter, facing: dir }, p, headX, headY - 2, alpha, t);
+    if (fighter.characterId === 'kashimo') {
+      // Twin buns splayed on the ground beside his head; in beast
+      // form the amber horns stay grown, tips sparking weakly.
+      g.fillStyle(p.hair, alpha);
+      g.fillEllipse(headX - dir * 8, headY - 16, 16, 13);
+      g.fillEllipse(headX + dir * 14, headY - 18, 15, 12);
+      g.fillStyle(0xffe14d, alpha);
+      g.fillCircle(headX - dir * 8, headY - 8, 2.6);
+      g.fillCircle(headX + dir * 14, headY - 10, 2.6);
+      const hornK = this._amberParts?.horns || 0;
+      if (hornK > 0.05) {
+        for (const [hx, hy, s] of [
+          [headX - dir * 8, headY - 20, -1],
+          [headX + dir * 14, headY - 22, 1],
+        ]) {
+          poly(g, [
+            [hx - 5 * hornK, hy + 3],
+            [hx + dir * s * 12 * hornK, hy - 14 * hornK],
+            [hx + dir * s * 20 * hornK, hy - 26 * hornK],
+            [hx + dir * s * 8 * hornK, hy - 8 * hornK],
+            [hx + 5 * hornK, hy + 3],
+          ], 0xd98a1f, alpha * hornK);
+          line(g, [[hx + dir * s * 20 * hornK, hy - 26 * hornK],
+            [hx + dir * s * 29 * hornK, hy - 32 * hornK]],
+            2, 0x9fe8ff, alpha * 0.7 * hornK);
+        }
+      }
+    }
     if (fighter.state === 'ko') {
       const wisp = 0.35 + 0.2 * Math.sin(t * 3);
       g.fillStyle(0xffffff, wisp * alpha);
@@ -496,9 +3008,611 @@ export class AnimationController {
     }
   }
 
+  // Yuta's dedicated katana move set. Every state has its own sword
+  // language (iaido draw, diagonal chop, lunge thrust, rising moon
+  // slash) with anticipation / strike / recovery keyframes — no Yuji
+  // boxing poses, no shared skeleton timing. blade = degrees,
+  // 0 forward, -90 up, 90 down, 180 pointing back.
+  #yutaPose(fighter, t) {
+    const { state, stateTick } = fighter;
+    const sway = Math.sin(t * 3.4 + fighter.slot * 1.7);
+    const idle = {
+      frontHand: [20, 30 + sway * 2], backHand: [-15, 25 - sway * 1.5],
+      frontFoot: [24, 0], backFoot: [-27, 0], blade: 64 + sway * 3,
+    }; // single-hand low guard, blade tip down-forward, staggered stance
+    switch (state) {
+      case 'run': {
+        const swing = Math.sin(t * 12.4);
+        return { // blade trails behind while running, free arm pumps
+          frontHand: [6, 26], backHand: [-8 - swing * 16, 18],
+          frontFoot: [swing * 34, -Math.max(0, Math.cos(t * 12.4)) * 14],
+          backFoot: [-swing * 34, -Math.max(0, -Math.cos(t * 12.4)) * 14],
+          blade: 148,
+        };
+      }
+      case 'jump':
+        return { // blade cocked back over the shoulder, knees tucked unevenly
+          frontHand: [-4, -34], backHand: [-26, 8],
+          frontFoot: [26, -24], backFoot: [-14, -44], blade: -128,
+        };
+      case 'dash':
+        return { // iaido crouch: hand on the grip at the hip, blade sheathed-back
+          frontHand: [0, 27], backHand: [-30, 14],
+          frontFoot: [32, -3], backFoot: [-40, -10], blade: 172,
+        };
+      case 'guard':
+      case 'blockstun': {
+        const recoil = state === 'blockstun' ? Math.max(0, 1 - stateTick / 12) : 0;
+        return { // vertical blade parry in front of the face, free palm braced behind it
+          frontHand: [30 - recoil * 8, 8], backHand: [20 - recoil * 6, 22],
+          frontFoot: [22, 0], backFoot: [-28, 0], blade: -88 + recoil * 22,
+        };
+      }
+      case 'hitstun':
+      case 'launched':
+        return { // sword arm flung back, free hand clutches his chest
+          frontHand: [-28, -22], backHand: [4, 2],
+          frontFoot: [16, -8], backFoot: [-24, -18], blade: -152,
+        };
+      case 'victory':
+        return { // sheathing the katana, free hand behind his head, shy sway
+          frontHand: [8, 29], backHand: [-8, -36 + sway * 2],
+          frontFoot: [22, 0], backFoot: [-25, 0], blade: 154,
+        };
+      case 'attack': {
+        const attack = ATTACKS[fighter.attackId];
+        if (!attack) return idle;
+        const wind = Math.min(1, stateTick / Math.max(1, attack.startup));
+        const strike = stateTick >= attack.startup
+          ? Math.min(1, (stateTick - attack.startup + 1) / 3) : 0;
+        const rec = stateTick > attack.startup + attack.active
+          ? Math.min(1, (stateTick - attack.startup - attack.active)
+            / Math.max(1, attack.recovery)) : 0;
+        // keyframes: [frontHand, backHand, frontFoot, backFoot, blade]
+        const KEYS = {
+          // 1: iaido draw — grip at hip, blade flashes out horizontal
+          ground1: [[-14, 25], [-24, 16], [20, 0], [-28, 0], 176,
+            [66, -4], [-30, 22], [36, 0], [-30, 0], -6,
+            [42, 16], [-18, 24], [28, 0], [-27, 0], 38],
+          // 2: two-hand overhead diagonal chop, high-back to low-front
+          ground2: [[-18, -54], [-30, -40], [22, 0], [-29, 0], -126,
+            [64, 32], [46, 18], [38, 0], [-30, 0], 44,
+            [36, 30], [14, 26], [28, 0], [-27, 0], 70],
+          // 3: deep lunge thrust, blade level, free arm counterbalances back
+          ground3: [[-2, 10], [-16, 20], [18, 0], [-26, 0], -4,
+            [88, -5], [-38, 14], [50, 0], [-42, 0], -1,
+            [48, 8], [-20, 22], [32, 0], [-30, 0], 26],
+          // 4: spinning rising moon slash, crouch low then blade sweeps up
+          ground4: [[-26, 38], [-34, 24], [18, 0], [-30, 0], 134,
+            [54, -60], [28, -44], [28, -16], [-26, 0], -74,
+            [30, -30], [6, 10], [25, 0], [-26, 0], -38],
+          // air1: downward diagonal chop in the air
+          air1: [[-14, -48], [-26, -34], [22, -20], [-16, -38], -118,
+            [62, 34], [42, 20], [30, -14], [-20, -30], 48,
+            [36, 28], [12, 22], [24, -18], [-18, -34], 72],
+          // air2: rising crescent, blade under then up past the shoulder
+          air2: [[-20, 34], [-30, 22], [20, -22], [-18, -36], 128,
+            [50, -58], [24, -42], [28, -30], [-22, -18], -70,
+            [28, -34], [4, 6], [24, -24], [-18, -34], -34],
+          // dash attack: low iaido slash while sliding in
+          dashAttack: [[-12, 27], [-26, 16], [30, -3], [-38, -9], 174,
+            [70, 10], [-34, 24], [44, 0], [-36, 0], 12,
+            [44, 22], [-20, 26], [32, 0], [-30, 0], 52],
+        };
+        const k = KEYS[fighter.attackId] || KEYS.ground1;
+        const frame = (i) => ({
+          frontHand: k[i], backHand: k[i + 1], frontFoot: k[i + 2],
+          backFoot: k[i + 3], blade: k[i + 4],
+        });
+        const lerpPt = (a, b, m) => [a[0] + (b[0] - a[0]) * m, a[1] + (b[1] - a[1]) * m];
+        const lerpPose = (a, b, m) => ({
+          frontHand: lerpPt(a.frontHand, b.frontHand, m),
+          backHand: lerpPt(a.backHand, b.backHand, m),
+          frontFoot: lerpPt(a.frontFoot, b.frontFoot, m),
+          backFoot: lerpPt(a.backFoot, b.backFoot, m),
+          blade: a.blade + (b.blade - a.blade) * m,
+        });
+        // anticipation eases from idle into the windup key, strike snaps,
+        // recovery settles into the follow-through key.
+        const windPose = lerpPose(idle, frame(0), wind);
+        const strikePose = lerpPose(windPose, frame(5), strike * strike * (3 - 2 * strike));
+        return lerpPose(strikePose, frame(10), rec);
+      }
+      default:
+        return idle;
+    }
+  }
+
+  // Jogo's dedicated move set: hunched heavy stance, flame-claw
+  // swipes (never Yuji's boxing, never Yuta's katana), stomping run,
+  // crater-first casts. Anticipation / strike / recovery per move.
+  #jogoPose(fighter, t) {
+    const { state, stateTick } = fighter;
+    const sway = Math.sin(t * 2.6 + fighter.slot * 1.7);
+    const idle = {
+      frontHand: [30, 26 + sway * 2], backHand: [-24, 30 - sway * 1.5],
+      frontFoot: [30, 0], backFoot: [-32, 0],
+    }; // hunched, claws hanging low and wide, wide planted stance
+    switch (state) {
+      case 'run': {
+        const swing = Math.sin(t * 10.5);
+        return { // heavy stomping charge, arms swinging low
+          frontHand: [22 - swing * 20, 30], backHand: [-20 + swing * 20, 32],
+          frontFoot: [swing * 36, -Math.max(0, Math.cos(t * 10.5)) * 10],
+          backFoot: [-swing * 36, -Math.max(0, -Math.cos(t * 10.5)) * 10],
+        };
+      }
+      case 'jump':
+        return { // launched by his own crater: arms thrown up, legs tucked
+          frontHand: [26, -46], backHand: [-30, -38],
+          frontFoot: [24, -30], backFoot: [-20, -46],
+        };
+      case 'dash':
+        return { // low shoulder/head charge, claws trailing
+          frontHand: [-16, 34], backHand: [-40, 24],
+          frontFoot: [38, -3], backFoot: [-44, -12],
+        };
+      case 'guard':
+      case 'blockstun': {
+        const recoil = state === 'blockstun' ? Math.max(0, 1 - stateTick / 12) : 0;
+        return { // forearms crossed into an X wall before his face
+          frontHand: [34 - recoil * 7, -16], backHand: [32 - recoil * 7, 22],
+          frontFoot: [28, 0], backFoot: [-34, 0],
+        };
+      }
+      case 'hitstun':
+      case 'launched':
+        return { // head snapped back, claws flailing, crater spraying
+          frontHand: [-24, -40], backHand: [-44, -6],
+          frontFoot: [18, -10], backFoot: [-26, -22],
+        };
+      case 'victory':
+        return { // both claws raised to the sky, crater erupting, roaring
+          frontHand: [34, -62 + sway * 3], backHand: [-36, -56 - sway * 3],
+          frontFoot: [32, 0], backFoot: [-34, 0],
+        };
+      case 'attack': {
+        const attack = ATTACKS[fighter.attackId];
+        if (!attack) return idle;
+        const wind = Math.min(1, stateTick / Math.max(1, attack.startup));
+        const strike = stateTick >= attack.startup
+          ? Math.min(1, (stateTick - attack.startup + 1) / 3) : 0;
+        const rec = stateTick > attack.startup + attack.active
+          ? Math.min(1, (stateTick - attack.startup - attack.active)
+            / Math.max(1, attack.recovery)) : 0;
+        const KEYS = {
+          // 1: fore-claw horizontal swipe, wound across his chest
+          ground1: [[-6, -6], [-28, 28], [26, 0], [-32, 0],
+            [78, 2], [-36, 34], [42, 0], [-34, 0],
+            [52, 22], [-26, 30], [34, 0], [-32, 0]],
+          // 2: reverse back-claw rake, whole torso unwinding
+          ground2: [[34, 30], [-38, -22], [28, 0], [-32, 0],
+            [6, 36], [84, -8], [44, 0], [-40, -6],
+            [26, 30], [52, 14], [36, 0], [-34, 0]],
+          // 3: spinning double-claw, both arms scissoring through
+          ground3: [[-30, -30], [-42, 18], [24, 0], [-30, 0],
+            [74, -26], [66, 30], [40, 0], [-18, -8],
+            [48, 4], [30, 34], [34, 0], [-30, 0]],
+          // 4: both claws overhead, slam down into the ground
+          ground4: [[-12, -64], [-34, -52], [28, 0], [-32, 0],
+            [72, 48], [52, 54], [48, 0], [-38, -4],
+            [56, 36], [38, 40], [40, 0], [-34, 0]],
+          // air1: downward fore-claw rake
+          air1: [[-10, -48], [-34, -20], [26, -24], [-20, -42],
+            [70, 30], [-30, 26], [34, -16], [-24, -34],
+            [48, 26], [-24, 30], [28, -20], [-22, -38]],
+          // air2: spinning double-claw slam in the air
+          air2: [[-26, -56], [-44, -34], [24, -28], [-22, -44],
+            [68, 42], [46, 50], [38, -12], [-26, -26],
+            [50, 34], [30, 38], [30, -20], [-24, -36]],
+          // dash attack: crater headbutt lunge, claws trailing behind
+          dashAttack: [[-22, 30], [-44, 20], [36, -3], [-42, -10],
+            [58, -18], [-38, 36], [54, 0], [-40, -6],
+            [44, 10], [-30, 32], [42, 0], [-36, 0]],
+        };
+        const k = KEYS[fighter.attackId] || KEYS.ground1;
+        const frame = (i) => ({
+          frontHand: k[i], backHand: k[i + 1],
+          frontFoot: k[i + 2], backFoot: k[i + 3],
+        });
+        const lerpPt = (a, b, m) => [a[0] + (b[0] - a[0]) * m, a[1] + (b[1] - a[1]) * m];
+        const lerpPose = (a, b, m) => ({
+          frontHand: lerpPt(a.frontHand, b.frontHand, m),
+          backHand: lerpPt(a.backHand, b.backHand, m),
+          frontFoot: lerpPt(a.frontFoot, b.frontFoot, m),
+          backFoot: lerpPt(a.backFoot, b.backFoot, m),
+        });
+        const windPose = lerpPose(idle, frame(0), wind);
+        const strikePose = lerpPose(windPose, frame(4),
+          strike * strike * (3 - 2 * strike));
+        return lerpPose(strikePose, frame(8), rec);
+      }
+      default:
+        return idle;
+    }
+  }
+
+  // Kashimo's dedicated move set: staff always in the front hand,
+  // battle-maniac forward stance, twirling idle, staff-sweep normals
+  // (never Yuji's boxing, never Yuta's katana, never Jogo's claws).
+  // staff = degrees, 0 forward, -90 up, 90 down, 180 back.
+  #kashimoPose(fighter, t) {
+    const { state, stateTick } = fighter;
+    const sway = Math.sin(t * 6.2 + fighter.slot * 1.7);
+    const beast = (fighter.buffs?.statuses || [])
+      .some((s) => s.statusId === 'attack-up');
+    // Idle: staff resting across the shoulder, slowly twirling —
+    // faster and wilder in Mythical Beast form.
+    const twirl = Math.sin(t * (beast ? 7.5 : 2.6)) * (beast ? 26 : 13);
+    const idle = {
+      frontHand: [16, -22 + sway * 2], backHand: [-20, 26 - sway * 2],
+      frontFoot: [30, 0], backFoot: [-30, 0], staff: -128 + twirl,
+    };
+    switch (state) {
+      case 'run': {
+        const swing = Math.sin(t * 15);
+        return { // staff trailing behind, sparking off the ground
+          frontHand: [-6, 24], backHand: [-10 - swing * 18, 16],
+          frontFoot: [swing * 38, -Math.max(0, Math.cos(t * 15)) * 13],
+          backFoot: [-swing * 38, -Math.max(0, -Math.cos(t * 15)) * 13],
+          staff: 158,
+        };
+      }
+      case 'jump':
+        return { // staff cocked overhead, knees tucked to pounce down
+          frontHand: [2, -46], backHand: [-28, 4],
+          frontFoot: [28, -26], backFoot: [-16, -46], staff: -104,
+        };
+      case 'dash':
+        return { // low lightning lunge, staff levelled like a lance
+          frontHand: [30, 6], backHand: [-34, 20],
+          frontFoot: [40, -3], backFoot: [-46, -12], staff: -4,
+        };
+      case 'guard':
+      case 'blockstun': {
+        const recoil = state === 'blockstun' ? Math.max(0, 1 - stateTick / 12) : 0;
+        return { // staff held crosswise as a wall, both hands braced
+          frontHand: [34 - recoil * 8, -14], backHand: [30 - recoil * 8, 26],
+          frontFoot: [28, 0], backFoot: [-32, 0], staff: 84 + recoil * 18,
+        };
+      }
+      case 'hitstun':
+      case 'launched':
+        return { // staff arm flung wide, free hand clawing at the air
+          frontHand: [-34, -34], backHand: [22, -18],
+          frontFoot: [18, -10], backFoot: [-26, -22], staff: -168,
+        };
+      case 'victory':
+        return { // staff raised to the sky, head back, laughing
+          frontHand: [30, -64 + sway * 3], backHand: [-38, 30],
+          frontFoot: [32, 0], backFoot: [-30, 0], staff: -96 + sway * 6,
+        };
+      case 'attack': {
+        const attack = ATTACKS[fighter.attackId];
+        if (!attack) return idle;
+        const wind = Math.min(1, stateTick / Math.max(1, attack.startup));
+        const strike = stateTick >= attack.startup
+          ? Math.min(1, (stateTick - attack.startup + 1) / 3) : 0;
+        const rec = stateTick > attack.startup + attack.active
+          ? Math.min(1, (stateTick - attack.startup - attack.active)
+            / Math.max(1, attack.recovery)) : 0;
+        // keyframes: [frontHand, backHand, frontFoot, backFoot, staff]
+        const KEYS = {
+          // 1: forehand horizontal staff sweep across the body
+          ground1: [[-22, -18], [-34, 24], [28, 0], [-30, 0], -148,
+            [62, -6], [-38, 28], [42, 0], [-32, 0], -8,
+            [44, 14], [-26, 26], [34, 0], [-30, 0], 34],
+          // 2: full spin, staff whirling around his back into a reverse sweep
+          ground2: [[30, 30], [-24, -30], [28, 0], [-30, 0], 138,
+            [58, -34], [-44, 10], [44, -6], [-36, 0], -52,
+            [40, -12], [-30, 22], [34, 0], [-30, 0], -96],
+          // 3: low crouch, staff scoops up in a rising arc (launcher)
+          ground3: [[-16, 40], [-38, 30], [24, 0], [-32, 0], 116,
+            [56, -58], [-40, 16], [40, -10], [-34, -4], -78,
+            [38, -34], [-28, 24], [32, 0], [-30, 0], -118],
+          // 4: both hands overhead, staff slams down and discharges
+          ground4: [[-14, -62], [-30, -48], [28, 0], [-32, 0], -132,
+            [66, 44], [44, 36], [48, 0], [-40, -6], 58,
+            [50, 30], [20, 30], [40, 0], [-34, 0], 82],
+          // air1: downward diagonal staff chop
+          air1: [[-16, -52], [-32, -36], [26, -24], [-18, -42], -124,
+            [64, 32], [-36, 24], [34, -16], [-24, -34], 42,
+            [46, 26], [-24, 28], [28, -20], [-22, -38], 68],
+          // air2: spinning overhead slam in the air
+          air2: [[-24, -58], [-40, -40], [24, -28], [-20, -44], -140,
+            [62, 46], [40, 40], [38, -12], [-28, -28], 62,
+            [48, 34], [16, 34], [30, -20], [-24, -38], 88],
+          // dash attack: lance thrust while sliding in
+          dashAttack: [[8, 10], [-36, 22], [38, -3], [-44, -10], 168,
+            [84, -4], [-42, 26], [52, 0], [-42, -4], -2,
+            [52, 14], [-28, 26], [40, 0], [-34, 0], 30],
+        };
+        const k = KEYS[fighter.attackId] || KEYS.ground1;
+        const frame = (i) => ({
+          frontHand: k[i], backHand: k[i + 1], frontFoot: k[i + 2],
+          backFoot: k[i + 3], staff: k[i + 4],
+        });
+        const lerpPt = (a, b, m) => [a[0] + (b[0] - a[0]) * m, a[1] + (b[1] - a[1]) * m];
+        const lerpPose = (a, b, m) => ({
+          frontHand: lerpPt(a.frontHand, b.frontHand, m),
+          backHand: lerpPt(a.backHand, b.backHand, m),
+          frontFoot: lerpPt(a.frontFoot, b.frontFoot, m),
+          backFoot: lerpPt(a.backFoot, b.backFoot, m),
+          staff: a.staff + (b.staff - a.staff) * m,
+        });
+        const windPose = lerpPose(idle, frame(0), wind);
+        const strikePose = lerpPose(windPose, frame(5),
+          strike * strike * (3 - 2 * strike));
+        return lerpPose(strikePose, frame(10), rec);
+      }
+      default:
+        return idle;
+    }
+  }
+
+
+  // Mahito's dedicated move set: loose playful stance, long arms,
+  // and Idle Transfiguration morphs instead of punches — pointed
+  // spear-hand, side arm grown through the torso, torso-warp sweep,
+  // hammer fist. morph* fields (0..1) drive the grown shapes in
+  // #signature and interpolate with the keyframes, so the body
+  // visibly deforms through anticipation -> strike -> recovery.
+  #mahitoPose(fighter, t) {
+    const { state, stateTick } = fighter;
+    const sway = Math.sin(t * 2.7 + fighter.slot * 1.7);
+    const fingerWiggle = Math.sin(t * 7.3 + fighter.slot) * 3;
+    const idle = {
+      frontHand: [17, 40 + sway * 3 + fingerWiggle],
+      backHand: [-15, 43 - sway * 2.5],
+      frontFoot: [25, 0], backFoot: [-26, 0],
+      morphFront: 0, morphExtra: 0, morphTorso: 0, morphHammer: 0,
+    }; // arms hanging long and loose, fingers restless, weight slung
+    switch (state) {
+      case 'run': {
+        const swing = Math.sin(t * 12);
+        return { // loping run, long arms swinging past his knees
+          frontHand: [12 - swing * 22, 38],
+          backHand: [-14 + swing * 22, 40],
+          frontFoot: [swing * 38, -Math.max(0, Math.cos(t * 12)) * 14],
+          backFoot: [-swing * 38, -Math.max(0, -Math.cos(t * 12)) * 14],
+          morphFront: 0, morphExtra: 0.12, morphTorso: 0, morphHammer: 0,
+        };
+      }
+      case 'jump':
+        return { // arms thrown wide and dangling, legs trailing unevenly
+          frontHand: [38, -30], backHand: [-42, -12],
+          frontFoot: [24, -30], backFoot: [-18, -48],
+          morphFront: 0.18, morphExtra: 0.25, morphTorso: 0, morphHammer: 0,
+        };
+      case 'dash':
+        return { // body stretches low and long, arms streaming behind
+          frontHand: [-34, 30], backHand: [-52, 14],
+          frontFoot: [40, -3], backFoot: [-46, -12],
+          morphFront: 0, morphExtra: 0.3, morphTorso: 0.45, morphHammer: 0,
+        };
+      case 'guard':
+      case 'blockstun': {
+        const recoil = state === 'blockstun'
+          ? Math.max(0, 1 - stateTick / 12) : 0;
+        return { // forearms crossed into a stitched X, fingers splayed
+          frontHand: [29 - recoil * 8, -14],
+          backHand: [27 - recoil * 8, 22],
+          frontFoot: [25, 0], backFoot: [-28, 0],
+          morphFront: 0.1, morphExtra: 0.35, morphTorso: 0, morphHammer: 0,
+        };
+      }
+      case 'hitstun':
+      case 'launched':
+        return { // limbs flail and stretch wrong, head snapped back
+          frontHand: [-30, -42], backHand: [26, -26],
+          frontFoot: [18, -12], backFoot: [-26, -24],
+          morphFront: 0.3, morphExtra: 0.25, morphTorso: 0.3, morphHammer: 0,
+        };
+      case 'victory':
+        return { // one hand up playing with his hair, other dangling,
+          // grinning at the loser — pure Mahito
+          frontHand: [16, -52 + sway * 3],
+          backHand: [-26, 40 + fingerWiggle],
+          frontFoot: [24, 0], backFoot: [-25, 0],
+          morphFront: 0, morphExtra: 0.4, morphTorso: 0, morphHammer: 0,
+        };
+      case 'attack': {
+        const attack = ATTACKS[fighter.attackId];
+        if (!attack) return idle;
+        const wind = Math.min(1, stateTick / Math.max(1, attack.startup));
+        const strike = stateTick >= attack.startup
+          ? Math.min(1, (stateTick - attack.startup + 1) / 3) : 0;
+        const rec = stateTick > attack.startup + attack.active
+          ? Math.min(1, (stateTick - attack.startup - attack.active)
+            / Math.max(1, attack.recovery)) : 0;
+        // keyframes: [frontHand, backHand, frontFoot, backFoot,
+        //             morphFront, morphExtra, morphTorso, morphHammer]
+        const KEYS = {
+          // 1: arm coils back, then stretches into a pointed spear-hand
+          ground1: [[-28, 6], [-34, 34], [24, 0], [-28, 0], 0.15, 0, 0, 0,
+            [72, -2], [-44, 38], [44, 0], [-34, 0], 1, 0.1, 0, 0,
+            [44, 18], [-28, 36], [32, 0], [-28, 0], 0.35, 0, 0, 0],
+          // 2: a third arm grows through his side and rakes across
+          ground2: [[30, 34], [-30, -16], [25, 0], [-27, 0], 0, 0.25, 0, 0,
+            [2, 40], [58, -14], [42, 0], [-38, -5], 0, 1, 0.15, 0,
+            [20, 36], [34, 12], [32, 0], [-28, 0], 0, 0.4, 0, 0],
+          // 3: torso warps and sweeps, whole upper body stretches over
+          ground3: [[-24, -24], [-40, 16], [23, 0], [-29, 0], 0, 0.2, 0.25, 0,
+            [66, 8], [40, 34], [44, 0], [-20, -8], 0.25, 0.4, 1, 0,
+            [42, 24], [10, 36], [32, 0], [-28, 0], 0, 0.15, 0.35, 0],
+          // 4: forearm swells into a hammer fist, overhead slam
+          ground4: [[-16, -58], [-36, -34], [26, 0], [-30, 0], 0, 0.15, 0, 0.35,
+            [70, 44], [-46, 34], [48, 0], [-38, -5], 0, 0.3, 0.2, 1,
+            [50, 34], [-30, 36], [38, 0], [-32, 0], 0, 0.1, 0, 0.45],
+          // air1: diving spear-hand, arm stretched long below him
+          air1: [[-20, -42], [-38, -14], [24, -26], [-18, -44], 0.2, 0.2, 0, 0,
+            [66, 34], [-42, 20], [32, -16], [-24, -36], 1, 0.3, 0.1, 0,
+            [44, 28], [-28, 28], [27, -22], [-21, -40], 0.4, 0.1, 0, 0],
+          // air2: hammer arm grown huge, spike slam downward
+          air2: [[-26, -56], [-42, -30], [23, -30], [-20, -46], 0, 0.2, 0, 0.4,
+            [64, 52], [-44, 28], [36, -12], [-27, -28], 0, 0.35, 0.2, 1,
+            [46, 38], [-30, 32], [29, -20], [-23, -38], 0, 0.1, 0, 0.5],
+          // dash attack: body elongates into a lunge, spear-hand first
+          dashAttack: [[-18, 24], [-44, 12], [36, -3], [-44, -10], 0.2, 0.3, 0.4, 0,
+            [80, -4], [-50, 30], [52, 0], [-42, -5], 1, 0.4, 0.7, 0,
+            [48, 16], [-32, 32], [38, 0], [-33, 0], 0.35, 0.15, 0.25, 0],
+        };
+        const k = KEYS[fighter.attackId] || KEYS.ground1;
+        const frame = (i) => ({
+          frontHand: k[i], backHand: k[i + 1],
+          frontFoot: k[i + 2], backFoot: k[i + 3],
+          morphFront: k[i + 4], morphExtra: k[i + 5],
+          morphTorso: k[i + 6], morphHammer: k[i + 7],
+        });
+        const lerpPt = (a, b, m) => [a[0] + (b[0] - a[0]) * m,
+          a[1] + (b[1] - a[1]) * m];
+        const lerpPose = (a, b, m) => ({
+          frontHand: lerpPt(a.frontHand, b.frontHand, m),
+          backHand: lerpPt(a.backHand, b.backHand, m),
+          frontFoot: lerpPt(a.frontFoot, b.frontFoot, m),
+          backFoot: lerpPt(a.backFoot, b.backFoot, m),
+          morphFront: a.morphFront + (b.morphFront - a.morphFront) * m,
+          morphExtra: a.morphExtra + (b.morphExtra - a.morphExtra) * m,
+          morphTorso: a.morphTorso + (b.morphTorso - a.morphTorso) * m,
+          morphHammer: a.morphHammer + (b.morphHammer - a.morphHammer) * m,
+        });
+        const windPose = lerpPose(idle, frame(0), wind);
+        const strikePose = lerpPose(windPose, frame(8),
+          strike * strike * (3 - 2 * strike));
+        return lerpPose(strikePose, frame(16), rec);
+      }
+      default:
+        return idle;
+    }
+  }
+
+  // Kenjaku's dedicated move set: a conductor, not a brawler. One
+  // hand stays raised giving orders from the wide sleeve, the other
+  // rests hidden; normals are palm ripple / spirit bite /
+  // anti-gravity lift / spirit+palm together. He glides more than
+  // he runs, guards behind a wall of sleeve, and wins with a raised
+  // hand and a patient smile.
+  #kenjakuPose(fighter, t) {
+    const { state, stateTick } = fighter;
+    const sway = Math.sin(t * 2.2 + fighter.slot * 1.7);
+    const conduct = Math.sin(t * 3.1 + fighter.slot) * 4;
+    const idle = {
+      frontHand: [26, -6 + conduct], backHand: [-14, 34],
+      frontFoot: [23, 0], backFoot: [-25, 0],
+    }; // front hand raised conducting, back hand lost in the sleeve
+    switch (state) {
+      case 'run': {
+        const swing = Math.sin(t * 11);
+        return { // gliding steps, robe trailing, hand still raised
+          frontHand: [24 - swing * 7, -2 + conduct * 0.6],
+          backHand: [-18 + swing * 10, 32],
+          frontFoot: [swing * 34, -Math.max(0, Math.cos(t * 11)) * 11],
+          backFoot: [-swing * 34, -Math.max(0, -Math.cos(t * 11)) * 11],
+        };
+      }
+      case 'jump':
+        return { // sleeves billowing, legs tucked under the hakama
+          frontHand: [34, -34], backHand: [-38, -16],
+          frontFoot: [20, -34], backFoot: [-14, -50],
+        };
+      case 'dash':
+        return { // low glide, both sleeves streaming behind him
+          frontHand: [-26, 18], backHand: [-46, 30],
+          frontFoot: [38, -3], backFoot: [-42, -10],
+        };
+      case 'guard':
+      case 'blockstun': {
+        const recoil = state === 'blockstun'
+          ? Math.max(0, 1 - stateTick / 12) : 0;
+        return { // wall of wide sleeve raised before him
+          frontHand: [30 - recoil * 7, -24],
+          backHand: [24 - recoil * 7, 26],
+          frontFoot: [24, 0], backFoot: [-27, 0],
+        };
+      }
+      case 'hitstun':
+      case 'launched':
+        return { // composure cracks: sleeves flung wide, head back
+          frontHand: [-34, -40], backHand: [30, -30],
+          frontFoot: [17, -11], backFoot: [-25, -22],
+        };
+      case 'victory':
+        return { // hand raised in gentle command, spirits circling,
+          // patient smile — the plan proceeds
+          frontHand: [30, -54 + sway * 2.5], backHand: [-18, 34],
+          frontFoot: [23, 0], backFoot: [-24, 0],
+        };
+      case 'attack': {
+        const attack = ATTACKS[fighter.attackId];
+        if (!attack) return idle;
+        const wind = Math.min(1, stateTick / Math.max(1, attack.startup));
+        const strike = stateTick >= attack.startup
+          ? Math.min(1, (stateTick - attack.startup + 1) / 3) : 0;
+        const rec = stateTick > attack.startup + attack.active
+          ? Math.min(1, (stateTick - attack.startup - attack.active)
+            / Math.max(1, attack.recovery)) : 0;
+        // keyframes: [frontHand, backHand, frontFoot, backFoot]
+        const KEYS = {
+          // 1: palm drawn to his chest, then opened — ripple rings
+          ground1: [[2, 16], [-16, 34], [23, 0], [-25, 0],
+            [58, -4], [-30, 36], [38, 0], [-30, 0],
+            [40, 6], [-22, 34], [30, 0], [-27, 0]],
+          // 2: two fingers flick — a spirit lunges in and bites
+          ground2: [[36, -34], [-14, 34], [23, 0], [-25, 0],
+            [62, 14], [-34, 36], [40, 0], [-32, -4],
+            [44, 4], [-24, 34], [31, 0], [-28, 0]],
+          // 3: palm pressed down then lifted — anti-gravity field
+          ground3: [[30, 38], [-12, 30], [26, 0], [-28, 0],
+            [46, -52], [-36, 22], [38, -6], [-30, 0],
+            [38, -24], [-24, 30], [30, 0], [-27, 0]],
+          // 4: both hands conduct — spirit and palm shock together
+          ground4: [[-8, -44], [-40, -28], [24, 0], [-28, 0],
+            [64, 10], [44, 34], [46, 0], [-38, -5],
+            [46, 16], [10, 36], [34, 0], [-30, 0]],
+          // air1: palm ripple downward-forward
+          air1: [[0, -30], [-30, 6], [22, -28], [-16, -46],
+            [56, 22], [-44, 24], [30, -16], [-22, -38],
+            [40, 14], [-28, 22], [25, -22], [-19, -42]],
+          // air2: gravity slam — both palms drive down
+          air2: [[-6, -56], [-42, -40], [21, -30], [-18, -48],
+            [52, 46], [30, 50], [34, -12], [-25, -28],
+            [42, 34], [6, 40], [27, -20], [-21, -38]],
+          // dash attack: gliding point, spirit spearing ahead of him
+          dashAttack: [[8, -18], [-44, 24], [36, -3], [-42, -10],
+            [72, -8], [-52, 32], [50, 0], [-40, -5],
+            [48, 6], [-32, 32], [36, 0], [-31, 0]],
+        };
+        const k = KEYS[fighter.attackId] || KEYS.ground1;
+        const frame = (i) => ({
+          frontHand: k[i], backHand: k[i + 1],
+          frontFoot: k[i + 2], backFoot: k[i + 3],
+        });
+        const lerpPt = (a, b, m) => [a[0] + (b[0] - a[0]) * m,
+          a[1] + (b[1] - a[1]) * m];
+        const lerpPose = (a, b, m) => ({
+          frontHand: lerpPt(a.frontHand, b.frontHand, m),
+          backHand: lerpPt(a.backHand, b.backHand, m),
+          frontFoot: lerpPt(a.frontFoot, b.frontFoot, m),
+          backFoot: lerpPt(a.backFoot, b.backFoot, m),
+        });
+        const windPose = lerpPose(idle, frame(0), wind);
+        const strikePose = lerpPose(windPose, frame(4),
+          strike * strike * (3 - 2 * strike));
+        return lerpPose(strikePose, frame(8), rec);
+      }
+      default:
+        return idle;
+    }
+  }
+
   #pose(fighter, t) {
     const skillPose = poseForSkill(fighter);
     if (skillPose) return skillPose;
+    if (fighter.characterId === 'yuta') return this.#yutaPose(fighter, t);
+    if (fighter.characterId === 'jogo') return this.#jogoPose(fighter, t);
+    if (fighter.characterId === 'kashimo') return this.#kashimoPose(fighter, t);
+    if (fighter.characterId === 'mahito') return this.#mahitoPose(fighter, t);
+    if (fighter.characterId === 'kenjaku') return this.#kenjakuPose(fighter, t);
     const { state, stateTick } = fighter;
     const idle = {
       frontHand: [27, 14], backHand: [-17, 21],
@@ -548,6 +3662,36 @@ export class AnimationController {
         const extend = strike * (1 - recover * 0.75);
         const pull = (1 - strike) * windup;
         const id = fighter.attackId;
+        if (fighter.characterId === 'yuji') {
+          // Yuji boxing module: jab / cross / spinning elbow / smash.
+          if (id === 'ground1') return { // left jab, short & fast
+            frontHand: [27 - pull * 18 + extend * 58, 2],
+            backHand: [8, 16], frontFoot: [25 + extend * 12, 0], backFoot: [-27, 0],
+          };
+          if (id === 'ground2') return { // right cross, full rotation
+            frontHand: [20 - extend * 34, 20],
+            backHand: [-20 - pull * 26 + extend * 96, -2],
+            frontFoot: [25 + extend * 16, 0], backFoot: [-27 - extend * 14, -extend * 6],
+          };
+          if (id === 'ground3') return { // spinning elbow: forearm folded
+            // to the chin, elbow tip driven through as the foremost
+            // striking point, free hand guarding the face, back foot
+            // pivoting around with the spin.
+            frontHand: [10 - pull * 4 + extend * 6, 16 - extend * 30],
+            frontElbow: [-8 - pull * 14 + extend * 74, 24 + pull * 5 - extend * 32],
+            backHand: [-26 - pull * 8 + extend * 28, 12 - extend * 42],
+            backElbow: [-30 - pull * 6 + extend * 18, 30 - extend * 22],
+            frontFoot: [18 + extend * 6, 0],
+            backFoot: [-28 + extend * 38, -extend * 5],
+          };
+          // ground4 / air: jumping smash fist overhead
+          return {
+            frontHand: [16 - pull * 10 + extend * 44, -58 + extend * 84],
+            backHand: [-22, 8],
+            frontFoot: [25 + extend * 14, fighter.grounded ? 0 : -18],
+            backFoot: [-27, fighter.grounded ? 0 : -30],
+          };
+        }
         const overhead = id === 'ground4' || id === 'air2';
         const handY = overhead ? -54 + extend * 76 : 6 - extend * 6;
         if (id === 'ground2') { // reverse punch: back hand strikes

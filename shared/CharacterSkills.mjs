@@ -5,14 +5,26 @@
  */
 import { SUKUNA_SKILLS } from './skills/sukuna.mjs';
 import { GOJO_SKILLS } from './skills/gojo.mjs';
+import { YUJI_SKILLS } from './skills/yuji.mjs';
+import { YUTA_SKILLS } from './skills/yuta.mjs';
+import { KASHIMO_SKILLS } from './skills/kashimo.mjs';
+import { MAHITO_SKILLS } from './skills/mahito.mjs';
+import { JOGO_SKILLS } from './skills/jogo.mjs';
+import { KENJAKU_SKILLS } from './skills/kenjaku.mjs';
 
 export const SKILL_KINDS = [
-  'skill1', 'skill2', 'special', 'ultimate', 'domain', 'awakening', 'rct',
+  'skill1', 'skill2', 'special', 'ultimate', 'domain', 'rct', // T awakening removed: now passives
 ];
 
 export const CHARACTER_SKILLS = {
   sukuna: SUKUNA_SKILLS,
   gojo: GOJO_SKILLS,
+  yuji: YUJI_SKILLS,
+  yuta: YUTA_SKILLS,
+  kashimo: KASHIMO_SKILLS,
+  mahito: MAHITO_SKILLS,
+  jogo: JOGO_SKILLS,
+  kenjaku: KENJAKU_SKILLS,
 };
 
 export function skillsFor(characterId) {

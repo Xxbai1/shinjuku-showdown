@@ -57,7 +57,15 @@ async function main() {
 
     const home = await (await fetch(URL)).text();
     assert.match(home, /新宿决战/, 'home page should render');
-    console.log('✓ home page served');
+    // Quickfix: /health reports the real package version, controls
+    // text says T passive + Space Black Flash (not the old T awakening).
+    const health = await (await fetch(`${URL}/health`)).json();
+    const pkg = require('../package.json');
+    assert.equal(health.version, pkg.version, '/health version matches package.json');
+    assert.match(home, /被动（自动生效）/, 'controls: T is passive');
+    assert.match(home, /空格.*黑闪时机/, 'controls: Space Black Flash listed');
+    assert.doesNotMatch(home, /T<\/b> 觉醒/, 'controls: no stale T awakening');
+    console.log(`✓ home page served, /health version ${health.version}, controls text current`);
 
     const a = await connect();
     const b = await connect();

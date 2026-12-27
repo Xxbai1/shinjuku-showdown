@@ -9,11 +9,17 @@ const EnergySystem = require('./EnergySystem');
 const SkillSystem = require('./SkillSystem');
 const CombatSystem = require('./CombatSystem');
 const HitboxSystem = require('./HitboxSystem');
-const { SKILL_KINDS } = require('../../shared/CharacterSkills.mjs');
+const { SKILL_KINDS, CHARACTER_SKILLS } = require('../../shared/CharacterSkills.mjs');
 const { INTRO } = require('../../shared/intro.mjs');
 const { IntroCinematicSystem, introDamage } = require('./IntroCinematicSystem');
 const StageDestructionSystem = require('./StageDestructionSystem');
 const StageInteractionSystem = require('./StageInteractionSystem');
+const { MAP_ORDER, DEFAULT_MAP_ID, TRANSITION } = require('../../shared/maps.mjs');
+const { matchupFor } = require('../../shared/matchups.mjs');
+const BlackFlashSystem = require('./BlackFlashSystem');
+const StatusEffectSystem = require('./StatusEffectSystem');
+const { DOMAIN_RULES, CHARACTER_MECHANICS } = require('../../shared/status.mjs');
+const { copyableKind } = require('../../shared/copyable.mjs');
 
 const INPUT_BUFFER_TICKS = 10; // ~167ms press buffer, generous for online play
 
@@ -32,8 +38,8 @@ class Fighter {
     this.vx = 0;
     this.vy = 0;
     this.facing = slot === 1 ? 1 : -1;
-    this.maxHp = FIGHTER.maxHp;
-    this.hp = FIGHTER.maxHp;
+    this.maxHp = this.stats.maxHp || FIGHTER.maxHp;
+    this.hp = this.maxHp;
     this.fsm = new CharacterStateMachine();
     this.energy = new EnergySystem();
     this.combo = new ComboSystem();
@@ -56,10 +62,14 @@ class Fighter {
     this.skillExecuted = false;
     this.skillHits = 0;
     this.skillInvuln = false;
+    this.superArmor = false; // charging with armor (Yuta H): hurt, never interrupted
     this.infinityTicks = 0;
     this.awakeningTicks = 0;
     this.awakeningDef = null;
     this.rctUsed = false;
+    this.rikaTicks = 0; this.rikaX = 0; this.rikaY = 0; this.rikaCd = 0;
+    BlackFlashSystem.initFighter(this);
+    this.status = new StatusEffectSystem(this.slot);
     this.record = {
       damageDealt: 0, damageTaken: 0, maxCombo: 0,
       skillsUsed: 0, domainUsed: false, awakeningUsed: false,
@@ -70,6 +80,14 @@ class Fighter {
 
   get awakeningActive() {
     return this.awakeningTicks > 0;
+  }
+
+  /** Super-armor charge window (Yuta H): rooted, takes damage, but
+   *  hitstun/launch/knockback/interrupt do not apply until it fires. */
+  get chargingArmor() {
+    return Boolean(this.fsm.state === 'skill' && this.skillDef
+      && this.skillDef.superArmorDuringStartup
+      && this.fsm.stateTick < this.skillDef.startup);
   }
 
   get grounded() {
@@ -115,17 +133,57 @@ class BattleSimulation {
     this.projectiles = [];
     this.projectileSeq = 0;
     this.domain = null; // { ownerSlot, def, remainingTicks, nextTickIn }
-    this.fighters = players.map((player, i) => new Fighter(i + 1, player));
+    this.mode = options.mode || '1v1';
+    this.teamSize = this.mode === '3v3' ? 3 : this.mode === '2v2' ? 2 : 1;
+    this.teamMode = this.teamSize > 1;
+    // Wheel/gauntlet state per player slot: ordered roster + cursor.
+    this.teams = players.map((player, i) => ({
+      slot: i + 1,
+      side: player.side || (i === 0 ? 'school' : 'curse'),
+      roster: (player.team && player.team.length ? [...player.team] : [player.characterId])
+        .slice(0, this.teamSize),
+      index: 0,
+      records: {}, // characterId -> accumulated record of finished fighters
+    }));
+    this.teamSwap = null; // { fallen:[{slot,characterId,nextId}], reason, winnerSlot }
+    this.fighters = players.map((player, i) => new Fighter(i + 1,
+      { ...player, characterId: this.teams[i].roster[0] }));
     // Opening cinematic: Gojo 200% Hollow Purple + Sukuna defense QTE.
     this.intro = null;
     this.destruction = new StageDestructionSystem();
     this.interactions = new StageInteractionSystem();
+    // Map + stage transition (server-authoritative): start on the
+    // host-selected map intact; at destruction Stage 4 move to the
+    // next map in MAP_ORDER, each map at most once per round.
+    this.mapId = MAP_ORDER.includes(options.mapId) ? options.mapId : DEFAULT_MAP_ID;
+    this.usedMaps = new Set([this.mapId]);
+    this.transition = null; // { fromMapId, toMapId, tick }
     const gojo = this.fighters.find((f) => f.characterId === 'gojo');
     const sukuna = this.fighters.find((f) => f.characterId === 'sukuna');
-    if (INTRO.enabled && options.intro !== false && gojo && sukuna) {
+    // MatchupIntroSystem: only a registered special matchup (Gojo vs
+    // Sukuna) gets the fated intro/QTE/free domains; normal matches go
+    // straight to countdown. Server decides, order-insensitive.
+    this.matchup = this.teamMode ? null : matchupFor(this.fighters.map((f) => f.characterId)); // team mode: no fated QTE, keeps wheel rhythm
+    this.fated = Boolean(this.matchup);
+    // Hidden easter egg: Yuji vs Sukuna — 「宿命的黑闪」.
+    const ids = this.fighters.map((f) => f.characterId);
+    this.yujiFated = !this.teamMode && ids.includes('yuji') && ids.includes('sukuna');
+    for (const f of this.fighters) {
+      if (this.yujiFated && f.characterId === 'yuji') {
+        f.bfWindowBonus = 3; // GREAT window +3 ticks, PERFECT +1
+        f.bfChainLapseTicks = 600; // chain cycle lapse 5s -> 10s
+        f.status.add('fated-black-flash', { durationTicks: 999999 });
+      }
+      const mech = CHARACTER_MECHANICS[f.characterId];
+      if (mech) f.status.add(mech.passiveMechanic, { durationTicks: 999999 });
+      f.freeDomainAvailable = this.fated
+        && Boolean(this.matchup.specialDomainRules?.freeDomainPerPlayer);
+      f.freeDomainUsed = false;
+    }
+    if (INTRO.enabled && options.intro !== false && this.fated && gojo && sukuna) {
       this.intro = new IntroCinematicSystem(gojo, sukuna, options.rand);
       this.introPlayed = true;
-      this.phase = 'intro';
+      this.phase = 'fated-title'; // slow-mo title card, then QTE
       // Cinematic staging: Gojo left, Sukuna right, facing each other.
       gojo.x = ARENA.width * 0.28; gojo.facing = 1;
       sukuna.x = ARENA.width * 0.74; sukuna.facing = -1;
@@ -137,8 +195,10 @@ class BattleSimulation {
   autoCompleteIntro() {
     const events = [];
     let guard = 0;
-    while (this.phase === 'intro' && guard < INTRO.maxTotalTicks + 600) {
+    while (['fated-title', 'intro', 'fated-line'].includes(this.phase)
+      && guard < INTRO.maxTotalTicks + 1200) {
       guard += 1;
+      if (this.phase !== 'intro') { events.push(...this.tick()); continue; }
       const snap = this.intro.snapshot();
       if (snap.promptKey && snap.activeSlot) {
         this.setInput(snap.activeSlot, {}, [`qte:${snap.promptKey}`]);
@@ -170,41 +230,16 @@ class BattleSimulation {
     for (const action of pressed) {
       if (typeof action === 'string' && action.startsWith('qte:')) {
         // QTE presses only count during the intro, for the active player.
-        if (this.phase === 'intro' && this.intro) {
-          this.intro.press(slot, action.slice(4), this.tickCount, this.pendingIntroEvents, (grade) => this.#applyIntroDamage(grade));
-        }
-        continue;
+        if (this.phase === 'fated-title') {
+      if (this.phaseTick >= (this.matchup?.titleTicks || 170)) {
+        this.phase = 'intro';
+        this.phaseTick = 0;
+        this.events.push({ type: 'fated-qte-start' });
       }
-      if (this.phase === 'intro') continue; // no fighting during the cinematic
-      if (['attack', 'dash', 'jump', ...SKILL_KINDS].includes(action)) {
-        fighter.bufferPress(action, this.tickCount);
-      }
+      return this.events;
     }
-  }
-
-  tick() {
-    const events = this.#step();
-    for (const event of [...events]) {
-      this.interactions.addFromEvent(event, this.destruction.stage);
-      const newStage = this.destruction.addFromEvent(event, this.tickCount);
-      if (newStage !== null) {
-        events.push({ type: 'destruction-stage', stage: newStage });
-      }
-    }
-    return events;
-  }
-
-  #step() {
-    this.tickCount += 1;
-    this.phaseTick += 1;
-    this.events = [];
-
-    if (this.phase === 'intro' && this.intro) {
-      this.events.push(...this.pendingIntroEvents);
-      this.pendingIntroEvents = [];
-      this.intro.tick(this.events, (grade) => this.#applyIntroDamage(grade));
-      if (this.intro.done) {
-        // Restore normal staging/control, then FIGHT.
+    if (this.phase === 'fated-line') {
+      if (this.phaseTick >= (this.matchup?.lineTicks || 170)) {
         for (const f of this.fighters) {
           f.x = f.slot === 1 ? ARENA.width * 0.32 : ARENA.width * 0.68;
           f.y = ARENA.groundY; f.vx = 0; f.vy = 0;
@@ -216,6 +251,163 @@ class BattleSimulation {
         this.phaseTick = 0;
         this.events.push({ type: 'fight-start' });
       }
+      return this.events;
+    }
+    if (this.phase === 'intro' && this.intro) {
+          this.intro.press(slot, action.slice(4), this.tickCount, this.pendingIntroEvents, (grade) => this.#applyIntroDamage(grade));
+        }
+        continue;
+      }
+      if (['intro', 'transition', 'fated-title', 'fated-line', 'team-swap'].includes(this.phase)) continue; // locked
+      if (action === 'blackflash' && this.phase === 'fight') {
+        const defender = this.fighters.find((f) => f !== fighter);
+        const ev = BlackFlashSystem.press(fighter, defender, this.tickCount);
+        if (ev) {
+          if (ev.type === 'blackflash') {
+            fighter.status.setStacks('black-flash-stack', ev.chain, 480);
+            if (fighter.characterId === 'gojo') {
+              fighter.status.add('precision', { durationTicks: 360, stacks: 2 });
+            }
+            if (this.yujiFated && fighter.characterId === 'yuji' && ev.chain >= 3) {
+              this.events.push({
+                type: 'fated-black-flash', slot: fighter.slot,
+                chain: ev.chain, x: ev.x, y: ev.y,
+              });
+            }
+          } else {
+            fighter.status.remove('black-flash-stack');
+          }
+          this.pendingIntroEvents.push(ev);
+          if (defender.hp <= 0 && this.phase === 'fight') {
+            defender.fsm.transition('ko');
+            this.#endRound(fighter.slot, 'ko');
+          }
+        }
+        continue;
+      }
+      if (['attack', 'dash', 'jump', ...SKILL_KINDS].includes(action)) {
+        fighter.bufferPress(action, this.tickCount);
+      }
+    }
+  }
+
+  tick() {
+    // Watchdog: cinematic phases must never soft-lock the match.
+    const caps = { 'fated-title': 400, intro: 2400, 'fated-line': 400, transition: 400, countdown: 400, 'team-swap': 600 };
+    if (caps[this.phase] && this.phaseTick > caps[this.phase]) {
+      console.error(`[shinjuku] watchdog force-advance from ${this.phase} tick ${this.phaseTick}`);
+      this.transition = null;
+      this.intro = null;
+      if (this.phase === 'team-swap') this.#finishTeamSwap();
+      for (const f of this.fighters) { f.buffer = []; f.input = emptyInput(); }
+      this.phase = 'fight';
+      this.phaseTick = 0;
+      this.events.push({ type: 'fight-start' });
+    }
+    const events = this.#step();
+    for (const event of [...events]) {
+      this.interactions.addFromEvent(event, this.destruction.stage);
+      const newStage = this.destruction.addFromEvent(event, this.tickCount);
+      if (newStage !== null) {
+        events.push({ type: 'destruction-stage', stage: newStage });
+      }
+    }
+    if (this.phase === 'fight' && this.destruction.stage >= 4 && !this.transition) {
+      const next = MAP_ORDER.find((id) => !this.usedMaps.has(id)
+        && MAP_ORDER.indexOf(id) > MAP_ORDER.indexOf(this.mapId))
+        || MAP_ORDER.find((id) => !this.usedMaps.has(id));
+      if (next) {
+        this.transition = { fromMapId: this.mapId, toMapId: next, tick: 0, switched: false };
+        this.phase = 'transition';
+        this.phaseTick = 0;
+        for (const f of this.fighters) { f.buffer = []; f.input = emptyInput(); }
+        events.push({ type: 'stage-transition', fromMapId: this.mapId, toMapId: next });
+      }
+      // No next map: keep fighting here, never soft-lock.
+    }
+    return events;
+  }
+
+  #step() {
+    this.tickCount += 1;
+    this.phaseTick += 1;
+    this.events = [];
+    if (this.phase === 'fight' && this.pendingIntroEvents.length) {
+      this.events.push(...this.pendingIntroEvents);
+      this.pendingIntroEvents = [];
+    }
+
+    if (this.phase === 'fated-title') {
+      if (this.phaseTick >= (this.matchup?.titleTicks || 170)) {
+        this.phase = 'intro';
+        this.phaseTick = 0;
+        this.events.push({ type: 'fated-qte-start' });
+      }
+      return this.events;
+    }
+    if (this.phase === 'fated-line') {
+      if (this.phaseTick >= (this.matchup?.lineTicks || 170)) {
+        for (const f of this.fighters) {
+          f.x = f.slot === 1 ? ARENA.width * 0.32 : ARENA.width * 0.68;
+          f.y = ARENA.groundY; f.vx = 0; f.vy = 0;
+          f.facing = f.slot === 1 ? 1 : -1;
+          f.buffer = []; f.input = emptyInput();
+          f.fsm.transition('idle');
+        }
+        this.phase = 'fight';
+        this.phaseTick = 0;
+        this.events.push({ type: 'fight-start' });
+      }
+      return this.events;
+    }
+    if (this.phase === 'intro' && this.intro) {
+      this.events.push(...this.pendingIntroEvents);
+      this.pendingIntroEvents = [];
+      this.intro.tick(this.events, (grade) => this.#applyIntroDamage(grade));
+      if (this.intro.done) {
+        // Gojo close-up + line, then FIGHT (fated matchup only).
+        this.phase = 'fated-line';
+        this.phaseTick = 0;
+        this.events.push({ type: 'fated-line', line: this.matchup?.line?.text || '' });
+      }
+      return this.events;
+    }
+    if (this.phase === 'transition' && this.transition) {
+      const tr = this.transition;
+      tr.tick += 1;
+      if (!tr.switched && tr.tick >= TRANSITION.switchAtTick) {
+        tr.switched = true;
+        this.mapId = tr.toMapId;
+        this.usedMaps.add(tr.toMapId);
+        // Fresh intact stage; HP/energy/cooldowns/records preserved.
+        this.destruction = new StageDestructionSystem();
+        this.interactions = new StageInteractionSystem();
+        this.projectiles = [];
+        this.domain = null;
+        for (const f of this.fighters) {
+          f.x = f.slot === 1 ? ARENA.width * 0.32 : ARENA.width * 0.68;
+          f.y = ARENA.groundY; f.vx = 0; f.vy = 0;
+          f.facing = f.slot === 1 ? 1 : -1;
+          f.buffer = []; f.input = emptyInput();
+          if (f.hp > 0) f.fsm.transition('idle');
+        }
+        this.events.push({ type: 'stage-transition-switch', mapId: this.mapId });
+      }
+      if (tr.tick >= TRANSITION.ticks) {
+        this.transition = null;
+        this.phase = 'fight';
+        this.phaseTick = 0;
+        this.events.push({ type: 'fight-start' });
+      }
+      return this.events;
+    }
+    if (this.phase === 'team-swap') {
+      // Slow-motion mourning + announcement + entrance close-up.
+      // Nobody can act or take damage; fallen body settles in slow-mo.
+      for (const fighter of this.fighters) {
+        if (this.phaseTick % 3 === 0) this.#integrate(fighter, true);
+      }
+      if (this.phaseTick >= 300) this.#finishTeamSwap();
       return this.events;
     }
     if (this.phase === 'countdown') {
@@ -234,6 +426,30 @@ class BattleSimulation {
 
     this.timeLeftTicks -= 1;
     this.fightTicks += 1;
+    for (const fighter of this.fighters) {
+      const ev = BlackFlashSystem.tick(fighter, this.tickCount);
+      if (ev) {
+        fighter.status.remove('black-flash-stack');
+        this.events.push(ev);
+      }
+      fighter.status.tick();
+      const mech = CHARACTER_MECHANICS[fighter.characterId];
+      if (mech && !fighter.status.has(mech.passiveMechanic)) {
+        fighter.status.add(mech.passiveMechanic, { durationTicks: 999999 });
+      }
+      if (fighter.characterId === 'gojo') {
+        const blue = this.projectiles.some((pr) => pr.ownerSlot === fighter.slot
+          && pr.skillId === 'gojo-blue' && pr.state !== 'fusion');
+        const red = this.projectiles.some((pr) => pr.ownerSlot === fighter.slot
+          && pr.skillId === 'gojo-red' && pr.state !== 'fusion');
+        if (blue) fighter.status.add('blue-active', { durationTicks: 30 });
+        else fighter.status.remove('blue-active');
+        if (red) fighter.status.add('red-active', { durationTicks: 30 });
+        else fighter.status.remove('red-active');
+        if (blue && red) fighter.status.add('purple-ready', { durationTicks: 30 });
+        else fighter.status.remove('purple-ready');
+      }
+    }
     for (const fighter of this.fighters) this.#stepFighter(fighter);
     this.#separateBodies();
     this.#updateProjectiles();
@@ -258,6 +474,26 @@ class BattleSimulation {
     if (fighter.invulnTicks > 0) fighter.invulnTicks -= 1;
     if (fighter.infinityTicks > 0) fighter.infinityTicks -= 1;
     if (fighter.rctFxTicks > 0) fighter.rctFxTicks -= 1;
+    // Rika entity: follows Yuta, auto-attacks nearby enemy.
+    if (fighter.rikaTicks > 0 && fighter.hp > 0 && this.phase === 'fight') {
+      fighter.rikaTicks -= 1;
+      const tx = fighter.x - fighter.facing * 76;
+      fighter.rikaX += (tx - fighter.rikaX) * 0.08;
+      fighter.rikaY += (fighter.y - fighter.rikaY) * 0.12;
+      if (fighter.rikaCd > 0) fighter.rikaCd -= 1;
+      if (fighter.rikaCd <= 0 && opponent.hp > 0
+        && Math.abs(opponent.x - fighter.rikaX) < 270
+        && Math.abs(opponent.y - fighter.rikaY) < 170) {
+        fighter.rikaCd = 55;
+        this.#applyDamage(fighter, opponent,
+          { damage: 48, hitstun: 18, blockstun: 10, knockback: 4, launch: -3 },
+          opponent.fsm.state === 'guard',
+          { source: 'melee-skill', skillId: 'rika-claw' });
+        this.events.push({ type: 'rika-attack', slot: fighter.slot,
+          x: opponent.x, y: opponent.y - 90 });
+      }
+      if (fighter.rikaTicks === 0) fighter.status.remove('rika-summoned');
+    }
     // Sukuna passive: Reverse Cursed Technique regeneration.
     // Server-only, very slow, capped at max HP, stops on death.
     const regenPerSecond = (fighter.stats.passiveRegenHpPerSecond || 0)
@@ -274,7 +510,7 @@ class BattleSimulation {
     // Passive cursed-energy regen (both fighters, server-only).
     if (this.phase === 'fight' && fighter.hp > 0
       && fighter.fsm.state !== 'ko') {
-      fighter.energy.regenTick(TICK_RATE);
+      fighter.energy.regenTick(TICK_RATE, fighter.stats.energyRegenPerSecond * fighter.status.modifier('energyRegen'));
     }
     if (fighter.awakeningTicks > 0) {
       fighter.awakeningTicks -= 1;
@@ -285,6 +521,7 @@ class BattleSimulation {
     fighter.skillInvuln = fighter.fsm.state === 'skill' && fighter.skillDef
       && fighter.skillDef.invulnDuringStartup
       && fighter.fsm.stateTick < fighter.skillDef.startup;
+    fighter.superArmor = fighter.chargingArmor;
 
     this.#expireStates(fighter);
     this.#faceOpponent(fighter, opponent);
@@ -338,7 +575,8 @@ class BattleSimulation {
         fighter.skillExecuted = true;
         this.#executeSkill(fighter, opponent);
       }
-      if (fighter.hitConfirmed && fighter.fsm.stateTick >= def.startup) {
+      if (!fighter.chargingArmor && fighter.hitConfirmed
+        && fighter.fsm.stateTick >= def.startup) {
         for (const kind of ['ultimate', 'domain', 'special']) {
           if (fighter.hasPress(kind, tick)) {
             fighter.consumePress(kind, tick);
@@ -479,7 +717,7 @@ class BattleSimulation {
     const { state } = fighter.fsm;
     const speedScale = fighter.awakeningActive && fighter.awakeningDef
       ? (fighter.awakeningDef.speedScale || 1) : 1;
-    const walk = FIGHTER.walkSpeed * fighter.stats.walkScale * speedScale;
+    const walk = FIGHTER.walkSpeed * fighter.stats.walkScale * speedScale * fighter.status.modifier('speed');
 
     if (!passive) {
       if (state === 'run') {
@@ -506,7 +744,11 @@ class BattleSimulation {
         }
       } else if (state === 'skill' && fighter.skillDef) {
         const def = fighter.skillDef;
-        if (def.id === 'sukuna-spiderweb' && !fighter.grounded) {
+        if (fighter.chargingArmor) {
+          // Rooted charge (Yuta H): no drift, no fall, inputs ignored.
+          fighter.vx = 0;
+          fighter.vy = 0;
+        } else if (def.id === 'sukuna-spiderweb' && !fighter.grounded) {
           fighter.vx = fighter.facing * 5.5;
           fighter.vy = Math.max(fighter.vy, 12); // diving slash
         } else if (fighter.grounded) {
@@ -521,8 +763,9 @@ class BattleSimulation {
       }
     }
 
-    // Gravity (air attacks float a little, anime-style).
-    if (!fighter.grounded || fighter.vy < 0) {
+    // Gravity (air attacks float a little, anime-style). An armored
+    // charge hangs perfectly still even if started mid-air.
+    if (!fighter.chargingArmor && (!fighter.grounded || fighter.vy < 0)) {
       const floaty = (state === 'attack' || state === 'skill') && !fighter.grounded;
       fighter.vy = Math.min(
         fighter.vy + FIGHTER.gravity * (floaty ? 0.65 : 1),
@@ -585,8 +828,11 @@ class BattleSimulation {
     if (Math.abs(dx) >= minGap || dy > FIGHTER.hurtbox.h * 0.8) return;
     const push = (minGap - Math.abs(dx)) / 2;
     const dir = dx >= 0 ? 1 : -1;
-    a.x = Math.max(ARENA.minX, Math.min(ARENA.maxX, a.x - dir * push));
-    b.x = Math.max(ARENA.minX, Math.min(ARENA.maxX, b.x + dir * push));
+    // An armored charge is rooted: the other body takes the full push.
+    const aPush = a.chargingArmor ? 0 : b.chargingArmor ? push * 2 : push;
+    const bPush = b.chargingArmor ? 0 : a.chargingArmor ? push * 2 : push;
+    a.x = Math.max(ARENA.minX, Math.min(ARENA.maxX, a.x - dir * aPush));
+    b.x = Math.max(ARENA.minX, Math.min(ARENA.maxX, b.x + dir * bPush));
   }
 
   // ---- hits -----------------------------------------------------------------
@@ -632,6 +878,9 @@ class BattleSimulation {
       attacker.record.damageDealt += chip;
       defender.record.damageTaken += chip;
       defender.energy.gainOnBlock();
+      if (defender.characterId === 'gojo') {
+        defender.status.add('precision', { durationTicks: 360 });
+      }
       this.events.push({
         type: 'infinity-block', attackerSlot: attacker.slot,
         defenderSlot: defender.slot, x: impactX, y: impactY, damage: chip,
@@ -661,7 +910,9 @@ class BattleSimulation {
       ? (attacker.awakeningDef.damageScale || 1) : 1;
     const scaled = Math.round(
       attack.damage * attacker.stats.damageScale * awakeningScale
-      * attacker.combo.scalingForNextHit(),
+      * attacker.combo.scalingForNextHit()
+      * attacker.status.modifier('attack')
+      * defender.status.modifier('defense'),
     );
     defender.hp = Math.max(0, defender.hp - scaled);
     attacker.record.damageDealt += scaled;
@@ -675,14 +926,22 @@ class BattleSimulation {
     attacker.record.maxCombo = Math.max(attacker.record.maxCombo, combo.count);
     attacker.energy.gainOnDeal(scaled);
     defender.energy.gainOnTake(scaled);
-    defender.attackId = null;
-    defender.skillId = null;
-    defender.skillDef = null;
-    defender.buffer = [];
+    // Super armor (Yuta H charge): damage lands, but the charge is not
+    // interrupted — no hitstun, launch, knockback or skill cancel.
+    const armored = defender.chargingArmor && defender.hp > 0;
+    if (!armored) {
+      defender.attackId = null;
+      defender.skillId = null;
+      defender.skillDef = null;
+      defender.buffer = [];
+    }
 
     const airborne = !defender.grounded;
-    const shouldLaunch = airborne || attack.launch <= -8;
-    if (shouldLaunch) {
+    const shouldLaunch = !armored && (airborne || attack.launch <= -8);
+    if (armored) {
+      defender.vx = 0;
+      defender.vy = 0;
+    } else if (shouldLaunch) {
       defender.vy = attack.launch !== 0 ? attack.launch : -4.6;
       defender.vx = dir * attack.knockback;
       defender.bounced = false;
@@ -701,15 +960,94 @@ class BattleSimulation {
     if (backAttack && defender.fsm.state === 'hitstun') {
       defender.stunTicks += 5; // behind hit: longer stun, same damage
     }
+    if (!armored) {
+      BlackFlashSystem.interrupt(defender); // getting hit breaks your chain
+      defender.status.remove('black-flash-stack');
+    }
+    if (defender.characterId === 'gojo') defender.status.remove('precision');
+    // Yuji cursed-fist enchant: extra impact on normals.
+    if (attacker.characterId === 'yuji' && source === 'normal'
+      && attacker.status.has('cursed-fist')) {
+      const bonus = 26;
+      defender.hp = Math.max(0, defender.hp - bonus);
+      attacker.record.damageDealt += bonus;
+      defender.record.damageTaken += bonus;
+      this.events.push({
+        type: 'cursed-fist-hit', slot: attacker.slot,
+        defenderSlot: defender.slot, bonus, x: impactX, y: impactY,
+      });
+    }
+    // Unique mechanics for the six new characters.
+    const UNIQUE_STACK = {
+      kashimo: 'charge', yuji: 'bf-potential', yuta: 'rika-bond',
+      mahito: 'soul-form', jogo: 'heat', kenjaku: 'spirit-stock',
+    };
+    const stackId = UNIQUE_STACK[attacker.characterId];
+    if (stackId) {
+      // Kashimo L / Jogo full heat consume stacks for bonus damage.
+      const stacks = attacker.status.get(stackId)?.stackCount || 0;
+      const consumes = (attacker.characterId === 'kashimo' && attack.kind === 'special')
+        || (attacker.characterId === 'jogo' && stacks >= 5 && attack.kind !== 'ultimate');
+      if (consumes && stacks > 0) {
+        const bonus = stacks * 24;
+        defender.hp = Math.max(0, defender.hp - bonus);
+        attacker.record.damageDealt += bonus;
+        defender.record.damageTaken += bonus;
+        attacker.status.remove(stackId);
+        this.events.push({
+          type: 'unique-consume', slot: attacker.slot, characterId: attacker.characterId,
+          bonus, x: impactX, y: impactY,
+        });
+      } else {
+        attacker.status.add(stackId, { durationTicks: 600 });
+      }
+    }
+    if (defender.characterId === 'yuta') {
+      defender.status.add('rika-bond', { durationTicks: 600 });
+    }
+    // Gojo Precision: consecutive normal hits build stacks.
+    if (attacker.characterId === 'gojo' && source === 'normal') {
+      attacker.status.add('precision', { durationTicks: 360 });
+    }
+    // Sukuna Slash Mark: normals + slash skills mark the target.
+    if (attacker.characterId === 'sukuna'
+      && ['normal', 'skill', 'melee-skill', 'domain', 'projectile'].includes(source)) {
+      const consumeIds = CHARACTER_MECHANICS.sukuna.skillInteractions.consumeOn;
+      const marks = defender.status.get('slash-mark')?.stackCount || 0;
+      if (marks >= 5 && consumeIds.includes(attack.id)) {
+        const bonus = CHARACTER_MECHANICS.sukuna.stackMechanics.slashMark.consumeBonus;
+        defender.hp = Math.max(0, defender.hp - bonus);
+        attacker.record.damageDealt += bonus;
+        defender.record.damageTaken += bonus;
+        defender.status.remove('slash-mark');
+        attacker.status.remove('slash-ready');
+        this.events.push({
+          type: 'slash-consume', slot: attacker.slot,
+          defenderSlot: defender.slot, bonus, x: impactX, y: impactY,
+        });
+      } else if (source !== 'domain' || marks < 5) {
+        defender.status.add('slash-mark', { durationTicks: 480 });
+        if ((defender.status.get('slash-mark')?.stackCount || 0) >= 5) {
+          attacker.status.add('slash-ready', { durationTicks: 480 });
+        }
+      }
+    }
+    if (source === 'normal' && defender.hp > 0 && this.phase === 'fight') {
+      const bfEvent = BlackFlashSystem.registerNormalHit(
+        attacker, defender, this.tickCount, impactX, impactY);
+      if (bfEvent) this.events.push(bfEvent);
+    }
     this.events.push({
       type: 'hit', attackerSlot: attacker.slot, defenderSlot: defender.slot,
       attackId: attack.id, skillId: source === 'normal' ? null : attack.id,
       x: impactX, y: impactY, damage: scaled, backAttack,
       comboCount: combo.count, comboDamage: combo.totalDamage,
-      launched: defender.fsm.state === 'launched',
+      launched: defender.fsm.state === 'launched', armored,
     });
 
     if (defender.hp <= 0) {
+      defender.skillId = null;
+      defender.skillDef = null;
       defender.fsm.transition('ko');
       defender.vx = dir * 7;
       defender.vy = -8;
@@ -731,11 +1069,19 @@ class BattleSimulation {
 
   #startSkill(fighter, kind) {
     const wanted = fighter.skills.definition(kind);
+    const rules = DOMAIN_RULES[fighter.characterId] || DOMAIN_RULES.default;
+    if (fighter.status.has('technique-burnout')
+      && rules.burnoutSkills.includes(kind)) {
+      this.events.push({
+        type: 'skill-denied', slot: fighter.slot, kind, reason: 'burnout',
+      });
+      return false;
+    }
     if (kind === 'rct') {
       // Server-validated: alive, grounded, free to act, not yet used.
       let reason = null;
       if (fighter.hp <= 0 || fighter.fsm.state === 'ko') reason = 'rct-dead';
-      else if (fighter.rctUsed) reason = 'rct-used';
+      else if (fighter.rctUsed && !(wanted && wanted.healAmount)) reason = 'rct-used';
       else if (!fighter.grounded || !fighter.fsm.isNeutral) reason = 'rct-state';
       else if (fighter.hp >= fighter.maxHp) reason = 'rct-full';
       if (reason) {
@@ -869,10 +1215,13 @@ class BattleSimulation {
       case 'rct': {
         // Consume the once-per-round use only when the heal lands,
         // so being interrupted during startup does not waste it.
-        if (fighter.rctUsed || fighter.hp <= 0) break;
-        fighter.rctUsed = true;
-        const healed = fighter.maxHp - fighter.hp;
-        fighter.hp = fighter.maxHp;
+        if (fighter.hp <= 0) break;
+        if (!def.healAmount && fighter.rctUsed) break;
+        if (!def.healAmount) fighter.rctUsed = true;
+        const healed = def.healAmount
+          ? Math.min(def.healAmount, fighter.maxHp - fighter.hp)
+          : fighter.maxHp - fighter.hp;
+        fighter.hp = Math.min(fighter.maxHp, fighter.hp + healed);
         fighter.rctFxTicks = 90;
         this.events.push({
           type: 'rct-heal', slot: fighter.slot, skillId: def.id,
@@ -881,8 +1230,24 @@ class BattleSimulation {
         });
         break;
       }
-      case 'buff': // Infinity
-        fighter.infinityTicks = def.durationTicks;
+      case 'buff': // Infinity / special abilities (e.g. Mythical Beast)
+        if (def.id === 'gojo-infinity') {
+          fighter.infinityTicks = def.durationTicks;
+          fighter.status.add('infinity', { durationTicks: def.durationTicks });
+        } else if (def.statusId) {
+          if (def.id === 'yuta-rika-summon') {
+            fighter.rikaTicks = def.durationTicks;
+            fighter.rikaX = fighter.x - fighter.facing * 70;
+            fighter.rikaY = fighter.y;
+            fighter.rikaCd = 30;
+            this.events.push({ type: 'rika-summon', slot: fighter.slot,
+              x: fighter.rikaX, y: fighter.y });
+          }
+          fighter.status.add(def.statusId, {
+            durationTicks: def.durationTicks, stacks: def.statusStacks || 1,
+          });
+          fighter.status.add('speed-up', { durationTicks: def.durationTicks });
+        }
         this.events.push({
           type: 'infinity-start', slot: fighter.slot, x: fighter.x, y: fighter.y,
         });
@@ -900,9 +1265,16 @@ class BattleSimulation {
           // Domain clash: both domains cancel out.
           const other = this.domain;
           this.domain = null;
+          this.#clearDomainStatuses(other.ownerSlot);
+          this.#applyBurnout(this.fighters[other.ownerSlot - 1]);
+          this.#applyBurnout(fighter);
+          const clashIds = this.fighters.map((f) => f.characterId);
           this.events.push({
             type: 'domain-clash', slot: fighter.slot,
             otherSlot: other.ownerSlot, x: ARENA.width / 2, y: 320,
+            // Le's manga panel is reserved for Gojo vs Sukuna only;
+            // every other pairing just gets the 领域抵消 banner.
+            clashImage: clashIds.includes('gojo') && clashIds.includes('sukuna'),
           });
         } else {
           this.domain = {
@@ -911,10 +1283,50 @@ class BattleSimulation {
             remainingTicks: def.durationTicks,
             nextTickIn: Math.floor(def.tickInterval / 2),
           };
+          fighter.status.add('domain', {
+            sourceId: def.id, durationTicks: def.durationTicks,
+          });
+          this.fighters.find((f) => f !== fighter).status.add(
+            'guaranteed-hit', { sourceId: def.id, durationTicks: def.durationTicks });
           this.events.push({
             type: 'domain-start', slot: fighter.slot, skillId: def.id,
             name: def.name, x: fighter.x, y: fighter.y,
           });
+        }
+        break;
+      }
+      case 'copy': {
+        const foe = this.fighters.find((f) => f !== fighter);
+        const foeKit = CHARACTER_SKILLS[foe.characterId];
+        let copied = foeKit[copyableKind(foe.characterId)];
+        if (!copied || !['projectile', 'melee', 'aoe'].includes(copied.type)) {
+          copied = [foeKit.skill1, foeKit.skill2]
+            .find((s) => s && ['projectile', 'melee', 'aoe'].includes(s.type));
+        }
+        const boost = this.domain && this.domain.ownerSlot === fighter.slot ? 1.3 : 1;
+        this.events.push({ type: 'copy-skill', slot: fighter.slot,
+          copiedName: copied ? copied.name : '无', x: fighter.x, y: fighter.y });
+        if (copied && copied.type === 'projectile') {
+          this.projectileSeq += 1;
+          const proj = copied.projectile;
+          this.projectiles.push({
+            id: this.projectileSeq, ownerSlot: fighter.slot,
+            skillId: copied.id, effect: copied.effect, kind: 'special', def: copied,
+            x: fighter.x + fighter.facing * 46, y: fighter.y - (proj.spawnHeight || 100),
+            vx: fighter.facing * proj.speed, vy: 0, speed: proj.speed,
+            radius: proj.radius, gravity: proj.gravity || 0,
+            lifeTicks: proj.lifeTicks, damage: Math.round(copied.damage * boost),
+            hitstun: copied.hitstun, blockstun: copied.blockstun,
+            knockback: copied.knockback, launch: copied.launch,
+            piercing: !!proj.piercing, homing: !!proj.homing,
+            homingTurn: proj.homingTurn || 0, hasHit: false, ageTicks: 0,
+            state: 'projectile', lingerTicks: 0, reserved: false,
+            pullRadius: 0, pullStrength: 0, pushRadius: 0, pushStrength: 0,
+          });
+        } else if (copied && Math.abs(foe.x - fighter.x) < 240 && foe.hp > 0) {
+          this.#applyDamage(fighter, foe,
+            { ...copied, damage: Math.round((copied.damage || 150) * boost) },
+            false, { source: 'melee-skill', skillId: copied.id });
         }
         break;
       }
@@ -1013,6 +1425,21 @@ class BattleSimulation {
         if (proj.pushRadius && dist > 30 && dist < proj.pushRadius) {
           defender.x -= (dx / dist) * proj.pushStrength;
           defender.x = Math.max(ARENA.minX, Math.min(ARENA.maxX, defender.x));
+        }
+        // Blue/Red control fields deal continuous damage while the
+        // opponent stays inside the radius (every 30 ticks).
+        const fieldRadius = proj.pullRadius || proj.pushRadius;
+        if (fieldRadius && dist < fieldRadius && defender.hp > 1
+          && this.tickCount % 30 === 0) {
+          const tickDamage = proj.pullRadius ? 9 : 12;
+          defender.hp = Math.max(1, defender.hp - tickDamage);
+          owner.record.damageDealt += tickDamage;
+          defender.record.damageTaken += tickDamage;
+          this.events.push({
+            type: 'field-damage', slot: defender.slot,
+            x: defender.x, y: defender.y - 110, damage: tickDamage,
+            color: proj.pullRadius ? '#57c8ff' : '#ff5a7a',
+          });
         }
       }
 
@@ -1129,6 +1556,22 @@ class BattleSimulation {
     }
   }
 
+  #clearDomainStatuses(ownerSlot) {
+    for (const f of this.fighters) {
+      f.status.remove('domain');
+      f.status.remove('guaranteed-hit');
+    }
+  }
+
+  #applyBurnout(fighter) {
+    if (!fighter || fighter.hp <= 0) return;
+    const rules = DOMAIN_RULES[fighter.characterId] || DOMAIN_RULES.default;
+    fighter.status.add('technique-burnout', {
+      sourceId: 'domain-end', durationTicks: rules.burnoutTicks,
+    });
+    this.events.push({ type: 'technique-burnout', slot: fighter.slot });
+  }
+
   #updateDomain() {
     if (!this.domain || this.phase !== 'fight') return;
     const domain = this.domain;
@@ -1136,6 +1579,8 @@ class BattleSimulation {
     domain.nextTickIn -= 1;
     if (domain.remainingTicks <= 0) {
       this.events.push({ type: 'domain-end', slot: domain.ownerSlot });
+      this.#clearDomainStatuses(domain.ownerSlot);
+      this.#applyBurnout(this.fighters[domain.ownerSlot - 1]);
       this.domain = null;
       return;
     }
@@ -1147,7 +1592,7 @@ class BattleSimulation {
     if (defender.fsm.state === 'ko' || defender.fsm.state === 'down') return;
     if (defender.skillInvuln || defender.invulnTicks > 0) return; // domain cast armor
 
-    if (domain.def.id === 'sukuna-malevolent-shrine') {
+    if ((domain.def.domainStyle || (domain.def.id === 'sukuna-malevolent-shrine' ? 'slash' : 'void')) === 'slash') {
       // Sure-hit slashes: guarding reduces to chip, Infinity does not help.
       const blocked = defender.grounded && defender.input.down
         && ['guard', 'blockstun', 'idle', 'run'].includes(defender.fsm.state);
@@ -1162,7 +1607,7 @@ class BattleSimulation {
       this.events.push({
         type: 'domain-slash', slot: owner.slot, x: defender.x, y: defender.y,
       });
-    } else if (domain.def.id === 'gojo-unlimited-void') {
+    } else {
       // Information overload: periodic stun (skipped if already launched/down).
       if (['launched', 'down', 'ko'].includes(defender.fsm.state)) return;
       this.#applyDamage(owner, defender, {
@@ -1191,12 +1636,119 @@ class BattleSimulation {
   }
 
   #endRound(winnerSlot, reason) {
-    if (this.phase === 'end') return;
+    if (this.phase === 'end' || this.phase === 'team-swap') return;
+    if (this.teamMode) {
+      const loserSlots = winnerSlot ? [winnerSlot === 1 ? 2 : 1] : [1, 2];
+      const hasNext = (slot) => this.teams[slot - 1].index + 1 < this.teams[slot - 1].roster.length;
+      if (winnerSlot && !hasNext(loserSlots[0])) {
+        // whole team down -> match end below
+      } else if (!winnerSlot && !hasNext(1) && !hasNext(2)) {
+        // both teams exhausted on a draw -> match end below
+      } else if (!winnerSlot && hasNext(1) !== hasNext(2)) {
+        winnerSlot = hasNext(1) ? 1 : 2; // draw, but only one side has a next fighter
+      } else {
+        // Wheel swap: loser(s) send the next fighter, winner keeps HP.
+        const fallen = loserSlots.map((slot) => ({
+          slot,
+          characterId: this.fighters[slot - 1].characterId,
+          nextId: this.teams[slot - 1].roster[this.teams[slot - 1].index + 1],
+          side: this.teams[slot - 1].side,
+        }));
+        this.teamSwap = { fallen, reason, winnerSlot };
+        this.phase = 'team-swap';
+        this.phaseTick = 0;
+        this.projectiles = [];
+        this.domain = null;
+        for (const f of this.fighters) {
+          f.buffer = []; f.input = emptyInput(); f.combo.reset();
+          f.rikaTicks = 0; f.infinityTicks = 0; f.awakeningTicks = 0;
+          if (loserSlots.includes(f.slot)) {
+            f.hp = Math.min(f.hp, 0); // timeout loser counts as down
+            f.fsm.state = 'ko'; f.fsm.stateTick = 0;
+          }
+        }
+        this.events.push({ type: 'team-swap', fallen, reason, winnerSlot,
+          text: fallen.map((x) => x.characterId).join('+') });
+        return;
+      }
+    }
     this.phase = 'end';
     this.phaseTick = 0;
     this.winnerSlot = winnerSlot;
     this.endReason = reason;
     this.events.push({ type: 'round-end', winnerSlot, reason });
+  }
+
+  #initMeta(fighter) {
+    const mech = CHARACTER_MECHANICS[fighter.characterId];
+    if (mech && !fighter.status.has(mech.passiveMechanic)) {
+      fighter.status.add(mech.passiveMechanic, { durationTicks: 999999 });
+    }
+    fighter.freeDomainAvailable = false;
+    fighter.freeDomainUsed = false;
+  }
+
+  #finishTeamSwap() {
+    if (!this.teamSwap) return;
+    const { fallen } = this.teamSwap;
+    for (const entry of fallen) {
+      const team = this.teams[entry.slot - 1];
+      const old = this.fighters[entry.slot - 1];
+      team.records[old.characterId] = { ...old.record };
+      team.index += 1;
+      const fresh = new Fighter(entry.slot,
+        { name: old.name, characterId: team.roster[team.index] });
+      this.#initMeta(fresh);
+      fresh.invulnTicks = 45;
+      this.fighters[entry.slot - 1] = fresh;
+    }
+    // Winner keeps HP/energy/cooldowns; clear continuous effects and
+    // reset both to opening positions for the next sub-round.
+    this.projectiles = [];
+    this.domain = null;
+    for (const f of this.fighters) {
+      f.x = f.slot === 1 ? ARENA.width * 0.32 : ARENA.width * 0.68;
+      f.y = ARENA.groundY; f.vx = 0; f.vy = 0;
+      f.facing = f.slot === 1 ? 1 : -1;
+      f.buffer = []; f.input = emptyInput(); f.combo.reset();
+      f.rikaTicks = 0; f.infinityTicks = 0; f.awakeningTicks = 0;
+      f.skillId = null; f.skillDef = null; f.attackId = null;
+      f.stunTicks = 0;
+      f.status.remove('technique-burnout');
+      f.fsm.state = 'idle'; f.fsm.stateTick = 0;
+      this.#initMeta(f);
+    }
+    this.teamSwap = null;
+    this.timeLeftTicks = ROUND.timeLimitTicks; // fresh 99s per sub-round
+    this.phase = 'countdown';
+    this.phaseTick = Math.max(0, ROUND.countdownTicks - 60); // short 1s count-in
+    this.events.push({ type: 'team-swap-done',
+      fighters: this.fighters.map((f) => ({ slot: f.slot, characterId: f.characterId })) });
+  }
+
+  #teamSnapshot() {
+    if (!this.teamMode) return null;
+    return {
+      mode: this.mode,
+      teamSize: this.teamSize,
+      swap: this.teamSwap ? { ...this.teamSwap, tick: this.phaseTick, totalTicks: 300 } : null,
+      sides: this.teams.map((team) => {
+        const activeHp = this.fighters[team.slot - 1].hp;
+        const roster = team.roster.map((characterId, i) => ({
+          characterId,
+          state: i < team.index || (i === team.index && activeHp <= 0)
+            ? 'down' : i === team.index ? 'active' : 'waiting',
+          hp: i === team.index ? Math.round(activeHp) : null,
+        }));
+        return {
+          slot: team.slot,
+          side: team.side,
+          index: team.index,
+          remaining: roster.filter((entry) => entry.state !== 'down').length,
+          roster,
+        };
+      }),
+    };
   }
 
   forceEnd(winnerSlot, reason) {
@@ -1213,7 +1765,7 @@ class BattleSimulation {
       ? this.fighters.find((f) => f !== winner) : null;
     const brief = (f) => (f ? {
       slot: f.slot, name: f.name, characterId: f.characterId,
-      hp: Math.round(f.hp), maxHp: FIGHTER.maxHp,
+      hp: Math.round(f.hp), maxHp: f.maxHp,
       damageDealt: Math.round(f.record.damageDealt),
       damageTaken: Math.round(f.record.damageTaken),
       maxCombo: f.record.maxCombo,
@@ -1229,6 +1781,8 @@ class BattleSimulation {
       fighters: this.fighters.map(brief),
       battleSeconds: Math.round(this.fightTicks / 60),
       introPlayed: this.introPlayed,
+      mode: this.mode,
+      team: this.#teamSnapshot(),
       destructionStage: this.destruction.stage,
     };
   }
@@ -1242,6 +1796,8 @@ class BattleSimulation {
       timeLeft: Math.max(0, Math.ceil(this.timeLeftTicks / 60)),
       winnerSlot: this.winnerSlot,
       endReason: this.endReason,
+      mode: this.mode,
+      team: this.#teamSnapshot(),
       result: this.phase === 'end' ? this.#result() : null,
       fighters: this.fighters.map((f) => ({
         slot: f.slot,
@@ -1253,7 +1809,7 @@ class BattleSimulation {
         vy: Math.round(f.vy * 100) / 100,
         facing: f.facing,
         hp: Math.round(f.hp * 10) / 10,
-        maxHp: FIGHTER.maxHp,
+        maxHp: f.maxHp,
         energy: Math.round(f.energy.value * 10) / 10,
         state: f.fsm.state,
         stateTick: f.fsm.stateTick,
@@ -1265,12 +1821,19 @@ class BattleSimulation {
         skillId: f.skillId,
         cooldowns: f.skills.cooldownSnapshot(this.tickCount),
         buffs: {
+          superArmor: f.chargingArmor,
           infinity: f.infinityTicks > 0,
           awakening: f.awakeningTicks > 0,
           awakeningTicks: f.awakeningTicks,
           rctUsed: f.rctUsed,
+        rika: f.rikaTicks > 0 ? { x: Math.round(f.rikaX), y: Math.round(f.rikaY), ticks: f.rikaTicks } : null,
           rctFx: f.rctFxTicks > 0,
           passiveRegen: f.passiveRegenActive,
+          freeDomain: Boolean(f.freeDomainAvailable),
+          blackFlashChain: f.blackFlash.chain,
+          statuses: f.status.snapshot(),
+          blackFlashInTicks: f.blackFlash.window
+            ? f.blackFlash.window.targetTick - this.tickCount : null,
         },
       })),
       projectiles: this.projectiles.map((proj) => ({
@@ -1287,12 +1850,25 @@ class BattleSimulation {
         lingerTicks: proj.lingerTicks || 0,
       })),
       intro: this.intro ? this.intro.snapshot() : null,
+      fated: this.fated ? {
+        id: this.matchup.id, title: this.matchup.title,
+        subtitle: this.matchup.subtitle, line: this.matchup.line,
+      } : null,
+      mapId: this.mapId,
+      transition: this.transition ? {
+        fromMapId: this.transition.fromMapId,
+        toMapId: this.transition.toMapId,
+        tick: this.transition.tick,
+        totalTicks: TRANSITION.ticks,
+      } : null,
       destruction: this.destruction.snapshot(),
       interactions: this.interactions.snapshot(),
       domain: this.domain ? {
         ownerSlot: this.domain.ownerSlot,
+        characterId: this.fighters[this.domain.ownerSlot - 1].characterId,
         skillId: this.domain.def.id,
         remainingTicks: this.domain.remainingTicks,
+        durationTicks: this.domain.def.durationTicks,
       } : null,
     };
   }

@@ -3,7 +3,7 @@
     "express": "^4.21.2",
     "socket.io": "^4.8.1"
   },
-  "description": "Browser-based online 1v1 fighting game — Combat System 2.0: 6-skill kits on U/I/L/H/G/T (O unbound), tuned frame data",
+  "description": "Browser-based online 1v1 fighting game — Combat System 2.0: kits on U/I/L/H/G/R with T passive (O unbound), tuned frame data",
   "devDependencies": {
     "socket.io-client": "^4.8.1"
   },
@@ -19,5 +19,5 @@
     "test": "node tests/smoke.test.js && node tests/battle.test.js"
   },
   "type": "commonjs",
-  "version": "0.18.0"
+  "version": "2.14.1-amber-form"
 }

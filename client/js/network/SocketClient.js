@@ -45,6 +45,22 @@ export class SocketClient {
     return this.#request('player:select', { characterId });
   }
 
+  selectTeam(team) {
+    return this.#request('player:team', { team });
+  }
+
+  selectMode(mode) {
+    return this.#request('room:select-mode', { mode });
+  }
+
+  swapSides() {
+    return this.#request('room:swap-sides', {});
+  }
+
+  selectMap(mapId) {
+    return this.#request('room:select-map', { mapId });
+  }
+
   setReady(ready) {
     return this.#request('player:ready', { ready });
   }

@@ -111,6 +111,34 @@ function registerSocketHandlers(io, roomManager) {
       reply(ack, { ok: true, room: roomManager.snapshot(room, socket.id) });
     });
 
+    socket.on('player:team', (payload = {}, ack) => {
+      const { room, error } = roomManager.selectTeam(socket.id, payload.team);
+      if (error) return reply(ack, { ok: false, error });
+      broadcastRoom(room);
+      reply(ack, { ok: true, room: roomManager.snapshot(room, socket.id) });
+    });
+
+    socket.on('room:select-mode', (payload = {}, ack) => {
+      const { room, error } = roomManager.selectMode(socket.id, payload.mode);
+      if (error) return reply(ack, { ok: false, error });
+      broadcastRoom(room);
+      reply(ack, { ok: true, room: roomManager.snapshot(room, socket.id) });
+    });
+
+    socket.on('room:swap-sides', (_payload = {}, ack) => {
+      const { room, error } = roomManager.swapSides(socket.id);
+      if (error) return reply(ack, { ok: false, error });
+      broadcastRoom(room);
+      reply(ack, { ok: true, room: roomManager.snapshot(room, socket.id) });
+    });
+
+    socket.on('room:select-map', (payload = {}, ack) => {
+      const { room, error } = roomManager.selectMap(socket.id, payload.mapId);
+      if (error) return reply(ack, { ok: false, error });
+      broadcastRoom(room);
+      reply(ack, { ok: true, room: roomManager.snapshot(room, socket.id) });
+    });
+
     socket.on('player:ready', (payload = {}, ack) => {
       const { room, error } = roomManager.setReady(socket.id, payload.ready);
       if (error) return reply(ack, { ok: false, error });

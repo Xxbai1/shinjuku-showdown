@@ -6,5 +6,7 @@ module.exports = {
   maxPlayersPerRoom: 2,
   roomCodeLength: 6,
   // Characters that exist in Phase 1. Battle stats join this table in Phase 2.
-  characterIds: ['sukuna', 'gojo'],
+  characterIds: ['sukuna', 'gojo', 'yuji', 'yuta', 'kashimo', 'mahito', 'jogo', 'kenjaku'],
+  mapIds: ['shinjuku-street', 'shinjuku-ruins', 'underground', 'rooftop'],
+  defaultMapId: 'shinjuku-street',
 };

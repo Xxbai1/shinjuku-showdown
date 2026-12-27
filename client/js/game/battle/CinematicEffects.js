@@ -20,7 +20,7 @@ export class CinematicEffects {
     for (let i = 0; i < count; i += 1) {
       const angle = Math.random() * Math.PI * 2;
       const v = speed * (0.35 + Math.random() * 0.9);
-      this.particles.push({
+      if (this.particles.length > 400) this.particles.splice(0, this.particles.length - 400); this.particles.push({
         x, y,
         vx: Math.cos(angle) * v,
         vy: Math.sin(angle) * v - 1.2,
@@ -44,7 +44,7 @@ export class CinematicEffects {
       const r = radius * (0.7 + Math.random() * 0.5);
       const x = cx + Math.cos(angle) * r;
       const y = cy + Math.sin(angle) * r * 0.8;
-      this.particles.push({
+      if (this.particles.length > 400) this.particles.splice(0, this.particles.length - 400); this.particles.push({
         x, y,
         vx: (cx - x) * 0.045 + Math.cos(angle + Math.PI / 2) * 2.6,
         vy: (cy - y) * 0.045 + Math.sin(angle + Math.PI / 2) * 2.6,
@@ -65,7 +65,7 @@ export class CinematicEffects {
   /** Rising dust/debris from the ground. */
   dust(x, y, { count = 10, color = 0xcbbfa8, spread = 130 } = {}) {
     for (let i = 0; i < count; i += 1) {
-      this.particles.push({
+      if (this.particles.length > 400) this.particles.splice(0, this.particles.length - 400); this.particles.push({
         x: x + (Math.random() - 0.5) * spread,
         y: y - Math.random() * 8,
         vx: (Math.random() - 0.5) * 3.4,

@@ -8,7 +8,9 @@
  */
 import { BattleScene } from './battle/BattleScene.js';
 
-export class BackdropScene extends window.Phaser.Scene {
+const PhaserScene = window.Phaser?.Scene ?? class {}; // CDN-fail safe
+
+export class BackdropScene extends PhaserScene {
   constructor() {
     super('BackdropScene');
   }

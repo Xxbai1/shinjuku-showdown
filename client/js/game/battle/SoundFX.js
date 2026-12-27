@@ -94,6 +94,12 @@ class SoundFX {
     this.#tone(160, 70, 0.3, 0.36, 'sawtooth');
     this.#noise(0.28, 1200, 160, 0.3, 'lowpass');
   }
+  blackFlash(chain = 1) {
+    this.#tone(160, 45, 0.24, 0.5, 'sawtooth');
+    this.#tone(1400 + chain * 160, 320, 0.14, 0.16, 'square');
+    this.#noise(0.2, 5200, 700, 0.3);
+  }
+
   gradeSting(perfect = false) {
     this.#tone(perfect ? 660 : 440, perfect ? 1320 : 660, 0.7, 0.24, 'triangle');
     if (perfect) setTimeout(() => this.#tone(990, 1980, 0.7, 0.18, 'sine'), 140);

@@ -1,35 +1,68 @@
 import { ARENA } from '/shared/combat.mjs';
 import { AnimationController } from './AnimationController.js';
+import { PixelRenderer } from './PixelRenderer.js';
+import { GojoRig } from './GojoRig.js';
+import { SpriteFighter } from './SpriteFighter.js';
 import { soundFX } from './SoundFX.js';
 import { SkillEffects } from './SkillEffects.js';
+import { DomainBackgrounds } from './DomainBackgrounds.js';
 import { ShinjukuStage } from './ShinjukuStage.js';
 import { IntroCinematic } from './IntroCinematic.js';
 import { CinematicCameraController } from './CinematicCameraController.js';
 import { CinematicEffects } from './CinematicEffects.js';
+import { MangaFX } from './MangaFX.js';
+import { PixelFx } from './PixelFx.js';
+import { VICTORY } from '../../ui/victory.js';
 
 /**
  * Phaser 3 battle scene: Shinjuku stage, interpolated fighters,
  * impact FX (sparks, damage numbers, hitstop, screen shake).
  * All gameplay truth comes from NetworkSync snapshots.
  */
-export class BattleScene extends window.Phaser.Scene {
+const PhaserScene = window.Phaser?.Scene ?? class {}; // CDN-fail safe
+
+export class BattleScene extends PhaserScene {
   constructor() {
     super('BattleScene');
     this.network = null; // injected by main.js
-    this.animator = new AnimationController();
+    this.animator = new AnimationController(); // detailed vector style (Le preferred)
+    this.pixelAnimator = new PixelRenderer();
+    this.gojoRig = new GojoRig(); // layered skeletal sample
+    this.spriteFighter = null; // created in create()
     this.skillFx = new SkillEffects();
+    this.pixelFx = new PixelFx(this); // restrained pixelfx accents
+    this.domainBg = new DomainBackgrounds();
+    this.domainVisual = null; // { skillId, phase, startedAt, cover, domain, ageTicks }
     this.effects = [];
     this.freezeUntil = 0;
     if (this.camera) this.camera.reset();
   }
 
+  preload() {
+    // Sprite-sheet route was rolled back to vector models; these three
+    // sheets (~13MB) were still preloaded every battle but never drawn.
+    // Files stay in the repo — uncomment to revive the sprite route.
+    // this.load.spritesheet('gojo-atlas', 'assets/characters/gojo/gojo-atlas.png',
+    //   { frameWidth: 512, frameHeight: 512 });
+    // this.load.spritesheet('char-gojo', 'assets/characters/gojo-sheet.png',
+    //   { frameWidth: 314, frameHeight: 408 });
+    // this.load.spritesheet('char-sukuna', 'assets/characters/sukuna-sheet.png',
+    //   { frameWidth: 286, frameHeight: 408 });
+    this.pixelFx.preload(); // pixelfx accent sheets (see PixelFx.js)
+  }
+
   create() {
+    this.domainVisual = null;
     this.stage = new ShinjukuStage(this); // SHINJUKU SHOWDOWN map
     this.introFx = new IntroCinematic(this);
     this.camera = new CinematicCameraController();
     this.impactFx = new CinematicEffects();
+    this.manga = new MangaFX(); // shonen manga presentation layer
+    this.spriteFighter = new SpriteFighter(this);
+    this.mangaG = this.add.graphics().setDepth(4);
     this.domainG = this.add.graphics().setDepth(1);
     this.shadowG = this.add.graphics().setDepth(1);
+    this.rikaG = this.add.graphics().setDepth(1.5); // Rika behind the fighters
     this.fighterG = this.add.graphics().setDepth(2);
     this.fxG = this.add.graphics().setDepth(3);
     if (this.resizeHandler) this.scale.off('resize', this.resizeHandler);
@@ -43,7 +76,7 @@ export class BattleScene extends window.Phaser.Scene {
     this.viewScale = Math.min(width / ARENA.width, height / ARENA.height);
     this.offsetX = (width - ARENA.width * this.viewScale) / 2;
     this.offsetY = (height - ARENA.height * this.viewScale) / 2;
-    for (const g of [this.domainG, this.shadowG, this.fighterG, this.fxG]) {
+    for (const g of [this.domainG, this.shadowG, this.rikaG, this.fighterG, this.fxG, this.mangaG]) {
       if (!g) continue;
       g.setPosition(this.offsetX, this.offsetY);
       g.setScale(this.viewScale);
@@ -61,6 +94,25 @@ export class BattleScene extends window.Phaser.Scene {
       target = winner
         ? { zoom: 1.38, cx: winner.x, cy: winner.y - 150 }
         : { zoom: 1, cx: 640, cy: 360 };
+    } else if (state.phase === 'team-swap') {
+      // Mourning slow-mo: push in on the fallen fighter, then ease out
+      // as the next fighter's close-up takes over (DOM overlay).
+      const fallenSlot = state.team?.swap?.fallen?.[0]?.slot;
+      const fallen = state.fighters.find((f) => f.slot === fallenSlot);
+      const k = Math.min(1, (state.phaseTick || 0) / 90);
+      target = fallen
+        ? { zoom: 1 + k * 0.34, cx: fallen.x, cy: fallen.y - 110 }
+        : { zoom: 1, cx: 640, cy: 360 };
+    } else if (state.phase === 'fated-title') {
+      target = { zoom: 0.86, cx: 640, cy: 360 };
+    } else if (state.phase === 'fated-line') {
+      const gojo = state.fighters.find((f) => f.characterId === 'gojo');
+      target = gojo ? { zoom: 1.45, cx: gojo.x, cy: gojo.y - 140 }
+        : { zoom: 1, cx: 640, cy: 360 };
+    } else if (state.phase === 'transition') {
+      const tr = state.transition;
+      const k = tr ? tr.tick / tr.totalTicks : 0;
+      target = { zoom: 0.82 + Math.sin(k * Math.PI) * -0.06 + k * 0.18, cx: 640, cy: 350 };
     } else if (intro && this.introFx) {
       target = this.introFx.cameraTarget(intro, state.fighters);
     } else if (state.fighters.length === 2) {
@@ -81,7 +133,7 @@ export class BattleScene extends window.Phaser.Scene {
     const scale = this.viewScale * zoom;
     const ox = this.offsetX + tx * this.viewScale;
     const oy = this.offsetY + ty * this.viewScale;
-    for (const g of [this.domainG, this.shadowG, this.fighterG, this.fxG,
+    for (const g of [this.domainG, this.shadowG, this.rikaG, this.fighterG, this.fxG, this.mangaG,
       this.introFx && this.introFx.worldG]) {
       if (!g) continue;
       g.setPosition(ox, oy);
@@ -95,6 +147,69 @@ export class BattleScene extends window.Phaser.Scene {
     for (const fx of this.effects) if (fx.text) fx.text.destroy();
     this.effects = [];
     this.freezeUntil = 0;
+    this.domainVisual = null;
+    if (this.pixelFx) this.pixelFx.clear();
+    if (this.stage) this.stage.setDomainCover(0);
+  }
+
+  /**
+   * Domain background state machine, driven by the authoritative
+   * snapshot: domain appears -> barrier expands over the map
+   * (~0.52s); domain active -> its interior IS the background and
+   * the map layers hide; domain ends/clashes/round ends -> barrier
+   * cracks and dissolves (~0.42s), revealing the map exactly as it
+   * was (destruction stage and map kept updating underneath).
+   * Stage transition also fades the domain out first.
+   */
+  #updateDomainVisual(state, time) {
+    const IN_MS = 520;
+    const OUT_MS = 420;
+    const active = state.phase === 'fight' ? state.domain : null;
+    let dv = this.domainVisual;
+    if (active) {
+      const ageTicks = Math.max(0,
+        (active.durationTicks ?? 480) - (active.remainingTicks ?? 480));
+      if (!dv || dv.skillId !== active.skillId || dv.phase === 'out') {
+        dv = {
+          skillId: active.skillId, phase: 'in', startedAt: time,
+          cover: 0, domain: active, ageTicks,
+        };
+      } else {
+        dv.domain = active;
+        dv.ageTicks = ageTicks;
+        if (dv.phase === 'in' && time - dv.startedAt >= IN_MS) dv.phase = 'active';
+      }
+    } else if (dv && dv.phase !== 'out') {
+      dv = { ...dv, phase: 'out', startedAt: time, fromCover: dv.cover ?? 1 };
+    }
+    if (dv) {
+      if (dv.phase === 'in') {
+        const k = Math.max(0, Math.min(1, (time - dv.startedAt) / IN_MS));
+        dv.cover = 1 - (1 - k) * (1 - k); // ease-out swallow
+        if (k >= 1) dv.phase = 'active';
+      } else if (dv.phase === 'active') {
+        dv.cover = 1;
+      } else {
+        const k = Math.max(0, Math.min(1, (time - dv.startedAt) / OUT_MS));
+        dv.cover = (dv.fromCover ?? 1) * (1 - k * k); // ease-in dissolve
+        if (k >= 1) dv = null;
+      }
+    }
+    this.domainVisual = dv;
+    const cover = dv ? dv.cover : 0;
+    if (this.stage) this.stage.setDomainCover(cover);
+    this.domainG.clear();
+    if (!dv) return;
+    const domain = { ...dv.domain, ageTicks: dv.ageTicks };
+    if (dv.skillId === 'yuta-true-love') {
+      this.skillFx.drawYutaDomain(this.domainG, domain, time, cover);
+    } else if (!this.domainBg.draw(this.domainG, domain, time, cover)) {
+      this.skillFx.drawDomain(this.domainG, domain, time); // unknown fallback
+    }
+    const owner = state.fighters.find((f) => f.slot === dv.domain.ownerSlot);
+    const origin = owner
+      ? { x: owner.x, y: owner.y - 110 } : { x: 640, y: 360 };
+    this.domainBg.drawTransition(this.domainG, dv.skillId, cover, dv.phase, time, origin);
   }
 
   /** Discrete battle events -> FX + sound + screen feedback. */
@@ -104,11 +219,16 @@ export class BattleScene extends window.Phaser.Scene {
         soundFX.attack();
         const stageNo = { ground1: 1, ground2: 2, ground3: 3, ground4: 4,
           air1: 2, air2: 4, dashAttack: 3 }[event.attackId] || 1;
-        const color = event.characterId === 'gojo' ? 0x7fd4ff : 0xff3355;
+        const color = event.characterId === 'gojo' ? 0x7fd4ff
+          : event.characterId === 'jogo' ? 0xff7a1f : 0xff3355;
         this.impactFx.burst(event.x + (event.facing || 1) * 74, event.y - 96, {
           count: 6 + stageNo * 4, color: [color, 0xffffff],
           speed: 4 + stageNo, size: 3.6, streak: true,
         });
+        if (stageNo >= 2 && this.manga) {
+          this.manga.speedLines(event.x + (event.facing || 1) * 60, event.y - 92,
+            { color, intensity: stageNo >= 4 ? 1.3 : 0.7 });
+        }
         if (stageNo >= 3) {
           this.impactFx.ring(event.x + (event.facing || 1) * 80, event.y - 92, {
             color, maxRadius: 60 + stageNo * 26, width: 5, speed: 9,
@@ -118,6 +238,7 @@ export class BattleScene extends window.Phaser.Scene {
       }
       case 'dash':
         soundFX.dash();
+        if (this.manga) this.manga.speedLines(event.x, event.y - 80, { intensity: 0.55 });
         this.spawnDust(event.x, ARENA.groundY, 6);
         break;
       case 'jump':
@@ -125,6 +246,130 @@ export class BattleScene extends window.Phaser.Scene {
         break;
       case 'hit': {
         const heavy = event.launched || event.damage >= 80;
+        // Restrained pixelfx accent: skill hits only, anchored to the
+        // real impact point, sized by tier (see PixelFx.js rules).
+        {
+          const render0 = this.network && this.network.getRenderState
+            ? this.network.getRenderState() : null;
+          const atk = render0 && render0.fighters.find(
+            (f) => f.slot === event.attackerSlot);
+          this.pixelFx.hitAccent(event,
+            atk ? atk.characterId : null, atk ? atk.facing : 1);
+        }
+        if (event.skillId === 'yuta-pure-love' && this.manga) {
+          this.manga.impactFrame(event.x, event.y - 80, { intensity: 2 });
+          this.manga.speedLines(event.x, event.y - 80, { intensity: 2.2, color: 0x7a2bff });
+          this.impactFx.burst(event.x, event.y - 80, {
+            count: 90, color: [0x7a2bff, 0x2a0a4a, 0xe6ccff], speed: 11, size: 6, streak: true,
+          });
+          this.impactFx.ring(event.x, event.y - 80, { color: 0x9b4dff, maxRadius: 240, width: 7, speed: 10 });
+          if (this.camera) this.camera.addImpact(1.1);
+        }
+        if (event.skillId === 'yuji-blood-edge') {
+          // Blood blade bursts on impact: blood spray + slash ring.
+          this.impactFx.burst(event.x, event.y, {
+            count: 38, color: [0xd81f3e, 0x7d0d22, 0xff7a8a], speed: 9, size: 5, streak: true,
+          });
+          this.impactFx.ring(event.x, event.y, {
+            color: 0xe83a52, maxRadius: 120, width: 6, speed: 12,
+          });
+          if (this.manga) {
+            this.manga.speedLines(event.x, event.y, { intensity: 1.2, color: 0xd81f3e });
+          }
+        }
+        if (!event.skillId && event.attackId) {
+          // Yuji normal-hit language per stage (other fighters keep the
+          // generic impact below): fist-wind ring, elbow sweep ring,
+          // smash ground shockwave; blue while enchanted.
+          const render = this.network && this.network.getRenderState
+            ? this.network.getRenderState() : null;
+          const attacker = render && render.fighters.find(
+            (f) => f.slot === event.attackerSlot);
+          if (attacker && attacker.characterId === 'yuji') {
+            const enchanted = (attacker.buffs?.statuses || [])
+              .some((s) => s.statusId === 'cursed-fist');
+            const main = enchanted ? 0x33c8ff : 0xff7a59;
+            if (event.attackId === 'ground3') {
+              this.impactFx.ring(event.x, event.y, {
+                color: main, maxRadius: 104, width: 6, speed: 12,
+              });
+              this.impactFx.burst(event.x, event.y, {
+                count: 20, color: [main, 0xffffff], speed: 8, size: 4.5, streak: true,
+              });
+            } else if (event.attackId === 'ground4' || event.attackId === 'air2') {
+              this.impactFx.ring(event.x, ARENA.groundY + 4, {
+                color: main, maxRadius: 190, width: 7, speed: 11,
+              });
+              this.impactFx.dust(event.x, ARENA.groundY, { count: 18, spread: 220 });
+            } else {
+              this.impactFx.ring(event.x, event.y, {
+                color: main, maxRadius: event.attackId === 'ground2' ? 96 : 72,
+                width: 5, speed: 12,
+              });
+            }
+          } else if (attacker && attacker.characterId === 'jogo') {
+            // Flame-claw hits: ember burst + lava ring, ground
+            // shockwave on the stage-4 slam.
+            this.impactFx.burst(event.x, event.y, {
+              count: 18, color: [0xff7a1f, 0xffd23c, 0xffffff],
+              speed: 7.5, size: 4.4, streak: true,
+            });
+            this.impactFx.ring(event.x, event.y, {
+              color: 0xff8a2a,
+              maxRadius: event.attackId === 'ground4' ? 150 : 92,
+              width: 5.5, speed: 12,
+            });
+            if (event.attackId === 'ground4' || event.attackId === 'air2') {
+              this.impactFx.ring(event.x, ARENA.groundY + 4, {
+                color: 0xff7a1f, maxRadius: 200, width: 7, speed: 11,
+              });
+              this.impactFx.dust(event.x, ARENA.groundY, { count: 18, spread: 230 });
+            }
+          }
+        }
+        if (event.skillId && event.skillId.startsWith('jogo')) {
+          // Lava burst on every Jogo skill hit; the meteor adds a
+          // ground shockwave + manga impact frame.
+          this.impactFx.burst(event.x, event.y, {
+            count: event.skillId === 'jogo-maximum-meteor' ? 64 : 30,
+            color: [0xff7a1f, 0xffd23c, 0xc93a08], speed: 9.5, size: 5.4, streak: true,
+          });
+          this.impactFx.ring(event.x, event.y, {
+            color: 0xff8a2a,
+            maxRadius: event.skillId === 'jogo-maximum-meteor' ? 230 : 118,
+            width: 6.5, speed: 12,
+          });
+          if (event.skillId === 'jogo-maximum-meteor') {
+            this.impactFx.ring(event.x, ARENA.groundY + 5, {
+              color: 0xff7a1f, maxRadius: 300, width: 8, speed: 13,
+            });
+            this.impactFx.dust(event.x, ARENA.groundY, { count: 26, spread: 320 });
+            if (this.manga) {
+              this.manga.impactFrame(event.x, event.y, { intensity: 1.9 });
+              this.manga.speedLines(event.x, event.y, { intensity: 2, color: 0xff7a1f });
+            }
+            if (this.camera) this.camera.addImpact(1);
+          }
+        }
+        if (event.skillId === 'yuta-cursed-wave') {
+          // Crescent shatters on impact: blue-white shards + slash ring.
+          this.impactFx.burst(event.x, event.y, {
+            count: 34, color: [0xffffff, 0x9fdcff, 0x3fa9f5], speed: 9, size: 5, streak: true,
+          });
+          this.impactFx.ring(event.x, event.y, {
+            color: 0x9fdcff, maxRadius: 130, width: 6, speed: 12,
+          });
+          if (this.manga) {
+            this.manga.speedLines(event.x, event.y, { intensity: 1.3, color: 0x9fdcff });
+          }
+        }
+        if (event.armored) {
+          // Super armor: hit lands but Yuta does not flinch — show it.
+          this.spawnDamageNumber(event.x, event.y - 120, '霸体!', true);
+          this.impactFx.ring(event.x, event.y - 40, {
+            color: 0xc792ff, maxRadius: 84, width: 5, speed: 10,
+          });
+        }
         soundFX.hit(heavy);
         this.spawnSparks(event.x, event.y, heavy ? 0xffcc44 : 0xffffff, heavy ? 18 : 11);
         this.spawnDamageNumber(event.x, event.y - 36, event.damage, heavy);
@@ -134,7 +379,10 @@ export class BattleScene extends window.Phaser.Scene {
         this.freezeUntil = performance.now() + (heavy ? 85 : 45); // hitstop
         // Impact ring + debris + ground dust, scaled by hit weight.
         const skillColor = event.skillId && event.skillId.startsWith('gojo')
-          ? 0x57c8ff : event.skillId ? 0xff5a7a : 0xffffff;
+          ? 0x57c8ff
+          : event.skillId && event.skillId.startsWith('yuta') ? 0x9fe0ff
+            : event.skillId && event.skillId.startsWith('jogo') ? 0xff7a1f
+              : event.skillId ? 0xff5a7a : 0xffffff;
         this.impactFx.ring(event.x, event.y, {
           color: heavy ? 0xffcc44 : skillColor,
           maxRadius: heavy ? 150 : 88, width: heavy ? 7 : 5, speed: 11,
@@ -145,6 +393,12 @@ export class BattleScene extends window.Phaser.Scene {
           speed: heavy ? 8.5 : 6, size: 4.5, streak: true,
         });
         if (heavy) this.impactFx.dust(event.x, ARENA.groundY, { count: 14, spread: 170 });
+        if (this.manga) {
+          this.manga.inkBurst(event.x, event.y, { intensity: heavy ? 1.4 : 0.8 });
+          this.manga.speedLines(event.x, event.y, { color: skillColor, intensity: heavy ? 1.5 : 0.8 });
+          if (heavy) this.manga.impactFrame(event.x, event.y, { intensity: 1 });
+          if (event.launched) this.manga.panelSplit(skillColor);
+        }
         if (this.camera) this.camera.addShake(heavy ? 7 : 2.6);
         break;
       }
@@ -160,8 +414,11 @@ export class BattleScene extends window.Phaser.Scene {
         break;
       case 'skill-start': {
         soundFX.skill(event.sound);
+        this.pixelFx.castAccent(event, ARENA.groundY);
         const envColor = event.skillId && event.skillId.startsWith('gojo')
-          ? 0x57c8ff : 0xff5a7a;
+          ? 0x57c8ff
+          : event.skillId && event.skillId.startsWith('yuta') ? 0x9fe0ff
+            : event.skillId && event.skillId.startsWith('jogo') ? 0xff7a1f : 0xff5a7a;
         this.impactFx.burst(event.x, event.y - 84, {
           count: event.kind === 'ultimate' || event.kind === 'domain' ? 40 : 16,
           color: [envColor, 0xffffff], speed: 6.5, size: 4.5, streak: true,
@@ -169,6 +426,37 @@ export class BattleScene extends window.Phaser.Scene {
         this.impactFx.dust(event.x, ARENA.groundY, {
           count: event.kind === 'special' ? 20 : 8, spread: 220,
         });
+        if (event.skillId === 'yuta-pure-love' && this.manga) {
+          // Charge begins: name call only — the 2.5s gather does the rest.
+          this.spawnDamageNumber(event.x, event.y - 230, '「全部都是借口。」', true);
+          this.manga.impactFrame(event.x, event.y - 96, { intensity: 1.8 });
+          this.manga.speedLines(event.x, event.y - 96, { intensity: 2, color: 0x9fe0ff });
+          this.impactFx.burst(event.x, event.y - 96, {
+            count: 70, color: [0x9fe0ff, 0x7a2bff, 0xffffff], speed: 9, size: 5.5, streak: true,
+          });
+          if (this.camera) this.camera.addImpact(1);
+        }
+        if (event.skillId === 'yuji-cursed-fist') {
+          // Knuckle-clash ignition: blue burst + ring at the fists.
+          const fx = event.x + (event.facing || 1) * 42;
+          this.impactFx.burst(fx, event.y - 102, {
+            count: 42, color: [0x33c8ff, 0x1e6bff, 0xbdf3ff], speed: 8, size: 5, streak: true,
+          });
+          this.impactFx.ring(fx, event.y - 102, {
+            color: 0x33c8ff, maxRadius: 110, width: 6, speed: 12,
+          });
+          if (this.manga) {
+            this.manga.speedLines(fx, event.y - 102, { intensity: 1, color: 0x33c8ff });
+          }
+          if (this.camera) this.camera.addImpact(0.35);
+        }
+        if (event.skillId === 'yuji-black-flash-rush' && this.manga) {
+          // Close-range barrage: manga panel + impact + speed lines.
+          this.manga.panelSplit(0xff2244);
+          this.manga.impactFrame(event.x, event.y - 96, { intensity: 1.5 });
+          this.manga.speedLines(event.x, event.y - 96, { intensity: 1.8, color: 0xff2244 });
+          if (this.camera) this.camera.addImpact(0.85);
+        }
         if (event.skillId === 'sukuna-spiderweb') {
           // Ground web cracks radiate from Sukuna.
           for (let i = 0; i < 7; i += 1) {
@@ -178,11 +466,124 @@ export class BattleScene extends window.Phaser.Scene {
           }
         }
         if (['ultimate', 'domain', 'awakening'].includes(event.kind)) {
+          if (this.manga && event.skillId) {
+            const caster = event.skillId.startsWith('gojo') ? 'gojo' : 'sukuna';
+            if (event.kind === 'domain') {
+              // Just the hand sign + 「领域展开」text near the caster;
+              // no panel/bubble covering the screen.
+              this.spawnDamageNumber(event.x, event.y - 190, '领域展开', true);
+            }
+            else this.manga.showCutIn(caster, event.name || '');
+            this.manga.speedLines(event.x, event.y - 90, { color: envColor, intensity: 1.6, inward: true });
+          }
           this.cameras.main.flash(220, 255, 255, 255, false);
           if (this.camera) this.camera.addImpact(0.45);
         }
         break;
       }
+      case 'projectile-spawn':
+        if (event.skillId === 'yuji-blood-edge') {
+          // Blood blade leaves the hand: blood spray + slash ring.
+          this.impactFx.burst(event.x, event.y, {
+            count: 30, color: [0xd81f3e, 0xff7a8a, 0x7d0d22], speed: 8, size: 4.5, streak: true,
+          });
+          this.impactFx.ring(event.x, event.y, {
+            color: 0xe83a52, maxRadius: 96, width: 5, speed: 13,
+          });
+          if (this.manga) {
+            this.manga.speedLines(event.x, event.y, { intensity: 1.1, color: 0xd81f3e });
+          }
+          soundFX.skill('skill');
+        }
+        if (event.skillId === 'yuta-pure-love') {
+          // Full charge released: flash, ring and recoil burst.
+          this.cameras.main.flash(180, 230, 204, 255, false);
+          this.impactFx.ring(event.x, event.y, {
+            color: 0xc792ff, maxRadius: 190, width: 8, speed: 13,
+          });
+          this.impactFx.burst(event.x, event.y, {
+            count: 60, color: [0xffffff, 0xc792ff, 0x7a2bff], speed: 10, size: 5.5, streak: true,
+          });
+          if (this.manga) {
+            this.manga.speedLines(event.x, event.y, { intensity: 2, color: 0x9b4dff });
+          }
+          if (this.camera) this.camera.addImpact(0.8);
+          soundFX.skill('ultimate');
+        }
+        break;
+      case 'rika-summon':
+        if (this.manga) this.manga.impactFrame(event.x, event.y - 130, { intensity: 1.4 });
+        this.spawnDamageNumber(event.x, event.y - 205, '里香降临', true);
+        if (this.camera) this.camera.addImpact(0.6);
+        break;
+      case 'rika-attack': {
+        // Claw marks: three parallel diagonal slashes with purple glow.
+        if (this.manga) this.manga.inkBurst(event.x, event.y, 0x7a2bff, 0.8);
+        this.clawMarks = this.clawMarks || [];
+        this.clawMarks.push({ x: event.x, y: event.y, life: 1 });
+        this.rikaSwingAt = performance.now();
+        if (this.clawMarks.length > 6) this.clawMarks.shift();
+        break;
+      }
+      case 'copy-skill':
+        this.spawnDamageNumber(event.x, event.y - 190, `复制术式：${event.copiedName}`, true);
+        break;
+      case 'cursed-fist-hit':
+        if (this.manga) {
+          this.manga.inkBurst(event.x, event.y, { intensity: 0.9 });
+          this.manga.speedLines(event.x, event.y, { intensity: 0.9, color: 0xff2244 });
+        }
+        break;
+      case 'fated-black-flash':
+        if (this.manga) {
+          this.manga.panelSplit(0xff2244);
+          this.manga.impactFrame(640, 330, { intensity: 1.6 });
+          this.manga.speedLines(event.x, event.y, { intensity: 2, color: 0xff2244 });
+        }
+        this.spawnDamageNumber(640, 250, `宿命的黑闪 ×${event.chain}`, true);
+        if (this.camera) this.camera.addImpact(0.9);
+        soundFX.blackFlash(event.chain + 2);
+        break;
+      case 'slash-consume':
+        if (this.manga) {
+          this.manga.inkBurst(event.x, event.y, { intensity: 1.5 });
+          this.manga.speedLines(event.x, event.y, { intensity: 1.5, color: 0xff2244 });
+          this.manga.impactFrame(event.x, event.y, { intensity: 1.1 });
+        }
+        this.spawnDamageNumber(event.x, event.y - 40, `斩裂 -${event.bonus}`, true);
+        if (this.camera) this.camera.addImpact(0.55);
+        soundFX.blackFlash(2);
+        break;
+      case 'blackflash':
+        if (this.manga) {
+          this.manga.blackFlash(event.x, event.y, event.chain,
+            event.grade === 'PERFECT');
+        }
+        this.spawnDamageNumber(event.x, event.y - 30, `-${event.bonus}`, true);
+        if (this.camera) {
+          this.camera.addShake(6 + event.chain * 2);
+          if (event.grade === 'PERFECT') this.camera.addImpact(0.7);
+        }
+        this.cameras.main.flash(120, 255, 40, 70, false);
+        soundFX.blackFlash(event.chain);
+        break;
+      case 'stage-transition':
+        if (this.manga) {
+          this.manga.panelSplit(0xffffff);
+          this.manga.impactFrame(640, 360, { intensity: 1.5 });
+          this.manga.speedLines(640, 360, { intensity: 1.8 });
+          this.manga.inkBurst(640, 620, { intensity: 1.6 });
+        }
+        if (this.camera) this.camera.addShake(9);
+        soundFX.hit(true);
+        break;
+      case 'stage-transition-switch':
+        if (this.manga) {
+          this.manga.panelSplit(0x57c8ff);
+          this.manga.speedLines(640, 360, { intensity: 1.4, inward: true });
+        }
+        this.cameras.main.flash(260, 255, 255, 255, false);
+        break;
       case 'destruction-stage':
         // Street visibly worsens: dust falls across the stage.
         for (const x of [220, 640, 1060]) {
@@ -320,20 +721,105 @@ export class BattleScene extends window.Phaser.Scene {
     });
   }
 
+  /** Blue-flame fist trails for enchanted Yuji, per attack stage. */
+  #flameTrails(state, time) {
+    if (!this.trails) this.trails = [];
+    for (const f of state.fighters) {
+      const enchanted = (f.buffs?.statuses || [])
+        .some((s) => s.statusId === 'cursed-fist');
+      if (f.characterId !== 'yuji' || !enchanted || f.state !== 'attack') continue;
+      const stage = { ground1: 1, ground2: 2, ground3: 3, ground4: 4,
+        air1: 2, air2: 4, dashAttack: 3 }[f.attackId] || 1;
+      // Fist position follows the boxing module's strike direction.
+      const ext = Math.min(1, Math.max(0, (f.stateTick - 4) / 6));
+      const reach = [0, 58, 84, 66, 52][stage] * ext;
+      const drop = stage === 4 ? -58 + ext * 84 : stage === 3 ? -14 : 2;
+      const hx = f.x + f.facing * (26 + reach);
+      const hy = f.y - 96 + drop;
+      if (this.trails.length < 90) {
+        this.trails.push({
+          x: hx, y: hy, life: 1, stage,
+          width: [0, 13, 22, 18, 24][stage],
+          seed: Math.random() * 10,
+        });
+      }
+    }
+    const g = this.fxG;
+    this.trails = this.trails.filter((tr) => tr.life > 0);
+    for (const tr of this.trails) {
+      tr.life -= 0.055;
+      tr.y -= 1.1; // flames rise as they fade
+      const w = tr.width * tr.life;
+      const sway = Math.sin(time / 60 + tr.seed) * 5 * tr.life;
+      g.fillStyle(0x1e6bff, 0.5 * tr.life);
+      g.beginPath();
+      g.moveTo(tr.x - w, tr.y + w * 0.5);
+      g.lineTo(tr.x + sway, tr.y - w * 1.7);
+      g.lineTo(tr.x + w, tr.y + w * 0.5);
+      g.lineTo(tr.x, tr.y + w * 0.85);
+      g.closePath(); g.fillPath();
+      g.fillStyle(0x9feaff, 0.65 * tr.life);
+      g.fillCircle(tr.x + sway * 0.5, tr.y - w * 0.5, w * 0.42);
+    }
+  }
+
+  #drawSpriteFighter(fighter, time) {
+    const key = `char-${fighter.characterId}`;
+    if (!this.textures.exists(key)) return false;
+    if (!this.spriteFighters) this.spriteFighters = {};
+    let spr = this.spriteFighters[fighter.slot];
+    if (!spr || spr.texture.key !== key) {
+      if (spr) spr.destroy();
+      spr = this.add.sprite(0, 0, key).setDepth(2).setOrigin(0.5, 1);
+      this.spriteFighters[fighter.slot] = spr;
+    }
+    const frameByState = {
+      idle: 0, run: 1, dash: 1, jump: 2, guard: 3, blockstun: 3,
+      attack: 4, skill: 6, hitstun: 7, launched: 7, down: 7, ko: 7,
+    };
+    let frame = frameByState[fighter.state] ?? 0;
+    if (fighter.state === 'attack' && fighter.attackId === 'ground2') frame = 5;
+    if (fighter.state === 'attack' && fighter.attackId === 'ground4') frame = 5;
+    const bob = fighter.state === 'idle' ? Math.sin(time / 220) * 3 : 0;
+    spr.setFrame(frame);
+    spr.setPosition(this.offsetX + fighter.x * this.viewScale,
+      this.offsetY + (fighter.y + bob) * this.viewScale);
+    spr.setScale(0.52 * this.viewScale);
+    spr.setFlipX(fighter.facing < 0);
+    spr.setVisible(true);
+    return true;
+  }
+
   update(time) {
-    if (this.stage) this.stage.update(time);
+    // Frame monitor + per-segment error isolation: one bad draw call
+    // must never freeze the game or erase the fighters.
+    const frameStart = performance.now();
+    if (!this.perf) this.perf = { frames: 0, slow: 0, errors: 0, lastLog: 0 };
+    this.perf.frames += 1;
+    const guard = (label, fn) => {
+      try { fn(); } catch (err) {
+        this.perf.errors += 1;
+        if (performance.now() - this.perf.lastLog > 2000) {
+          this.perf.lastLog = performance.now();
+          console.error(`[shinjuku] render error in ${label}:`, err);
+        }
+      }
+    };
+    this._guard = guard;
+    guard('stage', () => { if (this.stage) this.stage.update(time); });
     if (!this.network) return;
     const state = this.network.getRenderState();
     if (!state) return;
     this.#applyCamera(state);
+    guard('pixelFx', () => this.pixelFx.update());
     if (this.stage && state.destruction) {
       this.stage.setDestruction(state.destruction.stage);
       this.stage.setInteractions(state.interactions);
+      if (state.mapId) this.stage.setMap(state.mapId);
     }
 
-    // Domain overlay behind fighters
-    this.domainG.clear();
-    this.skillFx.drawDomain(this.domainG, state.domain, time);
+    // Domain interior replaces the whole background behind fighters
+    guard('domain', () => this.#updateDomainVisual(state, time));
 
     // Shadows
     this.shadowG.clear();
@@ -344,7 +830,9 @@ export class BattleScene extends window.Phaser.Scene {
       this.shadowG.fillEllipse(fighter.x, ARENA.groundY + 12, 92 * scale, 17 * scale);
     }
 
-    // Fighters (hitstop freezes the pose briefly on impact)
+    // Fighters (hitstop freezes the pose briefly on impact).
+    // Draw into the cleared layer per-fighter with isolation: if one
+    // fighter's draw throws, the other still renders this frame.
     if (performance.now() >= this.freezeUntil) {
       this.fighterG.clear();
       const sorted = [...state.fighters].sort((a, b) => a.slot - b.slot);
@@ -357,14 +845,29 @@ export class BattleScene extends window.Phaser.Scene {
         const drawFighter = isWinner
           ? { ...fighter, state: 'victory', stateTick: state.phaseTick }
           : recoil ? { ...fighter, x: fighter.x + recoil } : fighter;
-        this.animator.draw(this.fighterG, drawFighter, time);
+        guard(`fighter-${drawFighter.characterId}`, () => this.animator.draw(this.fighterG, drawFighter, time));
       }
     }
 
     // Buffs + projectiles + effects
-    this.fxG.clear();
-    this.skillFx.drawBuffs(this.fxG, state.fighters, time);
-    this.skillFx.drawProjectiles(this.fxG, state.projectiles, time);
+    guard('fx', () => {
+      this.fxG.clear();
+      this.rikaG.clear();
+      for (const f of state.fighters) this.skillFx.drawRika(this.rikaG, f, time, this.rikaSwingAt);
+      this.skillFx.drawBuffs(this.fxG, state.fighters, time);
+      this.skillFx.drawYutaCharge(this.fxG, state.fighters, time);
+      this.skillFx.drawYujiBloodCharge(this.fxG, state.fighters, time);
+      this.skillFx.drawJogoCast(this.fxG, state.fighters, time);
+      this.skillFx.drawKashimoCast(this.fxG, state.fighters, time);
+      this.skillFx.drawMahitoCast(this.fxG, state.fighters, time);
+      this.skillFx.drawKenjakuCast(this.fxG, state.fighters, time);
+      this.skillFx.drawProjectiles(this.fxG, state.projectiles, time);
+      if (this.domainVisual && this.domainVisual.skillId === 'yuta-true-love') {
+        this.skillFx.drawYutaDomainForeground(this.fxG,
+          { ...this.domainVisual.domain, ageTicks: this.domainVisual.ageTicks },
+          time, this.domainVisual.cover);
+      }
+    });
     this.effects = this.effects.filter((fx) => fx.life > 0);
     for (const fx of this.effects) {
       fx.life -= fx.decay;
@@ -403,25 +906,72 @@ export class BattleScene extends window.Phaser.Scene {
         this.fxG.fillRect(0, 0, ARENA.width, ARENA.height);
         if (Math.floor(time / 120) !== this.lastVictoryFx) {
           this.lastVictoryFx = Math.floor(time / 120);
+          // Victory particles follow the winner's settlement theme.
+          const theme = VICTORY[winner.characterId];
+          const accent = theme ? parseInt(theme.accent.slice(1), 16) : 0xffcc44;
+          const accent2 = theme ? parseInt(theme.accent2.slice(1), 16) : 0xffffff;
           this.impactFx.burst(winner.x, winner.y - 90, {
             count: 12,
-            color: winner.characterId === 'gojo'
-              ? [0x57c8ff, 0x9b30ff, 0xffffff] : [0xff3355, 0x1a050c, 0xff8a5c],
+            color: [accent, accent2, 0xffffff],
             speed: 3.6, size: 4.2, streak: true,
           });
           this.impactFx.ring(winner.x, winner.y - 84, {
-            color: winner.characterId === 'gojo' ? 0x57c8ff : 0xff3355,
+            color: accent,
             maxRadius: 130, width: 3.4, speed: 4.5,
           });
         }
       }
     }
-    if (this.impactFx) this.impactFx.update(this.fxG, 1);
-    if (this.introFx) {
-      this.introFx.draw(
-        state.phase === 'intro' ? state.intro : null,
-        state.fighters, time, this.network.youSlot, this.camera,
-      );
+    guard('impactFx', () => { if (this.impactFx) this.impactFx.update(this.fxG, 1); });
+    guard('flameTrails', () => this.#flameTrails(state, time));
+    guard('clawMarks', () => {
+      if (!this.clawMarks) return;
+      this.clawMarks = this.clawMarks.filter((c) => c.life > 0);
+      for (const c of this.clawMarks) {
+        c.life -= 0.045;
+        for (let i = -1; i <= 1; i += 1) {
+          const ox = i * 19; const oy = i * 7;
+          this.fxG.lineStyle(8, 0x7a2bff, 0.45 * c.life);
+          this.fxG.lineBetween(c.x - 38 + ox, c.y - 42 + oy, c.x + 29 + ox, c.y + 38 + oy);
+          this.fxG.lineStyle(4, 0xffffff, 0.95 * c.life);
+          this.fxG.lineBetween(c.x - 38 + ox, c.y - 42 + oy, c.x + 29 + ox, c.y + 38 + oy);
+          this.fxG.lineStyle(2, 0xd9b8ff, c.life);
+          this.fxG.lineBetween(c.x - 32 + ox, c.y - 36 + oy, c.x + 25 + ox, c.y + 32 + oy);
+        }
+      }
+    });
+    if (this.manga && this.mangaG) {
+      this.mangaG.clear();
+      this.manga.update();
+      this.manga.draw(this.mangaG, time);
+      // Black Flash timing ring: shrinks onto the target moment.
+      for (const f of state.fighters) {
+        const inTicks = f.buffs?.blackFlashInTicks;
+        if (inTicks === null || inTicks === undefined) continue;
+        const g = this.mangaG;
+        const cx = f.x; const cy = f.y - 92;
+        const r = 34 + Math.max(0, inTicks) * 7;
+        g.lineStyle(5, 0x0a0a12, 0.9); g.strokeCircle(cx, cy, 34);
+        g.lineStyle(4, Math.abs(inTicks) <= 3 ? 0xff2244 : 0xffffff, 0.95);
+        g.strokeCircle(cx, cy, r);
+        g.fillStyle(0xff2244, 0.9); g.fillCircle(cx, cy, 5);
+      }
+    }
+    guard('introFx', () => {
+      if (this.introFx) {
+        this.introFx.draw(
+          state.phase === 'intro' ? state.intro : null,
+          state.fighters, time, this.network.youSlot, this.camera,
+        );
+      }
+    });
+    const frameMs = performance.now() - frameStart;
+    if (frameMs > 34) this.perf.slow += 1;
+    if (this.perf.frames % 300 === 0) {
+      window.__shinjukuPerf = { ...this.perf, lastFrameMs: Math.round(frameMs) };
+      if (this.perf.slow > 30 || this.perf.errors > 0) {
+        console.warn('[shinjuku] perf', window.__shinjukuPerf);
+      }
     }
   }
 }

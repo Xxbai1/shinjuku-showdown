@@ -6,9 +6,13 @@ import { NetworkSync } from './game/battle/NetworkSync.js';
 import { soundFX } from './game/battle/SoundFX.js';
 import { characterById } from './data/characters.js';
 import { portraitSvg } from './ui/portraits.js';
+import { settlementText, victoryName } from './ui/victory.js';
 import { skillsFor, SKILL_KINDS } from '/shared/CharacterSkills.mjs';
+import { CHARACTER_MECHANICS, STATUS_EFFECTS } from '/shared/status.mjs';
 
 const $ = (id) => document.getElementById(id);
+window.addEventListener('error', (e) => console.error('[shinjuku] client error', e.message, e.filename, e.lineno));
+window.addEventListener('unhandledrejection', (e) => console.error('[shinjuku] unhandled', e.reason));
 
 const game = startBackdrop();
 
@@ -17,7 +21,7 @@ const socket = new SocketClient({
   onRoomState: (room) => setState({ room }),
 });
 
-subscribe(() => render({ onSelectCharacter }));
+subscribe(() => render({ onSelectCharacter, onSelectMap, onSelectMode, onSwapSides, onReorderTeam }));
 
 // ---- Battle wiring ----------------------------------------------------------
 
@@ -36,6 +40,78 @@ function showBanner(text, holdMs = 0) {
 
 let skillBarKit = null;
 
+// ---- Team wheel swap演出: slow-mo subtitle + voice + entrance close-up ----
+const VOICE_NAMES = { gojo: '五条悟', yuji: '虎杖悠仁', yuta: '乙骨忧太',
+  sukuna: '宿傩', mahito: '真人', jogo: '漏瑚', kenjaku: '羂索', kashimo: '鹿紫云一' };
+const voiceCache = {};
+function voiceClip(kind, characterId) {
+  const key = `${kind}-${characterId}`;
+  if (!voiceCache[key]) {
+    voiceCache[key] = new Audio(`/assets/voice/${key}.mp3`);
+    voiceCache[key].preload = 'auto';
+  }
+  return voiceCache[key];
+}
+let swapVoiceToken = 0;
+function playSwapVoice(fallen) {
+  const token = ++swapVoiceToken;
+  if (soundFX.muted) return;
+  // Segmented announcement: fallen segment(s) then next segment(s),
+  // chained on 'ended' so any fallen x next combo works.
+  const queue = [
+    ...fallen.map((x) => voiceClip('fallen', x.characterId)),
+    ...fallen.map((x) => voiceClip('next', x.nextId)),
+  ];
+  const playNext = (i) => {
+    if (token !== swapVoiceToken || i >= queue.length) return;
+    const clip = queue[i];
+    clip.currentTime = 0;
+    clip.onended = () => playNext(i + 1);
+    clip.play().catch(() => playNext(i + 1));
+  };
+  playNext(0);
+}
+function showTeamSwap(event) {
+  const fallen = event.fallen || [];
+  if (!fallen.length) return;
+  const overlay = $('team-swap-overlay');
+  overlay.hidden = false;
+  overlay.classList.remove('is-closeup');
+  const names = fallen.map((x) => VOICE_NAMES[x.characterId] || x.characterId).join('与');
+  const nextNames = fallen.map((x) => VOICE_NAMES[x.nextId] || x.nextId).join('与');
+  $('swap-subtitle').textContent =
+    `没来得及为${names}大人哀悼，接下来上场的是——${nextNames}！`;
+  $('swap-closeup').hidden = true;
+  showBanner(event.reason === 'timeout' ? 'TIME UP' : 'K.O.', 900);
+  playSwapVoice(fallen);
+  // Entrance close-up for the incoming fighter(s) after the mourning beat.
+  clearTimeout(overlay._closeupTimer);
+  overlay._closeupTimer = setTimeout(() => {
+    const first = fallen[0];
+    const character = characterById(first.nextId);
+    overlay.classList.add('is-closeup');
+    overlay.style.setProperty('--swap-accent', character?.accent || '#fff');
+    $('swap-portrait').innerHTML = portraitSvg(first.nextId);
+    $('swap-name').textContent = fallen.map((x) => VOICE_NAMES[x.nextId]).join(' · ');
+    $('swap-side').textContent = fallen.length > 1
+      ? '双方下一位 · 登场！'
+      : `${first.side === 'school' ? '咒术高专' : '诅咒方'} · 下一位登场！`;
+    const closeup = $('swap-closeup');
+    closeup.hidden = false;
+    closeup.classList.remove('is-pop');
+    void closeup.offsetWidth;
+    closeup.classList.add('is-pop');
+    soundFX.gradeSting(true);
+  }, 2100);
+  clearTimeout(overlay._hideTimer);
+  overlay._hideTimer = setTimeout(() => { overlay.hidden = true; }, 4900);
+}
+function hideTeamSwap() {
+  swapVoiceToken += 1;
+  const overlay = $('team-swap-overlay');
+  if (overlay) overlay.hidden = true;
+}
+
 // Gojo half-HP BGM: starts when Gojo drops to <=50% HP and keeps
 // playing (looped) even if he heals back to full; stops on battle
 // close / new battle. Triggered from the synced snapshot, so both
@@ -46,8 +122,12 @@ gojoHalfBgm.volume = 0.55;
 let gojoHalfBgmStarted = false;
 function updateGojoHalfBgm(snapshot) {
   if (gojoHalfBgmStarted) return;
+  const ids = snapshot.fighters.map((f) => f.characterId);
+  const isGojoVsSukuna = ids.includes('gojo') && ids.includes('sukuna');
+  if (!isGojoVsSukuna) return; // half-HP BGM only in Gojo vs Sukuna
   const gojo = snapshot.fighters.find((f) => f.characterId === 'gojo');
-  if (gojo && gojo.hp <= gojo.maxHp / 2 && gojo.hp > 0) {
+  if (gojo && gojo.hp <= gojo.maxHp / 2 && gojo.hp > 0
+    && ['fight', 'intro', 'fated-line'].includes(snapshot.phase)) {
     gojoHalfBgmStarted = true;
     gojoHalfBgm.currentTime = 0;
     gojoHalfBgm.play().catch(() => {});
@@ -61,7 +141,16 @@ function stopGojoHalfBgm() {
 }
 function buildSkillBar(characterId) {
   skillBarKit = skillsFor(characterId);
-  $('skill-bar').innerHTML = SKILL_KINDS.map((kind) => {
+  // T passive slot first: display only (automatic, cannot be pressed).
+  const passiveId = CHARACTER_MECHANICS[characterId]?.passiveMechanic;
+  const passive = passiveId ? STATUS_EFFECTS[passiveId] : null;
+  const passiveSlot = passive
+    ? `<div class="skill-slot is-passive" title="被动・${passive.name}：${passive.description}（自动生效）">
+      <span class="skill-key">T</span>
+      <span class="skill-icon">${passive.icon}</span>
+      <span class="skill-cost">被动</span>
+    </div>` : '';
+  $('skill-bar').innerHTML = passiveSlot + SKILL_KINDS.map((kind) => {
     const skill = skillBarKit[kind];
     return `<div class="skill-slot is-${kind}" id="skill-${kind}" title="${skill.name}：${skill.description}">
       <span class="skill-key">${skill.key}</span>
@@ -85,8 +174,11 @@ function updateSkillBar(snapshot) {
     $(`skill-cd-${kind}`).style.height = remaining > 0
       ? `${Math.min(100, (remaining / total) * 100)}%` : '0%';
     const rctSpent = kind === 'rct' && meFighter.buffs?.rctUsed;
+    const freeDomain = kind === 'domain' && meFighter.buffs?.freeDomain;
+    const costEl = slotEl.querySelector('.skill-cost');
+    if (costEl) costEl.textContent = freeDomain ? '免费' : (skill.cost > 0 ? skill.cost : '1次');
     slotEl.classList.toggle('is-unaffordable',
-      meFighter.energy < skill.cost || remaining > 0 || rctSpent);
+      (!freeDomain && meFighter.energy < skill.cost) || remaining > 0 || rctSpent);
     slotEl.classList.toggle('is-spent', Boolean(rctSpent));
     const myOrbs = (snapshot.projectiles || [])
       .filter((proj) => proj.ownerSlot === meFighter.slot);
@@ -102,7 +194,11 @@ function updateSkillBar(snapshot) {
   }
 }
 
+let lastHudAt = 0;
 function updateHud(snapshot) {
+  const nowMs = performance.now();
+  if (nowMs - lastHudAt < 50 && snapshot.phase === 'fight') return;
+  lastHudAt = nowMs;
   updateGojoHalfBgm(snapshot);
   updateSkillBar(snapshot);
   for (const fighter of snapshot.fighters) {
@@ -118,6 +214,18 @@ function updateHud(snapshot) {
     const energyFill = $(`energy-${fighter.slot}`);
     energyFill.style.width = `${fighter.energy}%`;
     energyFill.classList.toggle('is-full', fighter.energy >= 100);
+    const statusEl = $(`status-${fighter.slot}`);
+    const statuses = fighter.buffs?.statuses || [];
+    const statusHtml = statuses.map((s) => {
+      // Round to 10% steps: rewriting innerHTML 60x/s caused jank/freezes.
+      const pct = s.durationTicks > 0
+        ? Math.round(Math.max(0, Math.min(100,
+          (s.remainingTicks / s.durationTicks) * 100)) / 10) * 10 : 0;
+      return `<span class="status-chip is-${s.type}" title="${s.name}">
+        <b>${s.icon}</b>${s.name}${s.stackCount > 1 ? ` ×${s.stackCount}` : ''}
+        <i style="width:${pct}%"></i></span>`;
+    }).join('');
+    if (statusEl.innerHTML !== statusHtml) statusEl.innerHTML = statusHtml;
     const comboEl = $(`combo-${fighter.slot}`);
     const comboHtml = fighter.comboCount >= 2
       ? `COMBO ${fighter.comboCount}<small>${fighter.comboDamage} 伤害</small>`
@@ -133,10 +241,39 @@ function updateHud(snapshot) {
       }
     }
   }
+  if (snapshot.team) {
+    for (const side of snapshot.team.sides) {
+      const row = $(`team-${side.slot}`);
+      const html = side.roster.map((entry) => {
+        const c = characterById(entry.characterId);
+        return `<span class="team-pip is-${entry.state}" title="${c?.nameZh || entry.characterId}"
+          style="--accent:${c?.accent || '#888'}">${portraitSvg(entry.characterId)}<i>${entry.state === 'down' ? '✕' : ''}</i></span>`;
+      }).join('');
+      if (row.innerHTML !== html) row.innerHTML = html;
+    }
+  } else {
+    $('team-1').innerHTML = ''; $('team-2').innerHTML = '';
+  }
   const timer = $('hud-timer');
   timer.textContent = snapshot.timeLeft;
   timer.classList.toggle('is-low', snapshot.timeLeft <= 10);
 
+  const fatedOverlay = $('fated-overlay');
+  if (snapshot.phase === 'fated-title' && snapshot.fated) {
+    fatedOverlay.hidden = false;
+    $('fated-title').textContent = snapshot.fated.title;
+    $('fated-subtitle').textContent = snapshot.fated.subtitle;
+    $('fated-line').textContent = '';
+    fatedOverlay.classList.remove('is-line');
+  } else if (snapshot.phase === 'fated-line' && snapshot.fated) {
+    fatedOverlay.hidden = false;
+    $('fated-title').textContent = '五条悟';
+    $('fated-subtitle').textContent = 'SATORU GOJO';
+    $('fated-line').textContent = `「${snapshot.fated.line.text}」`;
+    fatedOverlay.classList.add('is-line');
+  } else {
+    fatedOverlay.hidden = true;
+  }
   if (snapshot.phase === 'countdown') {
     const second = Math.ceil((snapshot.countdownTicks - snapshot.phaseTick) / 60);
     if (second !== lastCountdownSecond && second > 0) {
@@ -161,23 +298,49 @@ function showSettlement(result) {
   settlementShownFor = key;
   const box = $('battle-end');
   const winner = result.winner;
+  const loser = result.loser;
+  // Title/line/theme come from the synced result only, so whoever
+  // actually won is who gets named, identically on both clients.
+  const view = settlementText(result);
   box.hidden = false;
-  box.classList.toggle('is-gojo', winner?.characterId === 'gojo');
-  box.classList.toggle('is-sukuna', winner?.characterId === 'sukuna');
+  box.dataset.winner = view.winnerId || 'draw';
+  box.classList.toggle('is-gojo', view.winnerId === 'gojo');
+  box.classList.toggle('is-sukuna', view.winnerId === 'sukuna');
+  box.style.setProperty('--win-accent', view.theme.accent);
+  box.style.setProperty('--win-accent2', view.theme.accent2);
+  box.style.setProperty('--win-glow', view.theme.glow);
+  box.style.setProperty('--win-ink', view.theme.ink);
+  // Restart the pop animations even if the box was shown last round.
+  box.classList.remove('is-pop');
+  void box.offsetWidth;
+  box.classList.add('is-pop');
   $('result-portrait').innerHTML = winner ? portraitSvg(winner.characterId) : '';
-  $('battle-result').textContent = !winner ? '平局！'
-    : winner.characterId === 'gojo' ? '是五条悟赢了！' : '宿傩赢了！';
-  $('result-joke').textContent = !winner ? '历史……暂时没变。'
-    : winner.characterId === 'gojo'
-      ? '你成功改变了历史。。。'
-      : '看来这次历史没有改变。。。';
-  const name = (f) => (f.characterId === 'gojo' ? '五条悟' : '宿傩');
+  $('battle-result').textContent = result.team && winner
+    ? `${result.team.sides[winner.slot - 1].side === 'school' ? '咒术高专' : '诅咒方'}获胜！${view.title}`
+    : view.title;
+  $('result-joke').textContent = view.line;
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const maxCombo = Math.max(...result.fighters.map((f) => f.maxCombo));
-  $('result-brief').innerHTML = winner
-    ? `获胜：${name(winner)}（${winner.name}）<br>`
-      + result.fighters.map((f) => `${name(f)} HP ${f.hp}`).join(' · ')
-      + `<br>战斗时间 ${result.battleSeconds}s · 最高 COMBO ${maxCombo}`
-    : `战斗时间 ${result.battleSeconds}s · 最高 COMBO ${maxCombo}`;
+  const chip = (label, value) => `<span class="result-chip"><b>${esc(value)}</b>${esc(label)}</span>`;
+  const versus = winner && loser
+    ? `<div class="result-versus"><span class="rv-win">${esc(victoryName(winner.characterId))}（${esc(winner.name)}）</span>`
+      + `<span class="rv-vs">VS</span>`
+      + `<span class="rv-lose">${esc(victoryName(loser.characterId))}（${esc(loser.name)}）</span></div>`
+    : `<div class="result-versus">${result.fighters
+      .map((f) => `<span>${esc(victoryName(f.characterId))}（${esc(f.name)}）</span>`)
+      .join('<span class="rv-vs">VS</span>')}</div>`;
+  const teamLines = result.team ? `<div class="result-teams">${result.team.sides.map((side) =>
+    `<div class="result-team"><b>${side.side === 'school' ? '咒术高专' : '诅咒方'}</b>`
+    + side.roster.map((entry) => `<span class="rt-${entry.state}">${victoryName(entry.characterId)}${entry.state === 'down' ? ' ✕' : entry.state === 'active' ? ' ★存活' : ' 未登场'}</span>`).join('')
+    + '</div>').join('')}</div>` : '';
+  $('result-brief').innerHTML = versus + teamLines
+    + '<div class="result-stats">'
+    + result.fighters.map((f) => chip(`${victoryName(f.characterId)} 剩余 HP`, f.hp)).join('')
+    + (winner ? chip('赢家总伤害', winner.damageDealt) : '')
+    + chip('最高 COMBO', maxCombo)
+    + chip('战斗时间', `${result.battleSeconds}s`)
+    + '</div>';
   soundFX.gradeSting(true);
 }
 
@@ -185,6 +348,7 @@ const network = new NetworkSync(socket, {
   onStart: ({ youSlot, snapshot }) => {
     setState({ inBattle: true, youSlot });
     settlementShownFor = null;
+    hideTeamSwap();
     stopGojoHalfBgm();
     $('battle-end').hidden = true;
     $('rematch-status').textContent = '双方都点「再来一局」即可重赛。';
@@ -205,11 +369,24 @@ const network = new NetworkSync(socket, {
     const meFighter = snapshot.fighters.find((f) => f.slot === youSlot);
     if (meFighter) buildSkillBar(meFighter.characterId);
     updateHud(snapshot);
-    toast('新宿决战开场：五条玩家完成吟唱 QTE，宿傩玩家完成防御 QTE；之后正式战斗（J 普攻，U/I 技能，L 特殊，H 奥义，G 领域，T 觉醒，R 反转术式）。');
+    toast(snapshot.fated
+      ? '宿命对决！五条玩家完成吟唱 QTE，宿傩玩家完成防御 QTE；双方各有一次免费领域（G）。J 普攻（命中后空格黑闪），U/I 技能，L 特殊，H 奥义，R 反转术式，T 为被动自动生效。'
+      : '普通对局直接开战：J 普攻（命中后空格黑闪），U/I 技能，L 特殊，H 奥义，G 领域，R 反转术式，T 为被动自动生效。');
   },
   onState: (snapshot) => updateHud(snapshot),
   onEvent: (event) => {
     if (battleScene) battleScene.handleEvent(event);
+    if (event.type === 'team-swap') {
+      showTeamSwap(event);
+    }
+    if (event.type === 'team-swap-done') {
+      hideTeamSwap();
+      const mine = event.fighters?.find((f) => f.slot === getState().youSlot);
+      if (mine) buildSkillBar(mine.characterId);
+    }
+    if (event.type === 'stage-transition') {
+      showBanner('战场转移！', 1800);
+    }
     if (event.type === 'fight-start') {
       showBanner('FIGHT!', 650);
       soundFX.count(true);
@@ -218,7 +395,37 @@ const network = new NetworkSync(socket, {
         && ['ultimate', 'domain', 'awakening'].includes(event.kind)) {
       showBanner(event.name, 1100);
     }
-    if (event.type === 'domain-clash') showBanner('领域抵消！', 1000);
+    if (event.type === 'blackflash') {
+      const ui = $('blackflash-ui');
+      ui.hidden = false;
+      $('bf-chain').textContent = `×${event.chain}`;
+      $('bf-grade').textContent = event.grade;
+      ui.classList.remove('is-pop');
+      void ui.offsetWidth;
+      ui.classList.add('is-pop');
+      clearTimeout(ui._hideTimer);
+      ui._hideTimer = setTimeout(() => { ui.hidden = true; }, 2600);
+    }
+    if (event.type === 'blackflash-miss') {
+      $('blackflash-ui').hidden = true;
+    }
+    if (event.type === 'domain-clash') {
+      if (event.clashImage) {
+        // Gojo vs Sukuna only (server decides): manga panel, then 领域抵消.
+        const overlay = $('domain-clash-overlay');
+        overlay.hidden = false;
+        overlay.classList.remove('is-pop');
+        void overlay.offsetWidth;
+        overlay.classList.add('is-pop');
+        setTimeout(() => {
+          overlay.hidden = true;
+          showBanner('领域抵消！', 1100);
+        }, 1600);
+      } else {
+        // Any other pairing: no image, just the cancellation banner.
+        showBanner('领域抵消！', 1100);
+      }
+    }
     if (event.type === 'rct-heal') {
       showBanner(event.slot === getState().youSlot
         ? `反转术式！HP 回满（+${event.healed}）`
@@ -228,15 +435,16 @@ const network = new NetworkSync(socket, {
       soundFX.denied();
       const reasons = {
         energy: '咒力不足', cooldown: '技能冷却中',
-        'ground-only': '该技能只能地面释放', 'already-used': '觉醒每局只能用一次',
+        'ground-only': '该技能只能地面释放', 'already-used': '该技能每局只能用一次',
         'fusion-missing': '虚式・茈需要苍（U）与赫（I）同时在场才能融合',
         'rct-used': '反转术式本局已经用过了', 'rct-full': 'HP 已满，不需要反转术式',
-        'rct-state': '反转术式只能在地面自由行动时使用', 'rct-dead': '已倒下，无法使用反转术式',
+        'rct-state': '反转术式只能在地面自由行动时使用', 'rct-dead': '已倒下，无法使用反转术式', burnout: '术式熔断中，暂时无法使用术式',
       };
       toast(reasons[event.reason] || '技能无法释放');
     }
   },
   onClosed: (payload) => {
+    hideTeamSwap();
     stopGojoHalfBgm();
     setState({ inBattle: false, youSlot: null });
     showBanner('');
@@ -304,6 +512,22 @@ async function onSelectCharacter(characterId) {
   await handle(await socket.selectCharacter(characterId));
 }
 
+async function onSelectMap(mapId) {
+  await handle(await socket.selectMap(mapId));
+}
+
+async function onSelectMode(mode) {
+  await handle(await socket.selectMode(mode));
+}
+
+async function onSwapSides() {
+  await handle(await socket.swapSides());
+}
+
+async function onReorderTeam(team) {
+  await handle(await socket.selectTeam(team));
+}
+
 $('btn-create').addEventListener('click', async () => {
   soundFX.ensure();
   if (!requireName()) return;
@@ -361,4 +585,10 @@ if (inviteCode) {
   toast('已识别邀请房间码，输入名字后点「加入房间」。');
 }
 
-render({ onSelectCharacter });
+render({ onSelectCharacter, onSelectMap, onSelectMode, onSwapSides, onReorderTeam });
+
+// Version corner tag: reads the server's /health (which reports
+// package.json), so the deployed build is identifiable at a glance.
+fetch('/health').then((r) => r.json()).then((h) => {
+  if (h && h.version) $('version-tag').textContent = `v${h.version}`;
+}).catch(() => {});

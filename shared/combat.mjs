@@ -18,7 +18,10 @@ export const ARENA = {
 };
 
 export const FIGHTER = {
-  maxHp: 1000,
+  // All characters (incl. future) share this default max HP.
+  // Raised 1000 -> 1500 (1.5x) for longer, tankier fights; damage
+  // numbers intentionally NOT scaled up with it.
+  maxHp: 2500, // default; per-character maxHp in COMBATANTS
   hurtbox: { w: 56, h: 132 }, // body box, centered on x, feet at bottom
   walkSpeed: 5.4, // px per tick
   airSpeed: 5.7, // freer air movement / cross-ups
@@ -108,7 +111,7 @@ export const ENERGY = {
   // Cursed energy (咒力) tuning — server-authoritative, see EnergySystem.
   initialEnergy: 100, // both fighters start every round at 100%
   maxEnergy: 100,
-  regenPerSecond: 5, // passive regen during the fight, no attacking needed
+  regenPerSecond: 8, // passive regen during the fight, no attacking needed
   gainOnDealPerDamage: 0.12,
   gainOnTakePerDamage: 0.08,
   gainOnBlock: 2.2,
@@ -126,12 +129,24 @@ export const ROUND = {
 export const COMBATANTS = {
   sukuna: {
     id: 'sukuna', accent: '#ff3355', walkScale: 1.0, damageScale: 1.05,
+    maxHp: 3000, faction: '咒灵阵营', // highest HP in the roster
     // Passive: Reverse Cursed Technique regeneration (very slow, always on).
     // Tune here: HP restored per second while alive and below max HP.
-    passiveRegenHpPerSecond: 1.2,
+    passiveRegenHpPerSecond: 10, // cursed-spirit regen, Sukuna fastest
+    energyRegenPerSecond: 8,
   },
   gojo: {
     id: 'gojo', accent: '#33aaff', walkScale: 1.08, damageScale: 0.97,
+    maxHp: 2500, faction: '咒术师',
     passiveRegenHpPerSecond: 0,
+    // Six Eyes passive: 1.5x cursed-energy regen (7.5/s vs 5/s).
+    energyRegenPerSecond: 13,
   },
+  yuji: { id: 'yuji', accent: '#ff7a59', walkScale: 1.05, damageScale: 1.02, maxHp: 2800, faction: '咒术师', passiveRegenHpPerSecond: 0, energyRegenPerSecond: 8 },
+  yuta: { id: 'yuta', accent: '#7fd4ff', walkScale: 1.03, damageScale: 1.0, maxHp: 2600, faction: '咒术师', passiveRegenHpPerSecond: 0, energyRegenPerSecond: 10 },
+  kashimo: { id: 'kashimo', accent: '#ffe14d', walkScale: 1.1, damageScale: 1.03, maxHp: 2400, faction: '独立术师', passiveRegenHpPerSecond: 0, energyRegenPerSecond: 8 },
+  mahito: { id: 'mahito', accent: '#b8c7ff', walkScale: 1.04, damageScale: 0.99, maxHp: 2500, faction: '咒灵阵营', passiveRegenHpPerSecond: 5, energyRegenPerSecond: 8 },
+  jogo: { id: 'jogo', accent: '#ff8a3c', walkScale: 0.98, damageScale: 1.06, maxHp: 2300, faction: '咒灵阵营', passiveRegenHpPerSecond: 5, energyRegenPerSecond: 8 },
+  kenjaku: { id: 'kenjaku', accent: '#c792ff', walkScale: 1.0, damageScale: 1.01, maxHp: 2600, faction: '反派阵营', passiveRegenHpPerSecond: 0, energyRegenPerSecond: 9 },
+
 };

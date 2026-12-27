@@ -2,6 +2,7 @@
 
 const crypto = require('node:crypto');
 const config = require('../config');
+const { MODES, MODE_IDS, SIDES, teamSizeOf, isTeamMode, validateTeam, teamComplete } = require('../../shared/team.mjs');
 
 /**
  * In-memory room registry.
@@ -46,7 +47,9 @@ class RoomManager {
       id: this.generateRoomId(),
       createdAt: Date.now(),
       phase: 'lobby', // lobby -> ready-check -> battle (Phase 2)
-      players: [this.#makePlayer(socketId, playerName, true)],
+      mapId: config.defaultMapId,
+      mode: '1v1',
+      players: [this.#makePlayer(socketId, playerName, true, 'school')],
     };
     this.rooms.set(room.id, room);
     this.socketToRoom.set(socketId, room.id);
@@ -64,7 +67,7 @@ class RoomManager {
       return { error: '房间已满（2/2），无法加入。' };
     }
     this.leaveRoom(socketId);
-    room.players.push(this.#makePlayer(socketId, playerName, false));
+    room.players.push(this.#makePlayer(socketId, playerName, false, room.players[0].side === 'school' ? 'curse' : 'school'));
     this.socketToRoom.set(socketId, room.id);
     this.#refreshPhase(room);
     return { room };
@@ -98,14 +101,88 @@ class RoomManager {
     if (!config.characterIds.includes(characterId)) {
       return { error: '未知角色。' };
     }
+    const player = room.players.find((p) => p.socketId === socketId);
+    if (isTeamMode(room.mode)) {
+      // Toggle membership in the ordered team; faction enforced here.
+      const team = player.team.includes(characterId)
+        ? player.team.filter((id) => id !== characterId)
+        : [...player.team, characterId];
+      const error = validateTeam(room.mode, player.side, team);
+      if (error) return { error };
+      player.team = team;
+      player.characterId = team[0] || null;
+      player.ready = false;
+      this.#refreshPhase(room);
+      return { room };
+    }
     const taken = room.players.some(
       (p) => p.socketId !== socketId && p.characterId === characterId,
     );
     if (taken) return { error: '该角色已被对方选择。' };
-
-    const player = room.players.find((p) => p.socketId === socketId);
     player.characterId = characterId;
+    player.team = [characterId];
     player.ready = false; // changing character un-readies you
+    this.#refreshPhase(room);
+    return { room };
+  }
+
+  /** Set the full ordered team (reorder buttons); server validates. */
+  selectTeam(socketId, team) {
+    const room = this.#roomOf(socketId);
+    if (!room) return { error: '你不在任何房间中。' };
+    if (room.phase === 'battle') return { error: '战斗中不能更换队伍。' };
+    const player = room.players.find((p) => p.socketId === socketId);
+    if (!isTeamMode(room.mode)) return { error: '当前不是车轮战模式。' };
+    const error = validateTeam(room.mode, player.side, team);
+    if (error) return { error };
+    player.team = [...team];
+    player.characterId = team[0] || null;
+    player.ready = false;
+    this.#refreshPhase(room);
+    return { room };
+  }
+
+  /** Host picks 1v1 / 2v2 / 3v3; clears picks so factions re-apply. */
+  selectMode(socketId, mode) {
+    const room = this.#roomOf(socketId);
+    if (!room) return { error: '你不在任何房间中。' };
+    if (room.phase === 'battle') return { error: '战斗中不能更换模式。' };
+    if (!MODE_IDS.includes(mode)) return { error: '未知模式。' };
+    const player = room.players.find((p) => p.socketId === socketId);
+    if (!player.isHost) return { error: '只有房主可以选择模式。' };
+    room.mode = mode;
+    for (const p of room.players) {
+      p.team = []; p.characterId = null; p.ready = false;
+    }
+    this.#refreshPhase(room);
+    return { room };
+  }
+
+  /** Host swaps which player is 咒术高专 / 诅咒方; clears picks. */
+  swapSides(socketId) {
+    const room = this.#roomOf(socketId);
+    if (!room) return { error: '你不在任何房间中。' };
+    if (room.phase === 'battle') return { error: '战斗中不能交换阵营。' };
+    const player = room.players.find((p) => p.socketId === socketId);
+    if (!player.isHost) return { error: '只有房主可以交换阵营。' };
+    for (const p of room.players) {
+      p.side = p.side === 'school' ? 'curse' : 'school';
+      p.team = []; p.characterId = null; p.ready = false;
+    }
+    this.#refreshPhase(room);
+    return { room };
+  }
+
+  /** Host picks the map; server snapshot is the single source of truth. */
+  selectMap(socketId, mapId) {
+    const room = this.#roomOf(socketId);
+    if (!room) return { error: '你不在任何房间中。' };
+    if (room.phase === 'battle') return { error: '战斗中不能更换地图。' };
+    if (!config.mapIds.includes(mapId)) return { error: '未知地图。' };
+    const player = room.players.find((p) => p.socketId === socketId);
+    if (!player.isHost) return { error: '只有房主可以选择地图。' };
+    room.mapId = mapId;
+    for (const p of room.players) p.ready = false; // re-confirm on map change
     this.#refreshPhase(room);
     return { room };
   }
@@ -115,6 +192,9 @@ class RoomManager {
     if (!room) return { error: '你不在任何房间中。' };
     if (room.phase === 'battle') return { error: '战斗进行中。' };
     const player = room.players.find((p) => p.socketId === socketId);
+    if (ready && isTeamMode(room.mode) && !teamComplete(room.mode, player.side, player.team)) {
+      return { error: `请先选满 ${teamSizeOf(room.mode)} 名${SIDES[player.side].label}角色并排好出场顺序。` };
+    }
     if (ready && !player.characterId) {
       return { error: '请先选择角色再准备。' };
     }
@@ -156,6 +236,9 @@ class RoomManager {
       id: room.id,
       phase: room.phase,
       maxPlayers: config.maxPlayersPerRoom,
+      mapId: room.mapId || config.defaultMapId,
+      mode: room.mode || '1v1',
+      teamSize: teamSizeOf(room.mode),
       players: room.players.map((p, index) => ({
         slot: index + 1, // Player 1 / Player 2
         name: p.name,
@@ -163,18 +246,23 @@ class RoomManager {
         isYou: p.socketId === forSocketId,
         connected: p.connected,
         characterId: p.characterId,
+        side: p.side,
+        sideLabel: SIDES[p.side]?.label || '',
+        team: [...(p.team || [])],
         ready: p.ready,
       })),
     };
   }
 
-  #makePlayer(socketId, name, isHost) {
+  #makePlayer(socketId, name, isHost, side = 'school') {
     return {
       socketId,
       name: RoomManager.sanitizeName(name),
       isHost,
       connected: true,
       characterId: null,
+      side,
+      team: [],
       ready: false,
       joinedAt: Date.now(),
     };
@@ -187,7 +275,8 @@ class RoomManager {
 
   #refreshPhase(room) {
     const full = room.players.length === config.maxPlayersPerRoom;
-    const allReady = full && room.players.every((p) => p.ready && p.characterId);
+    const allReady = full && room.players.every((p) => p.ready
+      && (isTeamMode(room.mode) ? teamComplete(room.mode, p.side, p.team) : p.characterId));
     room.phase = allReady ? 'ready-check' : 'lobby';
   }
 }

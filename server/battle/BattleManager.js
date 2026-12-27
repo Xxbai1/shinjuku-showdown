@@ -22,7 +22,7 @@ class BattleManager {
 
   start(room) {
     this.stop(room.id);
-    const sim = new BattleSimulation(room.players);
+    const sim = new BattleSimulation(room.players, { mapId: room.mapId, mode: room.mode || '1v1' });
     const battle = { sim, rematchVotes: new Set(), timer: null };
     battle.timer = setInterval(() => {
       const events = sim.tick();

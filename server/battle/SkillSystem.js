@@ -29,7 +29,8 @@ class SkillSystem {
     }
     if (tick < this.cooldownUntil[kind]) return { ok: false, reason: 'cooldown' };
     if (!fighter.grounded && !def.airAllowed) return { ok: false, reason: 'ground-only' };
-    const cost = Math.round(def.cost * (fighter.awakeningActive
+    const freeDomain = kind === 'domain' && fighter.freeDomainAvailable;
+    const cost = freeDomain ? 0 : Math.round(def.cost * (fighter.awakeningActive
       && fighter.awakeningDef ? (fighter.awakeningDef.costScale || 1) : 1));
     if (!fighter.energy.canSpend(cost)) return { ok: false, reason: 'energy' };
     return { ok: true, skill: def };
@@ -40,8 +41,13 @@ class SkillSystem {
     const check = this.canUse(kind, fighter, tick);
     if (!check.ok) return check;
     const def = check.skill;
-    fighter.energy.spend(Math.round(def.cost * (fighter.awakeningActive
-      && fighter.awakeningDef ? (fighter.awakeningDef.costScale || 1) : 1)));
+    if (kind === 'domain' && fighter.freeDomainAvailable) {
+      fighter.freeDomainAvailable = false; // fated free domain consumed once
+      fighter.freeDomainUsed = true;
+    } else {
+      fighter.energy.spend(Math.round(def.cost * (fighter.awakeningActive
+        && fighter.awakeningDef ? (fighter.awakeningDef.costScale || 1) : 1)));
+    }
     const cooldownScale = fighter.awakeningActive && fighter.awakeningDef
       ? (fighter.awakeningDef.cooldownScale || 1)
       : 1;

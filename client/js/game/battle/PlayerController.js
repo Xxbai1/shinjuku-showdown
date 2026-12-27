@@ -7,7 +7,8 @@
  *   K or Shift       dash        double-tap A/D also dashes
  *   U / I            skill 1/2         L   special skill
  *   H                ultimate          G   domain expansion
- *   T                awakening     R   reverse cursed technique (once)
+ *   Space            Black Flash timing (after 3rd normal hit)
+ *   T                passive (automatic, unbound)   R   reverse cursed technique
  *
  * Held keys are exposed as state; attack/dash/jump are discrete presses
  * queued for NetworkSync — holding attack never auto-attacks.
@@ -21,9 +22,9 @@ const KEYMAP = {
 const PRESSMAP = {
   KeyJ: 'attack', Comma: 'attack',
   KeyK: 'dash', ShiftLeft: 'dash', ShiftRight: 'dash', Period: 'dash',
-  KeyW: 'jump', ArrowUp: 'jump', Space: 'jump',
+  KeyW: 'jump', ArrowUp: 'jump', Space: 'blackflash', // timing key
   KeyU: 'skill1', KeyI: 'skill2',
-  KeyL: 'special', KeyH: 'ultimate', KeyG: 'domain', KeyT: 'awakening',
+  KeyL: 'special', KeyH: 'ultimate', KeyG: 'domain', // T unbound (passives)
   KeyR: 'rct',
 };
 const QTE_CODES = {

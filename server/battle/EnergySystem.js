@@ -25,9 +25,9 @@ class EnergySystem {
   }
 
   /** Passive regeneration, one simulation tick at a time. Caps at max. */
-  regenTick(tickRate) {
+  regenTick(tickRate, perSecond = ENERGY.regenPerSecond) {
     if (this.value >= ENERGY.maxEnergy) return;
-    this.gain(ENERGY.regenPerSecond / tickRate);
+    this.gain(perSecond / tickRate);
   }
 
   gainOnDeal(damage) { this.gain(damage * ENERGY.gainOnDealPerDamage); }
