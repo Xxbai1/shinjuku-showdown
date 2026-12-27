@@ -3084,6 +3084,18 @@ export class SkillEffects {
           }
         }
       }
+      if (statuses.some((s) => s.statusId === 'bleed')) {
+        // 流血: red droplets dripping off the body.
+        for (let i = 0; i < 6; i += 1) {
+          const dx = Math.sin(i * 2.7 + fighter.slot * 3) * 26;
+          const drop = ((timeMs / 1000 * 90 + i * 23) % 70);
+          g.fillStyle(0xd81f3e, 0.9 * (1 - drop / 70));
+          g.fillCircle(fighter.x + dx, fighter.y - 120 + drop, 3.2);
+          g.fillTriangle(fighter.x + dx - 2.4, fighter.y - 122 + drop,
+            fighter.x + dx + 2.4, fighter.y - 122 + drop,
+            fighter.x + dx, fighter.y - 132 + drop);
+        }
+      }
       if (statuses.some((s) => s.statusId === 'soul-wound')) {
         // 灵魂创伤: pale soul cracks crawling over the body.
         const flick = 0.65 + 0.35 * Math.sin(t * 13 + fighter.slot);

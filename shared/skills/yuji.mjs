@@ -35,12 +35,15 @@ export const YUJI_SKILLS = {
   ultimate: {
     id: 'yuji-black-flash-rush', kind: 'ultimate', key: 'H',
     name: '黑闪连击', nameEn: 'Black Flash Rush', icon: '黑',
-    description: '大范围连续黑闪拳影连打：黑红闪电领域笼罩前方，拳影残像与地面冲击波，近中距离都能命中。',
+    description: '大范围连续黑闪拳影连打：黑红闪电领域笼罩前方，拳影残像与地面冲击波，近中距离都能命中。释放起1秒霸体：受击掉血但不硬直、不击退、不被打断（致命伤害照常倒下，天逆鉾可破霸体）。',
     type: 'melee', cost: 60, cooldownTicks: 680,
     startup: 28, active: 2, recovery: 27, airAllowed: true,
     damage: 700, hitstun: 30, blockstun: 15, knockback: 7, launch: -6,
     hitbox: { x: 110, y: -110, w: 270, h: 170 },
-    invulnDuringStartup: true,
+    // v2.32.2: 1s super armor from cast (60 ticks covers the whole
+    // 57-tick skill). Replaces the old startup invulnerability —
+    // Yuji now TAKES the damage, he just cannot be interrupted.
+    superArmorTicks: 60,
     animation: 'barrage', effect: 'yuji-black-flash-rush', sound: 'skill',
   },
   domain: {

@@ -73,7 +73,8 @@ class Fighter {
     this.skillExecuted = false;
     this.skillHits = 0;
     this.skillInvuln = false;
-    this.superArmor = false; // charging with armor (Yuta H): hurt, never interrupted
+    this.superArmor = false; // armor active (Yuta H charge / Yuji H 1s): hurt, never interrupted
+    this.armorTicks = 0; // timed super armor remaining (Yuji H: 60 = 1s)
     this.infinityTicks = 0;
     this.awakeningTicks = 0;
     this.awakeningDef = null;
@@ -121,6 +122,7 @@ class Fighter {
     this.huntTicks = 0; // 甚尔术师狩猎剩余 (G, 每局一次12秒)
     this.soulWoundTicks = 0; // 释魂刀灵魂创伤 DoT 剩余
     this.soulWoundFrom = null;
+    this.bleedTicks = 0; this.bleedFrom = null; // 宿傩解/捌流血 DoT
     // v2.28 newcomers
     this.ratioCharge = 0; // 七海暴击充能 0-100+
     this.overtimeMarks = 0; // 身上的加班标记 (victim-side)
@@ -163,6 +165,14 @@ class Fighter {
     return Boolean(this.fsm.state === 'skill' && this.skillDef
       && this.skillDef.superArmorDuringStartup
       && this.fsm.stateTick < this.skillDef.startup);
+  }
+
+  /** Any super armor: Yuta's rooted charge or a timed armor window
+   *  (Yuji H 黑闪连击: 60 ticks from cast). Damage lands; hitstun,
+   *  launch, knockback, guard-break stun and skill interrupt do not.
+   *  Lethal damage still downs the fighter (armor needs hp > 0). */
+  get hasSuperArmor() {
+    return this.chargingArmor || this.armorTicks > 0;
   }
 
   get grounded() {
@@ -749,6 +759,10 @@ class BattleSimulation {
     if (fighter.substitutionInvulnTicks > 0) fighter.substitutionInvulnTicks -= 1;
     if (fighter.substitutionSpeedTicks > 0) fighter.substitutionSpeedTicks -= 1;
     if (fighter.guardBreakTicks > 0) fighter.guardBreakTicks -= 1;
+    if (fighter.armorTicks > 0) {
+      fighter.armorTicks -= 1;
+      if (!fighter.armorTicks) fighter.status.remove('super-armor');
+    }
     fighter.postureIdleTicks += 1;
     if (fighter.posture > 0 && fighter.postureIdleTicks > 150
       && !['hitstun', 'blockstun', 'launched'].includes(fighter.fsm.state)) {
@@ -783,6 +797,21 @@ class BattleSimulation {
         if (fighter.hp <= 0) this.#onFighterDown(from || null, fighter);
       }
       if (fighter.soulWoundTicks <= 0) fighter.status.remove('soul-wound');
+    }
+    // 宿傩流血: 7 dmg per 0.5s for 3s, refresh-not-stack, lethal.
+    if (fighter.bleedTicks > 0 && this.phase === 'fight' && fighter.hp > 0) {
+      fighter.bleedTicks -= 1;
+      if (fighter.bleedTicks % 30 === 0) {
+        const dmg = Math.min(7, fighter.hp);
+        fighter.hp -= dmg;
+        fighter.record.damageTaken += dmg;
+        const from = this.fighters[fighter.bleedFrom - 1];
+        if (from) from.record.damageDealt += dmg;
+        this.events.push({ type: 'bleed', slot: fighter.slot,
+          x: fighter.x, y: fighter.y - 96, damage: dmg });
+        if (fighter.hp <= 0) this.#onFighterDown(from || null, fighter);
+      }
+      if (fighter.bleedTicks <= 0) fighter.status.remove('bleed');
     }
     if (fighter.huntTicks > 0) {
       fighter.huntTicks -= 1;
@@ -891,7 +920,7 @@ class BattleSimulation {
     fighter.skillInvuln = fighter.fsm.state === 'skill' && fighter.skillDef
       && fighter.skillDef.invulnDuringStartup
       && fighter.fsm.stateTick < fighter.skillDef.startup;
-    fighter.superArmor = fighter.chargingArmor;
+    fighter.superArmor = fighter.hasSuperArmor;
 
     this.#expireStates(fighter);
     this.#faceOpponent(fighter, opponent);
@@ -1770,6 +1799,12 @@ class BattleSimulation {
           cleared.push(shieldId);
         }
       }
+      if (defender.armorTicks > 0) {
+        // 天逆鉾 forcibly cancels timed super armor (Yuji H) — the
+        // spear hit itself then interrupts as a normal clean hit.
+        defender.armorTicks = 0;
+        if (!cleared.includes('super-armor')) cleared.push('super-armor');
+      }
       if (cleared.length) {
         this.events.push({
           type: 'toji-shield-break', attackerSlot: attacker.slot,
@@ -1810,19 +1845,22 @@ class BattleSimulation {
       defender.hp = Math.max(0, defender.hp - chip);
       attacker.record.damageDealt += chip;
       defender.record.damageTaken += chip;
-      defender.stunTicks = attack.blockstun;
-      defender.vx = dir * attack.knockback * 0.75;
+      const armoredBlock = defender.hasSuperArmor && defender.hp > 0;
+      if (!armoredBlock) {
+        defender.stunTicks = attack.blockstun;
+        defender.vx = dir * attack.knockback * 0.75;
+        defender.fsm.transition('blockstun');
+        defender.parryWindowTicks = 8;
+        defender.parryAttackerSlot = attacker.slot;
+        defender.parryAttempted = false;
+      }
       if (source === 'normal' || source === 'melee-skill') attacker.vx = -dir * 1.6;
       defender.energy.gainOnBlock();
       attacker.energy.gainOnDeal(chip);
-      defender.fsm.transition('blockstun');
-      defender.parryWindowTicks = 8;
-      defender.parryAttackerSlot = attacker.slot;
-      defender.parryAttempted = false;
       this.events.push({
         type: 'block', attackerSlot: attacker.slot, defenderSlot: defender.slot,
         x: impactX, y: impactY, damage: chip, skillId: attack.id,
-        posture: Math.round(defender.posture),
+        posture: Math.round(defender.posture), armored: armoredBlock,
       });
       // Blocking builds posture fast; full posture = guard break.
       // 日车法槌架势伤害高: his hits smash posture far harder.
@@ -1954,9 +1992,10 @@ class BattleSimulation {
     attacker.record.maxCombo = Math.max(attacker.record.maxCombo, combo.count);
     attacker.energy.gainOnDeal(scaled);
     defender.energy.gainOnTake(scaled);
-    // Super armor (Yuta H charge): damage lands, but the charge is not
-    // interrupted — no hitstun, launch, knockback or skill cancel.
-    const armored = defender.chargingArmor && defender.hp > 0;
+    // Super armor (Yuta H charge / Yuji H 1s window): damage lands,
+    // but the skill is not interrupted — no hitstun, launch,
+    // knockback or skill cancel. Lethal damage (hp 0) downs normally.
+    const armored = defender.hasSuperArmor && defender.hp > 0;
     if (!armored) {
       defender.attackId = null;
       defender.skillId = null;
@@ -1968,7 +2007,9 @@ class BattleSimulation {
     const shouldLaunch = !armored && (airborne || attack.launch <= -8);
     if (armored) {
       defender.vx = 0;
-      defender.vy = 0;
+      // Rooted charge hangs still; timed armor (Yuji H) keeps its
+      // own vertical motion — no knockback, but gravity still applies.
+      if (defender.chargingArmor) defender.vy = 0;
     } else if (shouldLaunch) {
       defender.vy = attack.launch !== 0 ? attack.launch : -4.6;
       // 连段保护: 7 段起击飞高度衰减，长连段更快落地脱身。
@@ -2136,6 +2177,15 @@ class BattleSimulation {
       this.events.push({ type: 'soul-wound-apply', slot: defender.slot,
         attackerSlot: attacker.slot, x: impactX, y: impactY });
     }
+    // 宿傩解/捌流血 (unblocked only; Yuta copy shares skill ids).
+    if (['sukuna-dismantle', 'sukuna-cleave'].includes(attack.id)
+      && defender.hp > 0) {
+      defender.bleedTicks = 180; // 3s, refresh-not-stack
+      defender.bleedFrom = attacker.slot;
+      defender.status.add('bleed', { durationTicks: 180 });
+      this.events.push({ type: 'bleed-apply', slot: defender.slot,
+        attackerSlot: attacker.slot, x: impactX, y: impactY });
+    }
     // 万里锁: unblocked hit chains the defender to Toji's front.
     if (attack.id === 'toji-chain' && defender.hp > 0 && attacker !== defender) {
       const fromX = defender.x;
@@ -2212,7 +2262,8 @@ class BattleSimulation {
     this.events.push({
       type: 'hit', attackerSlot: attacker.slot, defenderSlot: defender.slot,
       attackId: attack.id, skillId: source === 'normal' ? null : attack.id,
-      x: impactX, y: impactY, damage: scaled, backAttack,
+      x: impactX, y: impactY, damage: scaled, backAttack, dir,
+      crit: Boolean(ratioCrit) || counterHit,
       comboCount: combo.count, comboDamage: combo.totalDamage,
       launched: defender.fsm.state === 'launched', armored,
     });
@@ -2316,6 +2367,13 @@ class BattleSimulation {
   /** 破防: 1.2s vulnerable stun, posture reset, shatter event. */
   #guardBreak(attacker, defender, x, y, cause) {
     if (defender.hp <= 0 || defender.guardBreakTicks > 0) return;
+    if (defender.hasSuperArmor) {
+      // Armor eats the break: posture resets, no stun, skill continues.
+      defender.posture = 0;
+      this.events.push({ type: 'armor-resist', slot: defender.slot,
+        cause, x, y: y - 40 });
+      return;
+    }
     defender.posture = 0;
     defender.guardBreakTicks = 72;
     defender.attackId = null;
@@ -2431,6 +2489,12 @@ class BattleSimulation {
       && ['skill1', 'skill2'].includes(kind)) ? 'dive' : null;
     if (fighter.skillVariant === 'dive') { fighter.vx = fighter.facing * 8; fighter.vy = 9; }
     fighter.hitConfirmed = false;
+    if (def.superArmorTicks) {
+      // Timed super armor from the cast frame (Yuji H: 1s). HUD chip
+      // 霸 + snapshot buffs.superArmor drive the client aura.
+      fighter.armorTicks = def.superArmorTicks;
+      fighter.status.add('super-armor', { durationTicks: def.superArmorTicks });
+    }
     if (fighter.grounded) fighter.vx = 0;
     else { fighter.vx *= 0.45; fighter.vy = Math.min(fighter.vy, 1.2); }
     fighter.fsm.transition('skill');
@@ -2463,6 +2527,7 @@ class BattleSimulation {
       type: 'skill-start', slot: fighter.slot, kind, skillId: def.id,
       name: def.name, nameEn: def.nameEn, effect: def.effect, sound: def.sound,
       x: fighter.x, y: fighter.y, facing: fighter.facing,
+      armorTicks: def.superArmorTicks || 0,
     });
     // 审判记录: using a skill in front of Higuruma is itself a crime.
     if (['skill1', 'skill2', 'special', 'ultimate', 'domain'].includes(kind)) {
@@ -2680,10 +2745,10 @@ class BattleSimulation {
         fighter.hp = Math.min(fighter.maxHp, fighter.hp + healed);
         if (def.energyRestore) fighter.energy.gain(def.energyRestore);
         if (def.clearAbnormal) {
-          fighter.soulScarTicks = 0; fighter.soulWoundTicks = 0;
+          fighter.soulScarTicks = 0; fighter.soulWoundTicks = 0; fighter.bleedTicks = 0;
           fighter.soulErosionTicks = 0; fighter.gravityState = null;
           fighter.gravityTicks = 0; fighter.soulMarks = 0;
-          for (const id of ['soul-scar', 'soul-wound', 'soul-erosion',
+          for (const id of ['soul-scar', 'soul-wound', 'soul-erosion', 'bleed',
             'slow', 'paralysis', 'speed-down', 'defense-down',
             'energy-down', 'technique-burnout']) fighter.status.remove(id);
           this.events.push({ type: def.id === 'maki-limit' ? 'maki-limit' : 'clear-abnormal', slot: fighter.slot,
@@ -4095,6 +4160,11 @@ class BattleSimulation {
       const dealt = guarding ? Math.round(dmg * 0.18) : dmg;
       target.hp = Math.max(0, target.hp - dealt);
       target.record.damageTaken += dealt;
+      this.events.push({ type: 'hit', attackerSlot: owner.slot,
+        defenderSlot: target.slot, attackId: 'shikigami-mahoraga',
+        skillId: 'shikigami-mahoraga', x: target.x, y: target.y - 90,
+        damage: dealt, backAttack: false, comboCount: 0,
+        comboDamage: dealt, launched: false, armored: false });
       target.postureIdleTicks = 0;
       if (!guarding && target.hp > 0) {
         target.stunTicks = 30; target.vx = sm.facing * 8;
@@ -4643,6 +4713,8 @@ class BattleSimulation {
         f.hp = Math.max(0, f.hp - dmg);
         f.record.damageTaken += dmg;
         if (owner) owner.record.damageDealt += dmg;
+        this.events.push({ type: 'black-hole-damage', slot: f.slot,
+          x: f.x, y: f.y - 100, damage: dmg });
         f.vx = Math.sign(f.x - bh.x || 1) * 13; f.vy = -11;
         f.y = Math.min(f.y, ARENA.groundY - 2);
         if (f.hp > 0) f.fsm.transition('launched');
@@ -4829,7 +4901,7 @@ class BattleSimulation {
       if (Math.abs(foe.x - fighter.x) > 340 || foe.y < ARENA.groundY - 250) continue;
       const blocked = CombatSystem.isBlocking(foe, fighter);
       this.#applyDamage(fighter, foe, {
-        id: 'sukuna-spiderweb-land', kind: 'special', damage: 140,
+        id: 'sukuna-spiderweb-land', kind: 'special', damage: 155,
         hitstun: 34, blockstun: 17, knockback: 9, launch: -15,
       }, blocked, { source: 'melee-skill',
         dir: foe.x >= fighter.x ? 1 : -1, x: foe.x, y: foe.y - 80 });
@@ -5164,7 +5236,7 @@ class BattleSimulation {
       f.skillId = null; f.skillDef = null; f.attackId = null;
       f.stunTicks = 0;
       f.posture = 0; f.guardBreakTicks = 0; f.soulErosionTicks = 0; f.soulMarks = 0;
-      f.huntTicks = 0; f.soulWoundTicks = 0; f.status.remove('toji-hunt'); f.status.remove('soul-wound');
+      f.huntTicks = 0; f.soulWoundTicks = 0; f.bleedTicks = 0; f.armorTicks = 0; f.status.remove('super-armor'); f.status.remove('toji-hunt'); f.status.remove('soul-wound'); f.status.remove('bleed');
       f.nanamiFormTicks = 0; f.makiFormTicks = 0; f.nobaraFormTicks = 0;
       f.yukiFormTicks = 0; f.makiCounterTicks = 0; f.megumiShadowTicks = 0;
       f.soulScarTicks = 0; f.ratioCharge = 0; f.pendingRatioBonus = 0;
@@ -5378,7 +5450,8 @@ class BattleSimulation {
           : null,
         cooldowns: f.skills.cooldownSnapshot(this.tickCount),
         buffs: {
-          superArmor: f.chargingArmor,
+          superArmor: f.hasSuperArmor,
+          armorTicks: f.armorTicks,
           infinity: f.infinityTicks > 0,
           awakening: f.awakeningTicks > 0,
           awakeningTicks: f.awakeningTicks,

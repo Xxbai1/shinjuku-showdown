@@ -226,7 +226,7 @@ export function attackFor(characterId, attackId, hunt = false) {
       ...base,
       startup: Math.max(3, Math.round(base.startup * f)),
       recovery: Math.max(6, Math.round(base.recovery * f)),
-      damage: Math.round(base.damage * mod.damageScale),
+      damage: Math.round(base.damage * mod.damageScale * 0.9), // v2.32.1 全员平A -10%
       stepIn: base.stepIn * (mod.stepInScale || 1),
       hitbox: {
         ...base.hitbox,

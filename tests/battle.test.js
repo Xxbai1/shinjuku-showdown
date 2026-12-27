@@ -91,13 +91,13 @@ function unitTests() {
   // blocked hits do not trigger it). Chains still connect.
   {
     const { attackFor, ATTACKS } = require('../shared/combat.mjs');
-    const trio = { mahito: [8, 43], jogo: [7, 48], kenjaku: [7, 44] };
+    const trio = { mahito: [8, 39], jogo: [7, 44], kenjaku: [7, 40] }; // v2.32.1 平A-10%
     for (const [id, [startup, dmg]] of Object.entries(trio)) {
       const g1 = attackFor(id, 'ground1');
       assert.equal(g1.startup, startup, `${id} ground1 startup`);
       assert.equal(g1.damage, dmg, `${id} ground1 damage`);
     }
-    assert.equal(attackFor('gojo', 'ground1').damage, 52, 'gojo ground1 damage');
+    assert.equal(attackFor('gojo', 'ground1').damage, 47, 'gojo ground1 damage -10%');
 
     // Chain still connects at the slower speed (combo 4 + launch).
     sim = makeSim('mahito', 'gojo');
@@ -173,7 +173,7 @@ function skillTests() {
   sim = makeSim();
   sim.fighters[0].x = 500; sim.fighters[1].x = 640;
   cast(sim, 1, 'skill2', 60);
-  assert.ok(sim.fighters[1].hp < 2970 && sim.fighters[1].hp > 2850, 'Cleave homing slash buffed damage');
+  assert.ok(sim.fighters[1].hp < 2970 && sim.fighters[1].hp > 2780, 'Cleave homing slash buffed damage');
   sim = makeSim();
   const oEvents = cast(sim, 1, 'skill3', 30);
   assert.equal(sim.fighters[1].hp, 3000, 'O key skill removed (Combat 2.0)');
@@ -311,17 +311,108 @@ function skillTests() {
   const yujiHp = sim.fighters[1].hp;
   let spawnTick = -1;
   let ultHit = null;
+  let ultExplosion = null;
   for (let i = 0; i < 220 && !ultHit; i += 1) {
     const evs = step(sim, 1);
     if (spawnTick < 0 && evs.some((e) => e.type === 'projectile-spawn'
       && e.skillId === 'yuta-pure-love')) spawnTick = sim.fighters[0].fsm.stateTick;
     ultHit = evs.find((e) => e.type === 'hit' && e.skillId === 'yuta-pure-love') || null;
+    ultExplosion = evs.find((e) => e.type === 'explosion'
+      && e.skillId === 'yuta-pure-love') || ultExplosion;
   }
   assert.ok(spawnTick >= 150, `fires only after 2.5s charge (stateTick=${spawnTick})`);
   assert.ok(ultHit, 'charged orb connects');
-  assert.equal(ultHit.damage, 800, 'H damage buffed to 800');
-  assert.equal(yujiHp - sim.fighters[1].hp, 800, 'H removes 800 HP');
-  console.log('✓ yuta H: 2.5s rooted super-armor charge -> 800 orb');
+  assert.equal(ultHit.damage, 1000, 'H damage buffed to 1000');
+  assert.equal(yujiHp - sim.fighters[1].hp, 1000, 'H removes 1000 HP');
+  assert.ok(ultExplosion && ultExplosion.radius === 330,
+    'H big explosion radius 330 synced to clients');
+  console.log('✓ yuta H: 2.5s rooted super-armor charge -> 1000 orb');
+
+  { // Yuji H 黑闪连击: 1s super armor from cast (v2.32.2). Hits hurt
+  // but never interrupt / knock back; the 700 still lands.
+  sim = makeSim('yuji', 'sukuna');
+  sim.fighters[0].x = 1500; sim.fighters[1].x = 1590;
+  sim.setInput(1, {}, ['ultimate']);
+  const yujiCastEvents = step(sim, 1);
+  assert.equal(sim.fighters[0].skillId, 'yuji-black-flash-rush', 'H starts');
+  assert.ok(sim.fighters[0].armorTicks >= 59,
+    `1s armor from cast frame, got ${sim.fighters[0].armorTicks}`);
+  assert.equal(sim.fighters[0].hasSuperArmor, true, 'armor active');
+  assert.equal(sim.fighters[0].skillInvuln, false,
+    'armor replaces startup invulnerability (damage must land)');
+  assert.equal(sim.snapshot().fighters[0].buffs.superArmor, true,
+    'snapshot syncs armor aura to both clients');
+  assert.ok(yujiCastEvents.some((e) => e.type === 'skill-start'
+    && e.skillId === 'yuji-black-flash-rush' && e.armorTicks === 60),
+    'skill-start event carries armor for the 霸体 subtitle');
+  const yujiArmorHpBefore = sim.fighters[0].hp;
+  sim.setInput(2, {}, ['attack']); // Sukuna punches into the armor
+  const yujiArmorEvents = step(sim, 45);
+  assert.ok(sim.fighters[0].hp < yujiArmorHpBefore, 'armored Yuji still takes damage');
+  assert.ok(yujiArmorEvents.some((e) => e.type === 'hit'
+    && e.defenderSlot === 1 && e.armored === true),
+    'hit into armor flagged armored (霸体! subtitle)');
+  assert.equal(sim.fighters[0].x, 1500, 'no knockback during armor');
+  const yujiRushHit = yujiArmorEvents.find((e) => e.type === 'hit'
+    && e.skillId === 'yuji-black-flash-rush');
+  assert.ok(yujiRushHit, 'H not interrupted: black flash rush still connects');
+  assert.equal(yujiRushHit.damage, 714, 'H damage unchanged (700 x1.02 scale)');
+  console.log('✓ yuji H: 1s super armor eats a hit, no interrupt, 700 lands');
+
+  // Armor window is exactly 1s: whiffed H, armor gone after 60 ticks.
+  sim = makeSim('yuji', 'sukuna');
+  sim.fighters[0].x = 900; sim.fighters[1].x = 2200;
+  sim.setInput(1, {}, ['ultimate']);
+  step(sim, 1);
+  assert.ok(sim.fighters[0].armorTicks >= 59, 'armor up on cast');
+  step(sim, 90);
+  assert.equal(sim.fighters[0].armorTicks, 0, 'armor expires after 1s');
+  assert.equal(sim.snapshot().fighters[0].buffs.superArmor, false,
+    'snapshot armor aura off after expiry');
+  console.log('✓ yuji H: armor window expires after 1s');
+
+  // Lethal damage still downs armored Yuji (armor is not invincibility).
+  sim = makeSim('yuji', 'sukuna');
+  sim.fighters[0].x = 1500; sim.fighters[1].x = 1590;
+  sim.fighters[0].hp = 30;
+  sim.setInput(1, {}, ['ultimate']);
+  step(sim, 1);
+  sim.setInput(2, {}, ['attack']);
+  step(sim, 30);
+  assert.equal(sim.fighters[0].hp, 0, 'lethal hit kills through armor');
+  assert.equal(sim.fighters[0].skillId, null, 'death cancels the skill');
+  console.log('✓ yuji H: lethal damage downs armored Yuji');
+
+  // 天逆鉾 forcibly breaks the armor, then interrupts as a clean hit.
+  sim = makeSim('yuji', 'toji');
+  sim.fighters[0].x = 1500; sim.fighters[1].x = 1750; // spear dashes 170 in
+  sim.setInput(1, {}, ['ultimate']);
+  step(sim, 1);
+  assert.equal(sim.fighters[0].hasSuperArmor, true, 'armor up before spear');
+  sim.setInput(2, {}, ['skill1']); // 天逆鉾
+  const yujiSpearEvents = step(sim, 30);
+  assert.ok(yujiSpearEvents.some((e) => e.type === 'toji-shield-break'
+    && e.cleared.includes('super-armor')), 'spear breaks super armor');
+  assert.equal(sim.fighters[0].armorTicks, 0, 'armor cleared by spear');
+  assert.equal(sim.fighters[0].skillId, null, 'spear hit interrupts H');
+  console.log('✓ yuji H: inverted spear breaks armor and interrupts');
+
+  // Domain guaranteed-hit ticks damage armored Yuji but cannot
+  // interrupt the rush (armor applies to domain source too).
+  sim = makeSim('yuji', 'sukuna');
+  sim.fighters[0].x = 1500; sim.fighters[1].x = 1590;
+  sim.setInput(2, {}, ['domain']);
+  step(sim, 55);
+  assert.ok(sim.domain, 'Sukuna domain up');
+  const yujiHpInDomain = sim.fighters[0].hp;
+  sim.setInput(1, {}, ['ultimate']);
+  const yujiDomainEvents = step(sim, 60);
+  assert.ok(sim.fighters[0].hp < yujiHpInDomain, 'domain ticks still damage Yuji');
+  assert.ok(yujiDomainEvents.some((e) => e.type === 'hit'
+    && e.skillId === 'yuji-black-flash-rush'),
+    'H connects inside enemy domain despite guaranteed hits');
+  console.log('✓ yuji H: domain guaranteed hits do not interrupt armor');
+  }
 
   // Yuji I 血刃: 0.45s condensation (27 ticks) before the blade flies,
   // interruptible (no armor), damage unchanged at 260.
@@ -359,10 +450,10 @@ function skillTests() {
   sim.setInput(1, {}, ['skill2']);
   step(sim, 12);
   assert.equal(sim.fighters[0].skillId, 'yuji-blood-edge', 'still condensing at 12 ticks');
-  const yujiHpBefore = sim.fighters[0].hp;
+  const yujiArmorHpBefore = sim.fighters[0].hp;
   sim.setInput(2, {}, ['attack']);
   const interruptEvents = step(sim, 90);
-  assert.ok(sim.fighters[0].hp < yujiHpBefore, 'interrupt hit lands');
+  assert.ok(sim.fighters[0].hp < yujiArmorHpBefore, 'interrupt hit lands');
   assert.ok(!interruptEvents.some((e) => e.type === 'projectile-spawn'
     && e.skillId === 'yuji-blood-edge'), 'interrupted condensation never fires');
   assert.notEqual(sim.fighters[0].skillId, 'yuji-blood-edge',
@@ -1504,9 +1595,9 @@ async function newcomerTests() {
   sim.fighters[1].energy.value = 100;
   cast(sim, 2, 'domain', 80);
   assert.ok(sim.domain && sim.domain.ownerSlot === 2, 'nanami cannot clash, eats domain');
-  const hpInDomain = sim.fighters[0].hp;
+  const yujiHpInDomain = sim.fighters[0].hp;
   step(sim, 300);
-  assert.ok(sim.fighters[0].hp < hpInDomain, 'domain ticks still hurt (halved)');
+  assert.ok(sim.fighters[0].hp < yujiHpInDomain, 'domain ticks still hurt (halved)');
   sim = makeSim('nanami', 'yuji');
   sim.fighters[0].hp = 900;
   cast(sim, 1, 'rct', 60);
@@ -1767,7 +1858,7 @@ async function higurumaTests() {
   assert.ok(sim.fighters[0].status.has('higuruma-passive'), 'trial record passive');
   const { attackFor } = require('../shared/combat.mjs');
   const g1 = attackFor('higuruma', 'ground1');
-  assert.ok(g1.startup >= 7 && g1.damage >= 55, 'gavel normals slow+heavy');
+  assert.ok(g1.startup >= 7 && g1.damage >= 50, 'gavel normals slow+heavy');
 
   // 罪状: enemy skill use +1, clean hit on Higuruma +1, cap 5
   sim = makeSim('higuruma', 'yuji');
@@ -2334,7 +2425,9 @@ function dismantleTests() {
   const hits = ev.filter((e) => e.type === 'hit' && e.skillId === 'sukuna-dismantle');
   assert.equal(hits.length, 4, `all four slashes connect (got ${hits.length})`);
   const dealt = hp0 - sim.fighters[1].hp;
-  assert.ok(dealt >= 70 && dealt <= 95, `total ~84 (21x4, combo-scaled), dealt ${dealt}`);
+  assert.ok(dealt >= 95 && dealt <= 130, `total ~112 (28x4, combo-scaled) + bleed ticks, dealt ${dealt}`);
+  assert.ok(ev.some((e) => e.type === 'bleed-apply'), 'dismantle applies bleed');
+  assert.ok(sim.fighters[1].bleedTicks > 0, 'bleed active after dismantle');
 
   // Blocked: chip damage + posture, no full hits.
   sim = makeSim('sukuna', 'yuji');
@@ -2348,6 +2441,7 @@ function dismantleTests() {
   assert.ok(bhp - sim.fighters[1].hp <= 16,
     `blocked chip only, lost ${bhp - sim.fighters[1].hp}`);
   assert.ok(sim.fighters[1].posture > 0, 'blocking slashes builds posture');
+  assert.equal(sim.fighters[1].bleedTicks, 0, 'blocked slashes do not bleed');
 
   // Flash-step away from the locked point: slashes whiff.
   sim = makeSim('sukuna', 'yuji');
@@ -2371,7 +2465,7 @@ function dismantleTests() {
     'yuta copy release spawns cross slash');
   assert.ok(sim.projectiles.some((p) => p.skillId === 'sukuna-dismantle'
     && p.ownerSlot === 1), 'copied slashes owned by yuta');
-  console.log('✓ dismantle: cross slash top/bottom/left/right, ~84 total, block chip+posture, dodge, yuta copy');
+  console.log('✓ dismantle: cross slash top/bottom/left/right, ~112 total + bleed, block chip+posture no bleed, dodge, yuta copy');
 }
 
 function relayTests() {
@@ -2822,7 +2916,7 @@ function combatReworkTests() {
   let ev = step(sim, 14);
   const blockEv = ev.find((e) => e.type === 'block');
   assert.ok(blockEv, 'block event');
-  assert.equal(blockEv.damage, Math.round(65 * 0.12), 'chip = 12% of yuji normal');
+  assert.equal(blockEv.damage, Math.round(58 * 0.12), 'chip = 12% of yuji normal');
   assert.ok(sim.fighters[1].posture > 5, 'blocking builds posture');
   sim = makeSim('yuji', 'gojo');
   sim.fighters[0].x = 560; sim.fighters[1].x = 650; sim.fighters[1].hp = 5;
@@ -2908,7 +3002,7 @@ function combatReworkTests() {
     'void residue zone ticks');
   console.log('✓ rework: red field DoT, purple two-stage + void residue');
 
-  // Yuji L/H ranges, Yuta H unblockable 800
+  // Yuji L/H ranges, Yuta H unblockable 1000
   assert.ok(CHARACTER_SKILLS.yuji.special.hitbox.w >= 160, 'yuji L wider');
   assert.ok(CHARACTER_SKILLS.yuji.ultimate.hitbox.w >= 260, 'yuji H much wider');
   sim = makeSim('yuta', 'yuji');
@@ -2919,8 +3013,8 @@ function combatReworkTests() {
   ev = step(sim, 260);
   assert.ok(ev.some((e) => e.type === 'guard-break' && e.cause === 'unblockable'),
     'yuta H breaks guard');
-  assert.ok(3300 - sim.fighters[1].hp >= 790, `yuta H full 800 through guard, hp=${sim.fighters[1].hp}`);
-  console.log('✓ rework: yuji L/H range, yuta H 800 unblockable');
+  assert.ok(3300 - sim.fighters[1].hp >= 990, `yuta H full 1000 through guard, hp=${sim.fighters[1].hp}`);
+  console.log('✓ rework: yuji L/H range, yuta H 1000 unblockable');
 
   // Shunpo: teleport through opponent, cost, cooldown, air once
   sim = makeSim('yuji', 'gojo');
@@ -3376,9 +3470,9 @@ function skillRedesignTests() {
   // 乙骨 U 里香降临冲击波 + 爪击强化; I 月牙贯穿; H 半径/爆炸
   assert.equal(CHARACTER_SKILLS.yuta.skill2.damage, 245);
   assert.equal(CHARACTER_SKILLS.yuta.skill2.projectile.radius, 52);
-  assert.equal(CHARACTER_SKILLS.yuta.ultimate.projectile.radius, 46);
-  assert.equal(CHARACTER_SKILLS.yuta.ultimate.projectile.explosionRadius, 230);
-  assert.equal(CHARACTER_SKILLS.yuta.ultimate.damage, 800);
+  assert.equal(CHARACTER_SKILLS.yuta.ultimate.projectile.radius, 58);
+  assert.equal(CHARACTER_SKILLS.yuta.ultimate.projectile.explosionRadius, 330);
+  assert.equal(CHARACTER_SKILLS.yuta.ultimate.damage, 1000);
   sim = makeSim('yuta', 'yuji');
   sim.fighters[0].x = 800; sim.fighters[1].x = 950;
   sim.fighters[0].energy.value = 100;
@@ -3671,17 +3765,18 @@ function stagePlatformTests() {
   sim.fighters[1].fsm.transition('launched');
   step(sim, 20);
   assert.equal(sim.fighters[1].platformId, 'sign-scaffold', 'launched lands on platform');
-  // Barrel explosion hits both sides + respawn
-  sim = makeSim('yuji', 'gojo');
-  sim.fighters[0].x = 360; sim.fighters[1].x = 200; // v2.31 barrel-l at 240
-  const hp0 = sim.fighters[0].hp; const hp1 = sim.fighters[1].hp;
-  sim.fighters[0].facing = -1;
+  // v2.32.1: ground explosive barrels/tanks removed from every map;
+  // platforms + hanging signs + street car stay.
+  {
+    const { STAGE_LAYOUTS } = require('../shared/maps.mjs');
+    for (const layout of Object.values(STAGE_LAYOUTS)) {
+      assert.ok(!layout.interactives.some((it) => ['barrel', 'tank'].includes(it.kind)),
+        'no barrel/tank props');
+      assert.equal(layout.platforms.length, 3, 'platforms kept');
+      assert.ok(layout.interactives.some((it) => it.kind === 'sign'), 'signs kept');
+    }
+  }
   let ev = [];
-  for (let k = 0; k < 4; k += 1) { sim.setInput(1, {}, ['attack']); ev.push(...step(sim, 16)); }
-  assert.ok(ev.some((e) => e.type === 'prop-explosion'), 'barrel explodes');
-  assert.ok(sim.fighters[0].hp < hp0 && sim.fighters[1].hp < hp1, 'explosion hits both sides');
-  ev = step(sim, 760);
-  assert.ok(ev.some((e) => e.type === 'prop-respawn'), 'barrel respawns after 12s');
   // Hanging sign falls and bonks
   sim = makeSim('yuta', 'gojo');
   sim.fighters[0].x = 1150; sim.fighters[1].x = 1280;
@@ -3714,7 +3809,7 @@ function stagePlatformTests() {
   assert.ok(sim.domain, 'domain opens on 2560 arena');
   step(sim, 120);
   assert.ok(sim.fighters[1].hp < sim.fighters[1].maxHp, 'domain tick reaches far side');
-  console.log('✓ stage: 2560 arena, normal profiles, platform stand/drop/launch-land, barrel both-sides+respawn, sign bonk, platform break');
+  console.log('✓ stage: 2560 arena, normal profiles, platform stand/drop/launch-land, no barrels/tanks, sign bonk, platform break');
 }
 
 function combatSystemsTests() {
@@ -3796,6 +3891,43 @@ function combatSystemsTests() {
   console.log('✓ systems: substitution/air-tech/pursuit/parry/guard-push/cancel/air2/hitstop');
 }
 
+// v2.32.1 damage numbers: every damage source must emit an event the
+// client renders as a floating number (Gojo field ticks were swallowed).
+function damageNumberTests() {
+  const fs = require('node:fs');
+  const scene = fs.readFileSync(
+    path.join(__dirname, '..', 'client/js/game/battle/BattleScene.js'), 'utf8');
+  for (const type of ['field-damage', 'bleed', 'soul-erosion', 'soul-scar',
+    'soul-wound', 'black-hole-damage', 'infinity-block', 'summon-hit',
+    'lava-burn', 'void-zone-damage', 'hit', 'block']) {
+    const idx = scene.indexOf(`case '${type}'`);
+    assert.ok(idx >= 0, `client handles ${type}`);
+    assert.ok(scene.slice(idx, scene.indexOf("case '", idx + 10) > 0 ? scene.indexOf("case '", idx + 10) : idx + 600).includes('spawnDamageNumber'),
+      `${type} spawns a damage number`);
+  }
+  // Gojo Blue direct hit + field tick events both carry damage.
+  let sim = makeSim('gojo', 'yuji');
+  sim.fighters[0].x = 900; sim.fighters[1].x = 1050;
+  sim.fighters[0].energy.value = 100;
+  sim.setInput(1, {}, ['skill1']); // Blue
+  let ev = step(sim, 240);
+  assert.ok(ev.some((e) => e.type === 'hit' && e.skillId === 'gojo-blue'
+    && e.damage > 0), 'blue direct hit event with damage');
+  assert.ok(ev.some((e) => e.type === 'field-damage' && e.damage >= 22),
+    'blue field tick event with damage');
+  sim = makeSim('gojo', 'yuji');
+  sim.fighters[0].x = 900; sim.fighters[1].x = 1050;
+  sim.fighters[0].energy.value = 100;
+  sim.setInput(1, {}, ['skill2']); // Red
+  ev = step(sim, 240);
+  assert.ok(ev.some((e) => e.type === 'hit' && e.skillId === 'gojo-red'
+    && e.damage > 0), 'red direct hit event with damage');
+  assert.ok(ev.some((e) => e.type === 'field-damage' && e.damage === 30),
+    'red field tick event with damage');
+  console.log('✓ damage numbers: gojo U/I direct+field, all DoT handlers');
+}
+
+  damageNumberTests();
   ultimateTests();
   dismantleTests();
   stagePlatformTests();

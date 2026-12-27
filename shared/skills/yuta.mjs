@@ -30,11 +30,11 @@ export const YUTA_SKILLS = {
   ultimate: {
     id: 'yuta-pure-love', kind: 'ultimate', key: 'H',
     name: '全部都是借口', nameEn: 'Everything Is an Excuse', icon: '接',
-    description: '原地蓄力2.5秒（霸体：受击掉血但不被打断、不能移动），里香完全显现汇集咒力，蓄满发射巨型紫色咒力球，800伤害，不可防御，命中大范围爆炸（半径230）。',
+    description: '原地蓄力2.5秒（霸体：受击掉血但不被打断、不能移动），里香完全显现汇集咒力，蓄满发射巨型紫色咒力球，1000伤害，不可防御，命中大范围爆炸（半径330，溅射同吃1000）。',
     type: 'projectile', cost: 60, cooldownTicks: 1323,
     startup: 150, active: 2, recovery: 29, airAllowed: true,
-    damage: 800, hitstun: 40, blockstun: 18, knockback: 10, launch: -10,
-    projectile: { speed: 12, radius: 46, lifeTicks: 100, gravity: 0, spawnHeight: 104, piercing: false, explosionRadius: 230 },
+    damage: 1000, hitstun: 44, blockstun: 18, knockback: 13, launch: -12,
+    projectile: { speed: 12, radius: 58, lifeTicks: 100, gravity: 0, spawnHeight: 104, piercing: false, explosionRadius: 330 },
     // 2.5s charge (150 ticks @60Hz): rooted in place with super armor —
     // takes damage but no hitstun/launch/knockback/interrupt (not invuln).
     superArmorDuringStartup: true, unblockable: true,

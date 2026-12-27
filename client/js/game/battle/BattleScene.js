@@ -507,15 +507,28 @@ export class BattleScene extends PhaserScene {
           }
         }
         if (event.armored) {
-          // Super armor: hit lands but Yuta does not flinch — show it.
+          // Super armor: hit lands but the skill does not flinch —
+          // Yuji H 1s window / Yuta H charge. Show it loud.
           this.spawnDamageNumber(event.x, event.y - 120, '霸体!', true);
           this.impactFx.ring(event.x, event.y - 40, {
-            color: 0xc792ff, maxRadius: 84, width: 5, speed: 10,
+            color: 0xff2038, maxRadius: 96, width: 6, speed: 11,
+          });
+          this.impactFx.ring(event.x, event.y - 40, {
+            color: 0x1a050c, maxRadius: 72, width: 4, speed: 9,
           });
         }
         soundFX.hit(heavy);
         this.spawnSparks(event.x, event.y, heavy ? 0xffcc44 : 0xffffff, heavy ? 18 : 11);
-        this.spawnDamageNumber(event.x, event.y - 36, event.damage, heavy);
+        // Manga damage numbers: tier by weight, drift along the
+        // knockback direction, spawn beside the defender's head so
+        // the body stays readable.
+        this.spawnDamageNumber(event.x, event.y - 58, event.damage, heavy, null, {
+          tier: event.crit ? 'crit' : heavy ? 'heavy' : 'normal',
+          dir: event.dir || 1, launched: event.launched,
+        });
+        if (event.comboCount >= 2) {
+          this.spawnComboTotal(event);
+        }
         if (event.backAttack) {
           this.spawnDamageNumber(event.x, event.y - 86, '背击!', true);
         }
@@ -644,6 +657,32 @@ export class BattleScene extends PhaserScene {
         this.spawnSparks(event.x, event.y, 0xc77dff, 8);
         this.spawnDamageNumber(event.x, event.y - 24, `-${event.damage}`, false);
         break;
+      case 'field-damage': // 五条苍/赫力场持续伤害 (v2.32.1: 此前客户端无此 case, 飘字被吞)
+        this.spawnSparks(event.x, event.y + 30,
+          event.color === '#ff5a7a' ? 0xff5a7a : 0x57c8ff, 7);
+        this.spawnDamageNumber(event.x, event.y - 24, `-${event.damage}`,
+          false, event.color);
+        break;
+      case 'soul-erosion': // 真人灵魂侵蚀 DoT
+        this.spawnSparks(event.x, event.y, 0xb8c4d8, 6);
+        this.spawnDamageNumber(event.x, event.y - 24, `-${event.damage}`, false, '#b8c4d8');
+        break;
+      case 'bleed-apply':
+        this.spawnDamageNumber(event.x, event.y - 140, '流血！', false, '#ff3355');
+        this.spawnSparks(event.x, event.y, 0xd81f3e, 14);
+        break;
+      case 'bleed': // 宿傩流血 DoT 血滴
+        this.spawnSparks(event.x, event.y, 0xd81f3e, 8);
+        this.spawnDamageNumber(event.x, event.y - 24, `-${event.damage}`, false, '#ff3355');
+        break;
+      case 'soul-scar': // 真希斩魂灵魂创伤 DoT
+        this.spawnSparks(event.x, event.y, 0x9fd4ff, 6);
+        this.spawnDamageNumber(event.x, event.y - 24, `-${event.damage}`, false, '#9fd4ff');
+        break;
+      case 'summon-hit':
+        this.spawnSparks(event.x, event.y, 0xc77dff, 8);
+        this.spawnDamageNumber(event.x, event.y - 24, `-${event.damage}`, false);
+        break;
       case 'bounce':
       case 'knockdown':
         soundFX.land();
@@ -701,6 +740,17 @@ export class BattleScene extends PhaserScene {
             speed: 9, size: 4.5, streak: true,
           });
           if (this.camera) this.camera.addImpact(0.4);
+        }
+        if (event.skillId === 'yuji-black-flash-rush') {
+          // 霸体字幕: 1s super armor from cast — hits hurt, never interrupt.
+          this.spawnDamageNumber(event.x, event.y - 196, '霸体・1秒', true);
+          this.impactFx.ring(event.x, event.y - 82, {
+            color: 0xff2038, maxRadius: 150, width: 6, speed: 11,
+          });
+          this.impactFx.burst(event.x, event.y - 82, {
+            count: 36, color: [0xff2038, 0x1a050c, 0xffffff],
+            speed: 8, size: 5, streak: true,
+          });
         }
         if (event.skillId === 'yuji-soul-punch') {
           // 升龙蓄势: ground crack ring + rising pressure column.
@@ -782,10 +832,10 @@ export class BattleScene extends PhaserScene {
           // Full charge released: flash, ring and recoil burst.
           this.cameras.main.flash(180, 230, 204, 255, false);
           this.impactFx.ring(event.x, event.y, {
-            color: 0xc792ff, maxRadius: 190, width: 8, speed: 13,
+            color: 0xc792ff, maxRadius: 260, width: 10, speed: 14,
           });
           this.impactFx.burst(event.x, event.y, {
-            count: 60, color: [0xffffff, 0xc792ff, 0x7a2bff], speed: 10, size: 5.5, streak: true,
+            count: 84, color: [0xffffff, 0xc792ff, 0x7a2bff], speed: 11, size: 6, streak: true,
           });
           if (this.manga) {
             this.manga.speedLines(event.x, event.y, { intensity: 2, color: 0x9b4dff });
@@ -980,6 +1030,9 @@ export class BattleScene extends PhaserScene {
         this.spawnDamageNumber(event.x, event.y - 190, `复制术式：${event.copiedName}`, true);
         break;
       case 'cursed-fist-hit':
+        if (event.bonus) {
+          this.spawnDamageNumber(event.x, event.y - 96, `-${event.bonus}`, false, '#33c8ff');
+        }
         if (this.manga) {
           this.manga.inkBurst(event.x, event.y, { intensity: 0.9 });
           this.manga.speedLines(event.x, event.y, { intensity: 0.9, color: 0xff2244 });
@@ -1021,7 +1074,7 @@ export class BattleScene extends PhaserScene {
           this.manga.blackFlash(event.x, event.y, event.chain,
             event.grade === 'PERFECT');
         }
-        this.spawnDamageNumber(event.x, event.y - 30, `-${event.bonus}`, true);
+        this.spawnDamageNumber(event.x, event.y - 64, `黑闪 -${event.bonus}`, true, null, { tier: 'blackflash' });
         if (this.camera) {
           this.camera.addShake(6 + event.chain * 2);
           if (event.grade === 'PERFECT') this.camera.addImpact(0.7);
@@ -1103,15 +1156,49 @@ export class BattleScene extends PhaserScene {
         if (this.camera) this.camera.addShake(6);
         soundFX.land();
         break;
-      case 'explosion':
+      case 'explosion': {
         soundFX.hit(true);
-        this.spawnSparks(event.x, event.y, 0xff8a2a, 26);
-        this.spawnDust(event.x, ARENA.groundY, 10);
-        this.cameras.main.shake(180, 0.007);
+        if (event.skillId === 'yuta-pure-love') {
+          // 全部都是借口大爆炸: radius-synced purple detonation
+          // (330), white core flash, double shockwave, ground dust.
+          const R = event.radius || 330;
+          this.cameras.main.flash(260, 230, 204, 255, false);
+          this.cameras.main.shake(420, 0.014);
+          this.impactFx.ring(event.x, event.y, {
+            color: 0xffffff, maxRadius: R * 0.62, width: 10, speed: 16,
+          });
+          this.impactFx.ring(event.x, event.y, {
+            color: 0x9b4dff, maxRadius: R, width: 13, speed: 14,
+          });
+          this.impactFx.ring(event.x, ARENA.groundY + 4, {
+            color: 0xc792ff, maxRadius: R * 1.15, width: 8, speed: 12,
+          });
+          this.impactFx.burst(event.x, event.y, {
+            count: 110, color: [0xffffff, 0xe6ccff, 0x9b4dff, 0x2a0a4a],
+            speed: 13, size: 6.5, streak: true,
+          });
+          this.spawnDust(event.x, ARENA.groundY, 30);
+          this.spawnDamageNumber(event.x, event.y - R * 0.72, '全部都是借口！！',
+            true, null, { tier: 'crit' });
+          if (this.manga) {
+            this.manga.impactFrame(event.x, event.y, { intensity: 2 });
+            this.manga.speedLines(event.x, event.y,
+              { intensity: 2, color: 0x9b4dff });
+          }
+          if (this.camera) this.camera.addImpact(1.2);
+        } else {
+          this.spawnSparks(event.x, event.y, 0xff8a2a, 26);
+          this.spawnDust(event.x, ARENA.groundY, 10);
+          this.cameras.main.shake(180, 0.007);
+        }
         break;
+      }
       case 'infinity-block':
         soundFX.block();
         this.spawnSparks(event.x, event.y, 0x66ccff, 9);
+        if (event.damage) {
+          this.spawnDamageNumber(event.x, event.y - 30, `-${event.damage}`, false, '#66ccff');
+        }
         break;
       case 'toji-shield-break':
         soundFX.hit(true);
@@ -1126,6 +1213,9 @@ export class BattleScene extends PhaserScene {
         break;
       case 'soul-wound':
         this.spawnSparks(event.x, event.y - 80, 0x9fd4ff, 6);
+        if (event.damage) {
+          this.spawnDamageNumber(event.x, event.y - 104, `-${event.damage}`, false, '#9fd4ff');
+        }
         break;
       case 'toji-chain-pull':
         soundFX.dash();
@@ -1150,12 +1240,15 @@ export class BattleScene extends PhaserScene {
         break;
       case 'ratio-crit':
         soundFX.hit(true);
-        this.spawnDamageNumber(event.x, event.y - 170, '7:3 分割点！', true);
+        this.spawnDamageNumber(event.x, event.y - 170, '7:3 分割点！', true, null, { tier: 'crit' });
         this.spawnSparks(event.x, event.y, 0x2fd4c4, 26);
         this.impactFx.ring(event.x, event.y, { color: 0x2fd4c4, maxRadius: 150, width: 6, speed: 14 });
         break;
       case 'ratio-double':
-        this.spawnDamageNumber(event.x, event.y - 200, '黑闪×分割点！', true);
+        this.spawnDamageNumber(event.x, event.y - 200, '黑闪×分割点！', true, null, { tier: 'blackflash' });
+        if (event.bonus) {
+          this.spawnDamageNumber(event.x, event.y - 140, `-${event.bonus}`, true, null, { tier: 'blackflash' });
+        }
         this.spawnSparks(event.x, event.y, 0xffe14d, 30);
         break;
       case 'overtime-mark':
@@ -1320,6 +1413,9 @@ export class BattleScene extends PhaserScene {
         break;
       case 'black-hole-damage':
         this.spawnSparks(event.x, event.y, 0xffd94d, 7);
+        if (event.damage) {
+          this.spawnDamageNumber(event.x, event.y - 24, `-${event.damage}`, false, '#ffd94d');
+        }
         break;
       case 'newcomer-ult-dash':
         soundFX.dash();
@@ -1551,17 +1647,103 @@ export class BattleScene extends PhaserScene {
     }
   }
 
-  spawnDamageNumber(x, y, damage, heavy) {
-    const text = this.add.text(0, 0, String(damage), {
-      fontFamily: 'Arial Black, sans-serif',
-      fontSize: heavy ? '40px' : '29px',
-      color: heavy ? '#ffcc44' : '#ffffff',
-      stroke: '#0a0c1c', strokeThickness: 5,
+  /**
+   * Manga damage numbers (v2.32.2): thick-stroke italic numerals with
+   * a pop-in scale, drifting along the knockback direction and
+   * spawning beside the defender so the body stays readable.
+   * Tiers: dot (持续伤害小字) < normal < heavy < crit < blackflash
+   * (红黑大字); label = skill/status callouts. opts: {tier, dir,
+   * launched}. Plain `-N` strings default to the dot tier.
+   */
+  spawnDamageNumber(x, y, damage, heavy, color, opts = {}) {
+    const label = String(damage);
+    const numeric = /^-?\d+$/.test(label);
+    const tier = opts.tier
+      || (!numeric ? 'label' : !heavy && label.startsWith('-') ? 'dot'
+        : heavy ? 'heavy' : 'normal');
+    const TIERS = {
+      dot: { size: 20, fill: ['#ffffff', '#b8c4d8'], stroke: 4, pop: 1.15, decay: 0.03, alpha: 0.88 },
+      normal: { size: 36, fill: ['#ffffff', '#ffd94d'], stroke: 7, pop: 1.4, decay: 0.02, alpha: 1 },
+      heavy: { size: 50, fill: ['#fff6d8', '#ff9a1f'], stroke: 9, pop: 1.55, decay: 0.016, alpha: 1 },
+      crit: { size: 60, fill: ['#ffe14d', '#ff2038'], stroke: 11, pop: 1.7, decay: 0.013, alpha: 1 },
+      blackflash: { size: 66, fill: ['#ff5a6e', '#c4001d'], stroke: 13, pop: 1.85, decay: 0.011, alpha: 1 },
+      label: { size: heavy ? 42 : 30, fill: ['#ffffff', '#ffd94d'], stroke: 8, pop: 1.35, decay: 0.016, alpha: 1 },
+    };
+    const st = TIERS[tier] || TIERS.normal;
+    const dir = opts.dir || (Math.random() < 0.5 ? -1 : 1);
+    // Cap simultaneous numerals: oldest dot/normal goes first.
+    const alive = this.effects.filter((fx) => fx.kind === 'damage');
+    if (alive.length >= 26) {
+      const victim = alive.find((fx) => fx.tier === 'dot' || fx.tier === 'normal')
+        || alive[0];
+      victim.life = 0;
+      if (victim.text) victim.text.destroy();
+      if (victim.shadow) victim.shadow.destroy();
+    }
+    const style = {
+      fontFamily: '"Arial Black", "Microsoft YaHei", sans-serif',
+      fontStyle: 'italic bold',
+      fontSize: `${st.size}px`,
+      color: color || st.fill[1],
+      stroke: tier === 'blackflash' ? '#0a0005' : '#0a0c1c',
+      strokeThickness: st.stroke,
+    };
+    // Hard offset shadow layer = manga ink edge (blackflash gets a
+    // white halo layer instead so the red reads on dark domains).
+    const shadow = this.add.text(0, 0, label, {
+      ...style,
+      color: tier === 'blackflash' ? '#ffffff' : '#000000',
+      stroke: tier === 'blackflash' ? '#ffffff' : '#000000',
+      strokeThickness: st.stroke + 5,
     }).setOrigin(0.5).setDepth(4);
+    const text = this.add.text(0, 0, label, style)
+      .setOrigin(0.5).setDepth(4);
+    if (!color) {
+      try {
+        const grad = text.context.createLinearGradient(0, 0, 0, st.size);
+        grad.addColorStop(0, st.fill[0]);
+        grad.addColorStop(1, st.fill[1]);
+        text.setFill(grad);
+      } catch { /* flat color fallback */ }
+    }
+    const drift = tier === 'dot' ? 0.5
+      : (opts.launched ? 3.4 : heavy ? 2.4 : 1.5);
     this.effects.push({
-      kind: 'damage', x, y, vx: (Math.random() - 0.5) * 1.4, vy: -2.6,
-      life: 1, decay: 0.022, text,
+      kind: 'damage', tier,
+      x: x + dir * (tier === 'dot' ? 26 : 44), // beside the body, not on it
+      y, vx: dir * drift + (Math.random() - 0.5) * 0.8,
+      vy: tier === 'dot' ? -1.7 : -(3.1 + (heavy ? 0.9 : 0)),
+      life: 1, decay: st.decay, text, shadow,
+      age: 0, pop: st.pop, baseAlpha: st.alpha,
+      tilt: dir * (0.05 + Math.random() * 0.06),
     });
+  }
+
+  /**
+   * Combo total: one aggregated numeral per attacker, updated in
+   * place as the combo grows (no per-hit spam), parked up-and-away
+   * from the defender so it never covers either fighter.
+   */
+  spawnComboTotal(event) {
+    if (!this.comboTotals) this.comboTotals = {};
+    const dir = event.dir || 1;
+    const x = event.x + dir * 118;
+    const y = event.y - 168;
+    const label = `${event.comboCount}连 ${event.comboDamage}`;
+    const existing = this.comboTotals[event.attackerSlot];
+    if (existing && existing.life > 0 && existing.text) {
+      existing.text.setText(label);
+      if (existing.shadow) existing.shadow.setText(label);
+      existing.x = x; existing.y = y;
+      existing.life = 1; existing.age = 0;
+      existing.pop = 1.3 + Math.min(0.5, event.comboCount * 0.05);
+      return;
+    }
+    this.spawnDamageNumber(x, y, label, event.comboCount >= 5, '#ffe14d',
+      { tier: 'label', dir });
+    const fx = this.effects[this.effects.length - 1];
+    fx.decay = 0.014;
+    this.comboTotals[event.attackerSlot] = fx;
   }
 
   /** Blue-flame fist trails for enchanted Yuji, per attack stage. */
@@ -2108,14 +2290,35 @@ export class BattleScene extends PhaserScene {
         this.fxG.fillStyle(fx.color, 0.22 * Math.max(0, fx.life));
         this.fxG.fillCircle(fx.x, fx.y, 9 + (1 - fx.life) * 17);
       } else if (fx.kind === 'damage' && fx.text) {
-        fx.vy += 0.07;
-        fx.text.setPosition(
-          (this.camOx ?? this.offsetX) + fx.x * (this.camScale ?? this.viewScale),
-          (this.camOy ?? this.offsetY) + fx.y * (this.camScale ?? this.viewScale),
-        );
-        fx.text.setScale((this.camScale ?? this.viewScale) * (0.8 + 0.2 * fx.life));
-        fx.text.setAlpha(Math.max(0, Math.min(1, fx.life * 1.6)));
-        if (fx.life <= 0) fx.text.destroy();
+        fx.age = (fx.age || 0) + 1;
+        fx.vy += 0.085; // arc: burst out along knockback, then settle
+        fx.vx *= 0.94;
+        const cam = this.camScale ?? this.viewScale;
+        const sx = (this.camOx ?? this.offsetX) + fx.x * cam;
+        const sy = (this.camOy ?? this.offsetY) + fx.y * cam;
+        // Pop-in: overshoot scale in ~7 frames, settle to 1, shrink out.
+        const t = fx.age / 7;
+        const popScale = t < 1
+          ? 0.35 + (fx.pop - 0.35) * (1 - Math.pow(1 - t, 3))
+          : fx.pop + (1 - fx.pop) * Math.min(1, (fx.age - 7) / 9);
+        const fadeScale = fx.life < 0.25 ? 0.75 + fx.life : 1;
+        const scale = cam * popScale * fadeScale;
+        const tilt = (fx.tilt || 0) * Math.max(0.35, 1 - fx.age / 26);
+        fx.text.setPosition(sx, sy);
+        fx.text.setScale(scale * 1.12, scale); // slight horizontal stretch
+        fx.text.setRotation(tilt);
+        fx.text.setAlpha(Math.max(0,
+          Math.min(1, fx.life * 1.7)) * (fx.baseAlpha ?? 1));
+        if (fx.shadow) {
+          fx.shadow.setPosition(sx + 3.5 * cam, sy + 4 * cam);
+          fx.shadow.setScale(scale * 1.12, scale);
+          fx.shadow.setRotation(tilt);
+          fx.shadow.setAlpha(fx.text.alpha * 0.9);
+        }
+        if (fx.life <= 0) {
+          fx.text.destroy();
+          if (fx.shadow) fx.shadow.destroy();
+        }
       }
     }
 

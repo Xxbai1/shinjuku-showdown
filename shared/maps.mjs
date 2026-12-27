@@ -41,9 +41,9 @@ export const TRANSITION = {
  * world px; platform y = top surface (feet level), x1..x2 = span.
  * Platforms: jump on, fight on, down+jump drops through; ultimates /
  * domain attacks / explosions can break them (restored next round).
- * Interactives: barrels/tanks explode (both sides eat it, respawn
- * 12s), hanging signs fall and bonk whoever is underneath, the
- * street car is both a platform and explosive. During a domain,
+ * Interactives (v2.32.1: ground explosive barrels/tanks removed):
+ * hanging signs fall and bonk whoever is underneath, the street
+ * car is both a platform and explosive. During a domain,
  * platforms stay solid (domain-styled) and interactives hide/pause.
  */
 export const STAGE_LAYOUTS = {
@@ -55,8 +55,6 @@ export const STAGE_LAYOUTS = {
     ],
     interactives: [
       { id: 'car-body', kind: 'car', label: '汽车', x: 333, y: 620, hp: 160, radius: 210, damage: 170, platformId: 'car-roof' },
-      { id: 'barrel-l', kind: 'barrel', label: '油桶', x: 240, y: 620, hp: 120, radius: 200, damage: 170 },
-      { id: 'barrel-r', kind: 'barrel', label: '油桶', x: 2320, y: 620, hp: 120, radius: 200, damage: 170 },
       { id: 'hang-sign', kind: 'sign', label: '招牌', x: 1280, y: 292, hp: 80, radius: 90, damage: 80 },
       { id: 'hang-mid-l', kind: 'sign', label: '悬挂招牌', x: 640, y: 292, hp: 80, radius: 90, damage: 80 },
       { id: 'hang-mid-r', kind: 'sign', label: '悬挂招牌', x: 1920, y: 292, hp: 80, radius: 90, damage: 80 },
@@ -69,8 +67,6 @@ export const STAGE_LAYOUTS = {
       { id: 'slab-r', kind: 'slab', label: '断楼板', x1: 1760, x2: 2240, y: 500, hp: 350 },
     ],
     interactives: [
-      { id: 'barrel-l', kind: 'barrel', label: '油桶', x: 240, y: 620, hp: 120, radius: 200, damage: 170 },
-      { id: 'barrel-r', kind: 'barrel', label: '油桶', x: 2320, y: 620, hp: 120, radius: 200, damage: 170 },
       { id: 'hang-debris', kind: 'sign', label: '悬挂残骸', x: 1280, y: 282, hp: 80, radius: 90, damage: 80 },
       { id: 'hang-mid-l', kind: 'sign', label: '悬挂招牌', x: 640, y: 292, hp: 80, radius: 90, damage: 80 },
       { id: 'hang-mid-r', kind: 'sign', label: '悬挂招牌', x: 1920, y: 292, hp: 80, radius: 90, damage: 80 },
@@ -83,8 +79,6 @@ export const STAGE_LAYOUTS = {
       { id: 'pipe-r', kind: 'pipe', label: '管道', x1: 1707, x2: 2187, y: 496, hp: 350 },
     ],
     interactives: [
-      { id: 'tank-l', kind: 'tank', label: '咒力罐', x: 240, y: 620, hp: 120, radius: 200, damage: 170 },
-      { id: 'tank-r', kind: 'tank', label: '咒力罐', x: 2320, y: 620, hp: 120, radius: 200, damage: 170 },
       { id: 'hang-light', kind: 'sign', label: '吊灯招牌', x: 1280, y: 286, hp: 80, radius: 90, damage: 80 },
       { id: 'hang-mid-l', kind: 'sign', label: '悬挂招牌', x: 640, y: 292, hp: 80, radius: 90, damage: 80 },
       { id: 'hang-mid-r', kind: 'sign', label: '悬挂招牌', x: 1920, y: 292, hp: 80, radius: 90, damage: 80 },
@@ -97,8 +91,6 @@ export const STAGE_LAYOUTS = {
       { id: 'ac-roof', kind: 'ac', label: '空调外机', x1: 1787, x2: 2187, y: 492, hp: 350 },
     ],
     interactives: [
-      { id: 'barrel-l', kind: 'barrel', label: '油桶', x: 240, y: 620, hp: 120, radius: 200, damage: 170 },
-      { id: 'barrel-r', kind: 'barrel', label: '油桶', x: 2320, y: 620, hp: 120, radius: 200, damage: 170 },
       { id: 'hang-antenna', kind: 'sign', label: '天线招牌', x: 1280, y: 274, hp: 80, radius: 90, damage: 80 },
       { id: 'hang-mid-l', kind: 'sign', label: '悬挂招牌', x: 640, y: 292, hp: 80, radius: 90, damage: 80 },
       { id: 'hang-mid-r', kind: 'sign', label: '悬挂招牌', x: 1920, y: 292, hp: 80, radius: 90, damage: 80 },

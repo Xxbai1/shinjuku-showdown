@@ -38,6 +38,7 @@ export const STATUS_EFFECTS = {
   'bf-potential': { type: 'special', icon: '潜', name: '黑闪潜能', maxStacks: 5, canStack: true, modifier: {}, description: '虎杖精准度' },
   'rika-summoned': { type: 'special', icon: '里', name: '里香降临', maxStacks: 1, canStack: false, modifier: {}, description: '里香实体化协助战斗' },
   'rika-bond': { type: 'special', icon: '里', name: '里香连接', maxStacks: 5, canStack: true, modifier: { defense: -0.04 }, description: '乙骨与里香连接' },
+  'bleed': { type: 'debuff', icon: '血', name: '流血', maxStacks: 1, canStack: false, modifier: {}, description: '宿傩解/捌命中：3秒流血，每0.5秒7伤（刷新不叠加）' },
   'soul-erosion': { type: 'debuff', icon: '蚀', name: '灵魂侵蚀', maxStacks: 1, canStack: false, modifier: {}, description: '真人平A命中：3秒持续扣血（刷新不叠加）' },
   'soul-form': { type: 'special', icon: '魂', name: '灵魂形态', maxStacks: 5, canStack: true, modifier: { attack: 0.05 }, description: '真人形态能量' },
   'slow': { type: 'debuff', icon: '缠', name: '缠绕减速', maxStacks: 1, canStack: false, modifier: { speed: 0.55 }, description: '鳗鱼咒灵缠绕，移速降低' },

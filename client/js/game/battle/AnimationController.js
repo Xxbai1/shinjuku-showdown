@@ -165,6 +165,29 @@ export class AnimationController {
       g.lineStyle(2.5, 0xffffff, 0.7 * fade);
       g.strokeEllipse(fighter.x, fighter.y - 4, 92, 20);
     }
+    // Super armor aura (Yuji H 黑闪连击 1s / Yuta H charge): black-red
+    // flame shell for Yuji, purple for Yuta — readable at a glance
+    // that hits will not interrupt. Snapshot-driven (buffs.superArmor).
+    if (fighter.buffs?.superArmor && state !== 'ko' && state !== 'down') {
+      const yuji = fighter.characterId === 'yuji';
+      const pulse = 0.5 + 0.5 * Math.sin(t * 18);
+      const shell = yuji ? 0x1a050c : 0x2a0a3a;
+      const flame = yuji ? 0xff2038 : 0xc792ff;
+      g.fillStyle(shell, 0.34 + 0.12 * pulse);
+      g.fillEllipse(fighter.x, fighter.y - 82, 132 + pulse * 12, 202 + pulse * 10);
+      g.lineStyle(3.5, flame, 0.75 + 0.25 * pulse);
+      g.strokeEllipse(fighter.x, fighter.y - 82, 124 + pulse * 12, 194 + pulse * 10);
+      g.lineStyle(2, 0xffffff, 0.45 + 0.3 * pulse);
+      g.strokeEllipse(fighter.x, fighter.y - 4, 104 + pulse * 14, 24);
+      // Rising flame tongues around the shell.
+      for (let i = 0; i < 7; i += 1) {
+        const fx = fighter.x + Math.sin(i * 2.4 + t * 3) * 52;
+        const fh = 34 + 26 * Math.abs(Math.sin(t * 13 + i * 1.8));
+        g.fillStyle(flame, 0.5);
+        g.fillTriangle(fx - 8, fighter.y - 6, fx + 8, fighter.y - 6,
+          fx + Math.sin(t * 16 + i) * 7, fighter.y - 6 - fh);
+      }
+    }
     // Turn ghost: facing flips blend through a 130ms afterimage of
     // the previous facing instead of snapping (丝滑转向过渡).
     if (!this._turnGhost) this._turnGhost = {};
