@@ -135,7 +135,7 @@ export class AnimationController {
       && (state === 'run' || state === 'attack' || state === 'jump')) {
       for (let i = 1; i <= 2; i += 1) {
         this.#body(g, fighter, palette,
-          fighter.x - f * i * 22, 0.13 / i, t - i * 0.045);
+          fighter.x - f * i * 30, 0.06 / i, t - i * 0.045);
       }
     }
     // 术师狩猎: steel-blue afterimages trail the hunt.
@@ -439,6 +439,14 @@ export class AnimationController {
 
     const flash = state === 'hitstun' && stateTick < 5;
     this.#signature(g, fighter, p, x, groundY, shoulderX, shoulderY, headX, headY, alpha, t);
+    if (fighter.characterId === 'kashimo' && this._amber > 0.05) {
+      // Dark separation halo: the head+horns read against mane,
+      // wings and bright domain backgrounds at any camera zoom.
+      g.fillStyle(0x140f08, alpha * 0.42 * this._amber);
+      g.fillEllipse(headX, headY - 12, 62, 78);
+      g.lineStyle(2.4, 0xffe14d, alpha * 0.5 * this._amber);
+      g.strokeEllipse(headX, headY - 12, 62, 78);
+    }
     this.#head(g, fighter, p, headX, headY, alpha, t, flash);
     this.#signatureHead(g, fighter, p, headX, headY, alpha, t);
 
@@ -911,8 +919,8 @@ export class AnimationController {
     if (parts.mane > 0.02) {
       const m = parts.mane;
       for (let layer = 0; layer < 3; layer += 1) {
-        const topY = headY + 16 + layer * 16; // below the jaw — never over the head
-        const len = (86 - layer * 14) * m;
+        const topY = headY + 30 + layer * 15; // well below the jaw — head stays clear
+        const len = (62 - layer * 11) * m;
         const drop = (64 + layer * 22) * m;
         poly(g, [
           [shoulderX - f * (6 + layer * 3), topY - 14],
@@ -923,7 +931,7 @@ export class AnimationController {
           [x - f * 12, hipY + 8 + layer * 6],
           [shoulderX - f * 8, topY + 18],
         ], [0x2e7a6b, 0x4fae94, 0x8fe6c8][layer],
-        alpha * (0.82 - layer * 0.12));
+        alpha * (0.55 - layer * 0.08));
         // Electric tip on each mane layer.
         const tipX = shoulderX - f * (18 + len) + sway * 1.4;
         const tipY = topY + drop;
@@ -939,14 +947,14 @@ export class AnimationController {
       for (let i = 0; i < 4; i += 1) {
         const baseX = shoulderX - f * 8;
         const baseY = shoulderY + 13 + i * 7;
-        const tipX = baseX - f * (58 + i * 17) * w + sway * 0.6;
-        const tipY = baseY - (40 - i * 13) * w + beat * (1 - i * 0.18);
+        const tipX = baseX - f * (44 + i * 13) * w + sway * 0.6;
+        const tipY = Math.max(shoulderY + 2, baseY - (24 - i * 8) * w + beat * (1 - i * 0.18));
         const midX = baseX - f * (34 + i * 10) * w;
         const midY = baseY - (34 - i * 11) * w + beat * 0.5;
         poly(g, [
           [baseX, baseY - 5], [midX, midY - 6], [tipX, tipY],
           [midX + f * 4, midY + 7], [baseX - f * 3, baseY + 7],
-        ], i % 2 ? 0xffb03c : 0xd98a1f, alpha * (0.62 - i * 0.07) * w);
+        ], i % 2 ? 0xffb03c : 0xd98a1f, alpha * (0.42 - i * 0.05) * w);
         line(g, [[baseX, baseY], [midX, midY], [tipX, tipY]],
           2.4, 0xffe14d, alpha * 0.85 * w);
         line(g, [[tipX, tipY], [tipX - f * 13, tipY - 9],
@@ -963,10 +971,10 @@ export class AnimationController {
       let py = hipY + 8;
       for (let i = 1; i <= segs; i += 1) {
         const k = i / segs;
-        const nx = x - f * (12 + 96 * tl * k) + Math.sin(t * 4.4 + k * 3.4) * 9 * k;
+        const nx = x - f * (12 + 74 * tl * k) + Math.sin(t * 4.4 + k * 3.4) * 9 * k;
         const ny = hipY + 8 + Math.sin(k * Math.PI * 0.92) * 34 * tl
           - k * k * 52 * tl + Math.cos(t * 3.8 + k * 2.6) * 5 * k;
-        const wdt = (15 - k * 9) * tl;
+        const wdt = (11.5 - k * 7) * tl;
         segment(g, px, py, nx, ny, wdt + 3, wdt,
           i % 2 ? 0xd98a1f : 0xb96f14, alpha);
         // Amber plate ridge + electric seam on each segment.
@@ -1335,16 +1343,14 @@ export class AnimationController {
         g.strokePath();
       }
       if (beast) {
-        // Electric shroud silhouette + speed afterimages handled by
-        // dash ghosts; here a crackling outline around the torso.
-        g.lineStyle(3, 0xffe14d, alpha * (0.5 + 0.25 * Math.sin(t * 18)));
-        g.beginPath();
-        g.ellipse(x, groundY - 82, 46, 88, 0, 0, Math.PI * 2);
-        g.strokePath();
-        g.lineStyle(1.8, 0x9fe8ff, alpha * 0.55);
-        g.beginPath();
-        g.ellipse(x, groundY - 82, 54, 96, 0, t * 2, t * 2 + 4.2);
-        g.strokePath();
+        // Electric arcs hug the torso only — no shroud ellipse
+        // crossing the face (head-readability regression fix).
+        for (let i = 0; i < 3; i += 1) {
+          const ay = groundY - 34 - i * 26;
+          line(g, [[x - 26, ay], [x - 8, ay - 9], [x + 10, ay - 2],
+            [x + 26, ay - 11]], 2, i % 2 ? 0x9fe8ff : 0xffe14d,
+            alpha * (0.4 + 0.2 * Math.sin(t * 18 + i * 2)));
+        }
       }
     } else if (id === 'mahito') {
       // Idle Transfiguration made visible: extra arms bud from his
@@ -1762,7 +1768,7 @@ export class AnimationController {
           // segments, electric edge, forked spark at the tip.
           const hx = tipX;
           const hy = tipY + 2;
-          const len = 30 * hornK;
+          const len = 38 * hornK;
           const tx2 = hx + side * len * 0.4 - f * len * 0.34;
           const ty2 = hy - len;
           const mx = hx + side * len * 0.28 - f * len * 0.14;
@@ -2787,7 +2793,7 @@ export class AnimationController {
       g.fillCircle(headX + f * 9.4, eyeY - 1.4, 1.1);
       if (fighter.characterId === 'gojo') {
         g.fillStyle(0x7fd0ff, alpha * (0.35 + 0.2 * Math.sin(t * 6)));
-        g.fillCircle(headX + f * 8, eyeY, 5.6);
+        g.fillCircle(headX + f * 8, eyeY, 6.6);
       }
       if (fighter.characterId === 'yuta') {
         // Tired dark circles under the eyes — his signature look.
@@ -2883,7 +2889,7 @@ export class AnimationController {
         [headX - f * 4 * hp2.jaw, headY + hp2.chin - 1],
         [headX - f * 12 * hp2.jaw, headY + 7], [headX - f * 14 * hp2.jaw, headY - 4],
       ];
-      g.lineStyle(2.6, 0x2a1f14, alpha * 0.85 * this._amber);
+      g.lineStyle(3.6, 0x1c1206, alpha * 0.95 * this._amber);
       g.beginPath();
       pts.forEach(([px, py], i) => {
         if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);

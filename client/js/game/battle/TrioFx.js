@@ -714,31 +714,167 @@ export function drawSummons(g, summons, time) {
   for (const m of summons || []) {
     const bob = Math.sin(time * 0.008 + m.id * 2) * 4;
     if (m.kind === 'mahito-clone') {
-      // 真人假身: 半透明缝合人形
-      g.fillStyle(0x9fb4c8, 0.55);
-      g.fillEllipse(m.x, m.y - 58 + bob, 52, 116);
-      g.fillCircle(m.x, m.y - 128 + bob, 21);
-      g.lineStyle(2.5, 0x2a3444, 0.9);
-      g.beginPath(); g.moveTo(m.x - 18, m.y - 134 + bob); g.lineTo(m.x + 18, m.y - 122 + bob); g.strokePath();
-      g.fillStyle(0xffd94d, 0.95); g.fillCircle(m.x - 8, m.y - 130 + bob, 3);
-      g.fillStyle(0x57c8ff, 0.95); g.fillCircle(m.x + 8, m.y - 130 + bob, 3);
-      g.lineStyle(3, 0xb8c4d8, 0.7);
-      g.strokeEllipse(m.x, m.y + 4, 90, 22);
-    } else if (m.kind === 'transfigured') {
-      // 改造人: 膨胀肉块多臂
-      g.fillStyle(0xc88a7a, 1);
-      g.fillEllipse(m.x, m.y - 52 + bob, 84, 104);
-      g.fillStyle(0xe0a892, 1); g.fillCircle(m.x, m.y - 112 + bob, 26);
-      g.fillStyle(0x1a0d0d, 1);
-      g.fillCircle(m.x - 10, m.y - 118 + bob, 4); g.fillCircle(m.x + 12, m.y - 116 + bob, 5);
-      g.fillEllipse(m.x, m.y - 98 + bob, 30, 13);
-      g.lineStyle(9, 0xc88a7a, 1);
-      for (const [dx, dy] of [[-46, -70], [46, -76], [-40, -34], [42, -30]]) {
-        g.beginPath(); g.moveTo(m.x + dx * 0.5, m.y - 60 + bob);
-        g.lineTo(m.x + dx + Math.sin(time * 0.012 + dx) * 7, m.y + dy + bob); g.strokePath();
+      // 真人克隆体: a translucent mini-Mahito — grey-blue long hair,
+      // stitched face, heterochromatic eyes, grid top, walking sway,
+      // soul wisps orbiting. Attack = arm morphs into a blade.
+      const f = m.facing || 1;
+      const atk = Math.min(1, (m.attackAnimTicks || 0) / 10);
+      const sway = Math.sin(time * 0.009 + m.id * 2.3) * 3;
+      const X = m.x + sway * 0.4; const Y = m.y + bob;
+      const A = 0.88;
+      // Soul wisps.
+      for (let i = 0; i < 3; i += 1) {
+        const ang = time * 0.004 + i * 2.1 + m.id;
+        g.fillStyle(0xb8c4d8, 0.5);
+        g.fillEllipse(X + Math.cos(ang) * 46, Y - 84 + Math.sin(ang) * 44, 13, 19);
+        g.fillStyle(0xffffff, 0.7);
+        g.fillCircle(X + Math.cos(ang) * 46, Y - 88 + Math.sin(ang) * 44, 2.6);
       }
-      g.lineStyle(2.5, 0x5a2a22, 0.9);
-      g.beginPath(); g.moveTo(m.x - 30, m.y - 84 + bob); g.lineTo(m.x + 28, m.y - 40 + bob); g.strokePath();
+      // Long back hair mass.
+      g.fillStyle(0x5d768d, A);
+      g.fillEllipse(X - f * 13, Y - 92, 30, 96);
+      g.fillStyle(0x91a9bd, A);
+      g.fillEllipse(X - f * 16, Y - 104, 20, 76);
+      // Legs (walking scissors) + shoes.
+      const step = Math.sin(time * 0.014 + m.id * 3) * 13;
+      g.lineStyle(11, 0x1d2233, A);
+      g.beginPath(); g.moveTo(X - 4, Y - 52); g.lineTo(X - 8 + step, Y - 4); g.strokePath();
+      g.beginPath(); g.moveTo(X + 5, Y - 52); g.lineTo(X + 9 - step, Y - 4); g.strokePath();
+      g.fillStyle(0xe8e8e4, A);
+      g.fillEllipse(X - 8 + step + f * 5, Y - 3, 17, 7);
+      g.fillEllipse(X + 9 - step + f * 5, Y - 3, 17, 7);
+      // Grid top torso.
+      g.fillStyle(0x1d2233, A);
+      g.fillEllipse(X, Y - 82, 46, 66);
+      g.lineStyle(1.8, 0x8fd8d2, 0.55 * A);
+      for (let i = -1; i <= 1; i += 1) {
+        g.beginPath(); g.moveTo(X + i * 13, Y - 112); g.lineTo(X + i * 13, Y - 54); g.strokePath();
+        g.beginPath(); g.moveTo(X - 20, Y - 82 + i * 15); g.lineTo(X + 20, Y - 82 + i * 15); g.strokePath();
+      }
+      // Back arm dangling, front arm morphs to blade on attack.
+      g.lineStyle(9, 0xf2e0cc, A);
+      g.beginPath(); g.moveTo(X - f * 16, Y - 102);
+      g.lineTo(X - f * 30, Y - 62 + Math.sin(time * 0.01) * 5); g.strokePath();
+      const handX = X + f * (30 + atk * 34);
+      const handY = Y - 92 - atk * 16;
+      g.beginPath(); g.moveTo(X + f * 16, Y - 102); g.lineTo(handX, handY); g.strokePath();
+      if (atk > 0.15) {
+        g.fillStyle(0xd8e4ee, A);
+        g.fillTriangle(handX, handY - 7, handX + f * 44 * atk, handY + 3, handX, handY + 9);
+        g.lineStyle(2.4, 0x8fd8d2, atk);
+        g.beginPath(); g.moveTo(handX, handY - 7); g.lineTo(handX + f * 44 * atk, handY + 3); g.strokePath();
+      } else {
+        g.fillStyle(0xf2e0cc, A); g.fillCircle(handX, handY, 6.4);
+      }
+      // Head: pale face, stitched seam, heterochromia, grin.
+      const hx = X + f * 4; const hy = Y - 134;
+      g.fillStyle(0xf2e0cc, A); g.fillEllipse(hx, hy, 36, 42);
+      g.fillStyle(0x91a9bd, A);
+      g.fillEllipse(hx - f * 3, hy - 17, 40, 22);
+      g.fillEllipse(hx - f * 17, hy + 8, 13, 46);
+      g.fillEllipse(hx + f * 15, hy + 2, 11, 34);
+      g.lineStyle(2.2, 0x6a5548, A);
+      g.beginPath(); g.moveTo(hx - 15, hy - 6); g.lineTo(hx + 15, hy + 3); g.strokePath();
+      for (let i = -2; i <= 2; i += 1) {
+        g.beginPath(); g.moveTo(hx + i * 6, hy - 4 + i * 1.4);
+        g.lineTo(hx + i * 6 + 2, hy + 3 + i * 1.4); g.strokePath();
+      }
+      g.fillStyle(0xc99a3c, 1); g.fillCircle(hx + f * 8, hy - 1, 3.4);
+      g.fillStyle(0x57c8ff, 1); g.fillCircle(hx - f * 6, hy - 3, 3.2);
+      g.lineStyle(2.4, 0x5e3440, A);
+      g.beginPath(); g.moveTo(hx - f * 2, hy + 11);
+      g.lineTo(hx + f * 11, hy + 8); g.strokePath();
+      // Ground soul ring.
+      g.lineStyle(3, 0xb8c4d8, 0.65);
+      g.strokeEllipse(m.x, m.y + 4, 92, 22);
+      g.lineStyle(1.8, 0x8fd8d2, 0.5);
+      g.strokeEllipse(m.x, m.y + 4, 66 + Math.sin(time * 0.01) * 6, 15);
+    } else if (m.kind === 'transfigured') {
+      // 改造人: bloated stitched flesh mass — four flailing arms with
+      // claws, extra eyes/mouths on the belly, veins, drool, attack
+      // lunge squash. Wrong in every detail, on purpose.
+      const f = m.facing || 1;
+      const atk = Math.min(1, (m.attackAnimTicks || 0) / 10);
+      const squash = 1 + Math.sin(time * 0.011 + m.id) * 0.05 - atk * 0.12;
+      const X = m.x + f * atk * 16; const Y = m.y + bob * 0.6;
+      // Back arms first.
+      const arms = [[-52, -96, 0], [54, -104, 1], [-58, -48, 2], [60, -40, 3]];
+      for (const [dx, dy, i] of arms) {
+        const wave = Math.sin(time * 0.013 + i * 1.9 + m.id) * 11;
+        const ex2 = X + dx + wave * 0.6 + f * atk * (i % 2 ? 26 : 8);
+        const ey2 = Y + dy + wave - atk * (i % 2 ? 14 : 0);
+        g.lineStyle(13 - i, 0xb87a68, 1);
+        g.beginPath(); g.moveTo(X + dx * 0.42, Y - 66);
+        g.lineTo(X + dx * 0.78, Y - 66 + (dy + 66) * 0.55 + wave * 0.4);
+        g.lineTo(ex2, ey2); g.strokePath();
+        g.fillStyle(0xe0a892, 1); g.fillCircle(ex2, ey2, 9 - i * 0.7);
+        g.lineStyle(2.6, 0xf2ead8, 0.95);
+        for (let c = -1; c <= 1; c += 1) {
+          g.beginPath(); g.moveTo(ex2 + c * 5, ey2 + 4);
+          g.lineTo(ex2 + c * 8 + f * 4, ey2 + 15); g.strokePath();
+        }
+      }
+      // Bloated body with belly shading + veins.
+      g.fillStyle(0xc88a7a, 1);
+      g.fillEllipse(X, Y - 56, 96 * squash, 112 / squash);
+      g.fillStyle(0xe0a892, 1);
+      g.fillEllipse(X + f * 8, Y - 44, 66 * squash, 76);
+      g.fillStyle(0xa86a58, 0.8);
+      g.fillEllipse(X - f * 26, Y - 78, 34, 52);
+      g.lineStyle(2.2, 0x7a4a6e, 0.75);
+      for (let i = 0; i < 4; i += 1) {
+        g.beginPath();
+        g.moveTo(X - 30 + i * 18, Y - 96 + i * 6);
+        g.lineTo(X - 18 + i * 16, Y - 62 + Math.sin(time * 0.01 + i) * 4);
+        g.lineTo(X - 26 + i * 19, Y - 30);
+        g.strokePath();
+      }
+      // Stitch seams with cross ticks.
+      g.lineStyle(2.8, 0x5a2a22, 0.95);
+      g.beginPath(); g.moveTo(X - 38, Y - 92); g.lineTo(X + 34, Y - 34); g.strokePath();
+      for (let i = 0; i <= 6; i += 1) {
+        const sx = X - 38 + i * 12; const sy = Y - 92 + i * 9.6;
+        g.beginPath(); g.moveTo(sx - 4, sy - 5); g.lineTo(sx + 4, sy + 5); g.strokePath();
+      }
+      // Belly eyes + second mouth (souls trapped inside).
+      for (const [ox, oy, r] of [[-22, -58, 7], [18, -70, 6], [2, -30, 5.4]]) {
+        const blink = Math.sin(time * 0.006 + ox) > 0.92 ? 0.2 : 1;
+        g.fillStyle(0xf2ead8, 1); g.fillEllipse(X + ox, Y + oy, r * 2, r * 2 * blink);
+        g.fillStyle(0x8a2be2, 1); g.fillCircle(X + ox + f * 2, Y + oy, r * 0.48 * blink + 0.6);
+        g.fillStyle(0x12081f, 1); g.fillCircle(X + ox + f * 2, Y + oy, r * 0.24);
+      }
+      g.fillStyle(0x3a1420, 1);
+      g.fillEllipse(X + f * 20, Y - 46, 26, 11 + atk * 7);
+      g.fillStyle(0xffffff, 0.95);
+      for (let i = 0; i < 4; i += 1) {
+        g.fillTriangle(X + f * 20 - 10 + i * 6, Y - 50, X + f * 20 - 5 + i * 6, Y - 50,
+          X + f * 20 - 7.5 + i * 6, Y - 43);
+      }
+      // Head: small, tilted, drooling grin, one eye bigger.
+      const hx = X + f * 6; const hy = Y - 124;
+      g.fillStyle(0xe0a892, 1); g.fillEllipse(hx, hy, 48, 44);
+      g.fillStyle(0xc88a7a, 1); g.fillEllipse(hx - f * 14, hy + 8, 24, 26);
+      g.fillStyle(0x1a0d0d, 1);
+      g.fillCircle(hx + f * 10, hy - 6, 5.6);
+      g.fillCircle(hx - f * 8, hy - 9, 3.6);
+      g.fillStyle(0xff4a4a, 0.9); g.fillCircle(hx + f * 10, hy - 6, 2.2);
+      g.fillStyle(0x3a1420, 1);
+      g.fillEllipse(hx + f * 6, hy + 12, 32, 13 + atk * 8);
+      g.fillStyle(0xffffff, 1);
+      for (let i = 0; i < 5; i += 1) {
+        g.fillTriangle(hx + f * 6 - 13 + i * 6.4, hy + 7,
+          hx + f * 6 - 8 + i * 6.4, hy + 7, hx + f * 6 - 10.5 + i * 6.4, hy + 15);
+      }
+      g.lineStyle(2.6, 0xb8e6d8, 0.8);
+      g.beginPath(); g.moveTo(hx + f * 14, hy + 18);
+      g.lineTo(hx + f * 15, hy + 30 + Math.sin(time * 0.012) * 4); g.strokePath();
+      g.lineStyle(2.4, 0x5a2a22, 0.9);
+      g.beginPath(); g.moveTo(hx - 20, hy - 16); g.lineTo(hx + 18, hy - 10); g.strokePath();
+      // Soul-mist at the feet.
+      g.fillStyle(0xb8c4d8, 0.28);
+      g.fillEllipse(X, Y + 2, 116, 24);
+      g.fillStyle(0x8fd8d2, 0.2);
+      g.fillEllipse(X + Math.sin(time * 0.008) * 12, Y - 2, 84, 17);
     } else if (m.spiritType === 'eye') {
       g.fillStyle(0xf2ead8, 1); g.fillEllipse(m.x, m.y + bob, 74, 52);
       g.fillStyle(0x8a2be2, 1); g.fillCircle(m.x, m.y + bob, 17);

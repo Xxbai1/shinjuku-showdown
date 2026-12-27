@@ -1675,7 +1675,7 @@ export class SkillEffects {
       }
       if (fighter.state !== 'skill') continue;
       const tick = fighter.stateTick;
-      if (fighter.skillId === 'kashimo-lightning-staff' && tick >= 7 && tick < 26) {
+      if (fighter.skillId === 'kashimo-lightning-staff' && tick >= 6 && tick < 27) {
         // U: branching lightning leaps from the staff tip to brand
         // the enemy — main channel + forks, fading after the mark.
         const fade = tick > 18 ? 1 - (tick - 18) / 8 : 1;
@@ -1732,12 +1732,12 @@ export class SkillEffects {
           g.lineTo(cx + Math.cos(ang) * rr * 0.45, cy + Math.sin(ang) * rr * 0.36);
           g.strokePath();
         }
-      } else if (fighter.skillId === 'kashimo-thunder-dash' && tick >= 11 && tick < 46) {
+      } else if (fighter.skillId === 'kashimo-thunder-dash' && tick >= 9 && tick < 42) {
         // L: stored charge erupts — crossing lightning burst whose
         // size follows the stacks he had banked (read before the
         // server consumes them on hit; min size at zero stacks).
-        const p = Math.min(1, (tick - 11) / 9);
-        const fade = tick > 34 ? 1 - (tick - 34) / 12 : 1;
+        const p = Math.min(1, (tick - 9) / 8);
+        const fade = tick > 30 ? 1 - (tick - 30) / 12 : 1;
         const scale = 0.75 + Math.max(charge, 1) * 0.16;
         const cx = fighter.x + f * 120;
         const cy = fighter.y - 84;
@@ -1773,6 +1773,11 @@ export class SkillEffects {
             if (s === 0) g.moveTo(px, py); else g.lineTo(px, py);
           }
           g.strokePath();
+        }
+        for (let i = 1; i <= 4; i += 1) {
+          g.fillStyle(0xffe14d, 0.13 * fade / i);
+          g.fillEllipse(fighter.x - f * i * 34, fighter.y - 84,
+            54, 150 - i * 14);
         }
         g.lineStyle(4, 0xffe14d, 0.65 * fade);
         g.strokeEllipse(fighter.x + f * 60, groundY + 5,
@@ -2256,6 +2261,67 @@ export class SkillEffects {
    * hand while spinning faster — interruptible, no armor. Anchored to
    * the same hand keyframes as the body pose.
    */
+  /** 虎杖L吸附升龙: 拳压吸附线+锁定环（蓄力/飞行），飞行残影拖尾。 */
+  drawYujiUppercutHoming(g, fighters, timeMs) {
+    const t = timeMs / 1000;
+    for (const fighter of fighters || []) {
+      const homing = fighter.uppercutHoming;
+      if (fighter.characterId !== 'yuji' || fighter.state !== 'skill'
+        || fighter.skillId !== 'yuji-soul-punch' || !homing
+        || homing.phase === 'rise') continue;
+      const f = fighter.facing;
+      const fistX = fighter.x + f * (homing.phase === 'fly' ? 62 : 18);
+      const fistY = fighter.y - (homing.phase === 'fly' ? 92 : 58);
+      const target = homing.targetSlot
+        ? (fighters || []).find((x) => x.slot === homing.targetSlot) : null;
+      const tx = target && homing.locked ? target.x : homing.aimX;
+      const ty = (target && homing.locked ? target.y : homing.aimY) - 78;
+      // Adsorption line: sagging dashed pressure thread fist -> target.
+      const segs = 22;
+      for (let i = 0; i < segs; i += 1) {
+        if ((i + Math.floor(t * 18)) % 3 === 2) continue; // flowing dashes
+        const k0 = i / segs; const k1 = (i + 0.72) / segs;
+        const sag = Math.sin(k0 * Math.PI) * 26;
+        const sag1 = Math.sin(k1 * Math.PI) * 26;
+        g.lineStyle(i % 2 ? 2.2 : 3.4, i % 2 ? 0xffb03c : 0x33c8ff,
+          homing.locked ? 0.85 : 0.4);
+        g.lineBetween(
+          fistX + (tx - fistX) * k0, fistY + (ty - fistY) * k0 + sag,
+          fistX + (tx - fistX) * k1, fistY + (ty - fistY) * k1 + sag1);
+      }
+      // Lock ring + crosshair on the target (spins, pulses).
+      if (homing.locked) {
+        const R = 52 + Math.sin(t * 14) * 6;
+        g.lineStyle(3, 0xffb03c, 0.9);
+        g.strokeCircle(tx, ty, R);
+        g.lineStyle(2.4, 0x33c8ff, 0.85);
+        for (let i = 0; i < 4; i += 1) {
+          const a = t * 3.2 + i * Math.PI / 2;
+          g.lineBetween(tx + Math.cos(a) * (R - 12), ty + Math.sin(a) * (R - 12),
+            tx + Math.cos(a) * (R + 10), ty + Math.sin(a) * (R + 10));
+        }
+      }
+      // Fist pressure glow.
+      g.fillStyle(0x33c8ff, 0.22);
+      g.fillCircle(fistX, fistY, homing.phase === 'fly' ? 30 : 20);
+      g.fillStyle(0xffffff, 0.75);
+      g.fillCircle(fistX, fistY, 7);
+      // Flight afterimages: fading body streaks opposite velocity.
+      if (homing.phase === 'fly') {
+        const vx = fighter.vx || f * 14; const vy = fighter.vy || 0;
+        for (let i = 1; i <= 4; i += 1) {
+          const ax = fighter.x - vx * i * 1.6;
+          const ay = fighter.y - vy * i * 1.6;
+          g.fillStyle(i % 2 ? 0x33c8ff : 0xffb03c, 0.20 - i * 0.04);
+          g.fillEllipse(ax, ay - 72, 44 - i * 6, 104 - i * 14);
+          g.lineStyle(3, 0xbdf3ff, 0.5 - i * 0.1);
+          g.lineBetween(ax - vx * 1.4, ay - 96, ax, ay - 96);
+          g.lineBetween(ax - vx * 1.4, ay - 52, ax, ay - 52);
+        }
+      }
+    }
+  }
+
   drawYujiBloodCharge(g, fighters, timeMs) {
     const t = timeMs / 1000;
     for (const fighter of fighters || []) {

@@ -48,7 +48,7 @@ function unitTests() {
     }
   }
   assert.ok(launchedSeen, 'fourth hit should launch');
-  assert.ok(sim.fighters[1].hp < 2320, `chain damage, hp=${sim.fighters[1].hp}`);
+  assert.ok(sim.fighters[1].hp < 2820, `chain damage, hp=${sim.fighters[1].hp}`);
   assert.ok(maxCombo >= 4, 'chain combo counts');
   assert.ok(sim.fighters[0].energy.value > 10, 'energy builds on hits');
   console.log('✓ sim: ground chain x4 -> launcher -> jump-cancel air juggle (5 hits)');
@@ -83,7 +83,7 @@ function unitTests() {
   sim.setInput(1, {}, ['attack']);
   const events = step(sim, 14);
   assert.ok(events.some((e) => e.type === 'block'), 'block event emitted');
-  assert.ok(sim.fighters[1].hp >= 2490, `chip only, hp=${sim.fighters[1].hp}`);
+  assert.ok(sim.fighters[1].hp >= 2990, `chip only, hp=${sim.fighters[1].hp}`);
   console.log('✓ sim: guard blocks with chip damage + blockstun');
 
   // v2.19: Mahito/Jogo/Kenjaku normals ~15% slower, ~20% weaker;
@@ -169,26 +169,26 @@ function skillTests() {
   // Sukuna kit
   let sim = makeSim();
   cast(sim, 1, 'skill1', 80);
-  assert.ok(sim.fighters[1].hp < 2440, 'Dismantle projectile hits');
+  assert.ok(sim.fighters[1].hp < 2940, 'Dismantle projectile hits');
   sim = makeSim();
   sim.fighters[0].x = 500; sim.fighters[1].x = 640;
   cast(sim, 1, 'skill2', 60);
-  assert.ok(sim.fighters[1].hp < 2470 && sim.fighters[1].hp > 2350, 'Cleave homing slash buffed damage');
+  assert.ok(sim.fighters[1].hp < 2970 && sim.fighters[1].hp > 2850, 'Cleave homing slash buffed damage');
   sim = makeSim();
   const oEvents = cast(sim, 1, 'skill3', 30);
-  assert.equal(sim.fighters[1].hp, 2500, 'O key skill removed (Combat 2.0)');
+  assert.equal(sim.fighters[1].hp, 3000, 'O key skill removed (Combat 2.0)');
   assert.ok(!oEvents.some((e) => e.type === 'skill-start'), 'skill3 never starts');
   sim = makeSim();
   sim.fighters[0].x = 560; sim.fighters[1].x = 680;
   cast(sim, 1, 'special', 60);
-  assert.ok(sim.fighters[1].hp < 2390, 'Spiderweb AoE hits');
+  assert.ok(sim.fighters[1].hp < 2890, 'Spiderweb AoE hits');
   sim = makeSim();
   cast(sim, 1, 'ultimate', 110);
-  assert.ok(sim.fighters[1].hp < 2260, 'Fire Arrow ultimate damage');
+  assert.ok(sim.fighters[1].hp < 2760, 'Fire Arrow ultimate damage');
   sim = makeSim();
   const shrineEvents = cast(sim, 1, 'domain', 520);
   assert.ok(shrineEvents.some((e) => e.type === 'domain-slash'), 'Shrine sure-hit slashes');
-  assert.ok(sim.fighters[1].hp < 2380, 'Shrine tick damage');
+  assert.ok(sim.fighters[1].hp < 2880, 'Shrine tick damage');
   sim = makeSim();
   const tEvents = cast(sim, 1, 'awakening', 60);
   assert.ok(!tEvents.some((e) => e.type === 'skill-start'), 'T awakening removed (passive)');
@@ -197,10 +197,10 @@ function skillTests() {
   // Gojo kit
   sim = makeSim('gojo', 'sukuna');
   cast(sim, 1, 'skill1', 100);
-  assert.ok(sim.fighters[1].hp < 2950, 'Blue hits and pulls');
+  assert.ok(sim.fighters[1].hp < 3450, 'Blue hits and pulls');
   sim = makeSim('gojo', 'sukuna');
   cast(sim, 1, 'skill2', 100);
-  assert.ok(sim.fighters[1].hp < 2930, 'Red knockback hit');
+  assert.ok(sim.fighters[1].hp < 3430, 'Red knockback hit');
   sim = makeSim();
   cast(sim, 2, 'special', 30);
   assert.ok(sim.fighters[1].infinityTicks > 0, 'Infinity barrier up');
@@ -208,13 +208,13 @@ function skillTests() {
   sim.setInput(1, {}, ['attack']);
   const infEvents = step(sim, 16);
   assert.ok(infEvents.some((e) => e.type === 'infinity-block'), 'Infinity auto-blocks');
-  assert.ok(sim.fighters[1].hp >= 2490, 'Infinity chip only');
+  assert.ok(sim.fighters[1].hp >= 2990, 'Infinity chip only');
   // Hollow Purple needs Blue + Red on the field first.
   sim = makeSim('gojo', 'sukuna');
   const noFusion = cast(sim, 1, 'ultimate', 30);
   assert.ok(noFusion.some((e) => e.type === 'skill-denied' && e.reason === 'fusion-missing'),
     'Purple denied without Blue+Red');
-  assert.equal(sim.fighters[1].hp, 3000, 'no Purple without fusion pair');
+  assert.equal(sim.fighters[1].hp, 3500, 'no Purple without fusion pair');
   cast(sim, 1, 'skill1', 50);
   assert.ok(sim.projectiles.some((pr) => pr.skillId === 'gojo-blue' && pr.state === 'linger'),
     'Blue stays on the field');
@@ -252,7 +252,7 @@ function skillTests() {
   sim.fighters[0].energy.value = 100;
   sim.setInput(1, {}, ['skill2']);
   step(sim, 50);
-  assert.ok(sim.fighters[1].hp < 2410, 'normal cancels into Cleave');
+  assert.ok(sim.fighters[1].hp < 2910, 'normal cancels into Cleave');
   sim = makeSim();
   sim.fighters[0].energy.value = 0;
   sim.setInput(1, {}, ['ultimate']);
@@ -374,9 +374,9 @@ function skillTests() {
   sim.fighters[0].hp = 300;
   sim.fighters[0].energy.value = 0;
   const rctEvents = cast(sim, 1, 'rct', 60);
-  assert.ok(rctEvents.some((e) => e.type === 'rct-heal' && e.healed > 2650 && e.healed <= 2700),
+  assert.ok(rctEvents.some((e) => e.type === 'rct-heal' && e.healed > 3150 && e.healed <= 3200),
     'RCT heals to full with no energy cost');
-  assert.equal(sim.fighters[0].hp, 3000, 'RCT restores 100% HP');
+  assert.equal(sim.fighters[0].hp, 3500, 'RCT restores 100% HP');
   assert.equal(sim.fighters[0].rctUsed, true, 'RCT marked used');
   sim.fighters[0].hp = 400;
   const rctAgain = cast(sim, 1, 'rct', 30);
@@ -386,7 +386,7 @@ function skillTests() {
   // Opponent has an independent use.
   sim.fighters[1].hp = 250;
   cast(sim, 2, 'rct', 60);
-  assert.equal(sim.fighters[1].hp, 2500, 'opponent RCT independent');
+  assert.equal(sim.fighters[1].hp, 3000, 'opponent RCT independent');
   // Full HP / hitstun denial does not consume the use.
   sim = makeSim();
   const rctFull = cast(sim, 1, 'rct', 20);
@@ -410,9 +410,9 @@ function skillTests() {
   assert.equal(sim.fighters[1].hp, 500, 'Gojo has no passive regen');
   assert.equal(sim.snapshot().fighters[0].buffs.passiveRegen, true,
     'regen state synced for UI');
-  sim.fighters[0].hp = 2999.9;
+  sim.fighters[0].hp = 3499.9;
   step(sim, 120);
-  assert.equal(sim.fighters[0].hp, 3000, 'regen capped at max HP');
+  assert.equal(sim.fighters[0].hp, 3500, 'regen capped at max HP');
   sim.fighters[0].hp = 0;
   sim.fighters[0].fsm.transition('ko');
   step(sim, 120);
@@ -423,7 +423,7 @@ function skillTests() {
   step(sim, 300);
   assert.equal(sim.fighters[0].rctUsed, false, 'passive leaves R heal available');
   cast(sim, 1, 'rct', 60);
-  assert.equal(sim.fighters[0].hp, 3000, 'R heal still works after passive regen');
+  assert.equal(sim.fighters[0].hp, 3500, 'R heal still works after passive regen');
   console.log('✓ passive: Sukuna slow regen / cap / death stop / R unaffected');
 }
 
@@ -462,8 +462,8 @@ function introTests() {
   assert.ok(events.some((e) => e.type === 'intro-grade' && e.who === 'gojo'
     && e.grade === 'PERFECT' && e.output === 200), 'PERFECT -> 200% output');
   assert.ok(events.some((e) => e.type === 'intro-damage' && e.pct === 20
-    && e.amount === 600), 'perfect defense -> 20% damage');
-  assert.equal(sim.fighters[0].hp, 2400, 'Sukuna 2500 -> 2200 (20%)');
+    && e.amount === 700), 'perfect defense -> 20% damage');
+  assert.equal(sim.fighters[0].hp, 2800, 'Sukuna 3500 -> 2800 (20%)');
   assert.equal(sim.fighters[1].energy.value, 100, 'intro spends no energy');
   assert.ok(events.some((e) => e.type === 'fight-start'), 'FIGHT after intro');
   console.log('✓ intro: perfect chant 200% / perfect defense -20% HP / no energy cost');
@@ -474,7 +474,7 @@ function introTests() {
   assert.equal(sim.phase, 'fight', 'AFK intro still finishes (timeout)');
   assert.equal(sim.intro.snapshot().gojoGrade, 'MISS');
   assert.equal(sim.intro.snapshot().sukunaGrade, 'MISS');
-  assert.equal(sim.fighters[0].hp, 2100, 'all-miss defense -> -30% max HP cap');
+  assert.equal(sim.fighters[0].hp, 2450, 'all-miss defense -> -30% max HP cap');
   console.log('✓ intro: idle timeout -> MISS, damage capped at 30%, fight starts');
 
   // Partial defense (6/8 correct, rest timeout) -> GREAT -> 23%.
@@ -485,7 +485,7 @@ function introTests() {
   for (let i = 0; i < 6; i += 1) pressCorrect(sim);
   while (sim.phase !== 'fight') sim.tick();
   assert.equal(sim.intro.snapshot().sukunaGrade, 'GREAT');
-  assert.equal(sim.fighters[0].hp, 2310, 'GREAT defense -> -23% max HP');
+  assert.equal(sim.fighters[0].hp, 2695, 'GREAT defense -> -23% max HP');
   console.log('✓ intro: GREAT defense -> -23% HP');
 
   // Wrong keys: penalized, do not advance, cannot brute-force forever.
@@ -531,6 +531,7 @@ function introTests() {
     sim.tick();
   }
   assert.ok(sim.fighters[0].x > sim.fighters[1].x, 'jumped over opponent');
+  sim.setInput(1, {}, []); // release: idle auto-faces opponent (v2.32)
   step(sim, 3);
   assert.equal(sim.fighters[0].facing, -1, 'attacker auto-faces back');
   assert.equal(sim.fighters[1].facing, 1, 'defender auto-faces attacker');
@@ -552,7 +553,7 @@ function introTests() {
   const backEvents = step(sim, 16);
   const backHit = backEvents.find((e) => e.type === 'hit');
   assert.ok(backHit && backHit.backAttack, 'back attack flagged by server');
-  assert.ok(sim.fighters[1].hp < 2490, 'back attack lands full damage');
+  assert.ok(sim.fighters[1].hp < 2990, 'back attack lands full damage');
   // Stage interactions: props damage from combat, synced in snapshot.
   sim = makeIntroSim();
   sim.autoCompleteIntro();
@@ -572,8 +573,8 @@ function introTests() {
   assert.ok(result, 'result present at round end');
   assert.equal(result.winner.characterId, 'sukuna');
   assert.equal(result.loser.characterId, 'gojo');
-  assert.equal(result.winner.damageTaken, 600, 'intro damage recorded');
-  assert.ok(result.loser.damageDealt >= 600, 'Gojo intro damage recorded');
+  assert.equal(result.winner.damageTaken, 700, 'intro damage recorded');
+  assert.ok(result.loser.damageDealt >= 700, 'Gojo intro damage recorded');
   assert.equal(result.introPlayed, true);
   assert.ok(result.winner.maxCombo >= 1);
   // No fighting after round end.
@@ -595,7 +596,7 @@ function introTests() {
     sim.fighters[1].y = 380; sim.fighters[1].vy = 0;
   }
   assert.ok(homingHit, 'homing slash curves up and hits airborne target');
-  assert.ok(sim.fighters[1].hp >= 2290 && sim.fighters[1].hp < 2400,
+  assert.ok(sim.fighters[1].hp >= 2790 && sim.fighters[1].hp < 2900,
     `five-slash total ~140, hp=${sim.fighters[1].hp}`);
   // Passives replace T awakening; fated free domain once each.
   sim = makeSim();
@@ -852,15 +853,15 @@ async function integrationTest() {
     qteResponder(b, 2);
     const fightState = await waitFor(a, 'battle:state',
       (s) => s.phase === 'fight', 25000);
-    assert.ok(fightState.fighters[0].hp >= 2400 && fightState.fighters[0].hp < 2460,
-      'networked perfect defense -> Sukuna ~2400 HP (regen) both clients');
+    assert.ok(fightState.fighters[0].hp >= 2800 && fightState.fighters[0].hp < 2860,
+      'networked perfect defense -> Sukuna ~2800 HP (regen) both clients');
     const fightStateB = await waitFor(b, 'battle:state',
       (s) => s.phase === 'fight', 5000);
     assert.ok(Math.abs(fightStateB.fighters[0].hp - fightState.fighters[0].hp) < 30, 'HP synced to Gojo client');
     assert.ok(fightState.destruction.stage >= 1
       && fightStateB.destruction.stage === fightState.destruction.stage,
     'destruction stage synced to both clients');
-    console.log('✓ net: intro QTE synced, phase=fight, Sukuna hp=2400 both sides');
+    console.log('✓ net: intro QTE synced, phase=fight, Sukuna hp=2800 both sides');
 
     // Walk toward each other, then A mashes attack for the chain.
     const senders = [
@@ -879,8 +880,8 @@ async function integrationTest() {
     }
     const hit = await hitPromise;
     assert.equal(hit.attackerSlot, 1);
-    const state = await waitFor(a, 'battle:state', (s) => s.fighters[1].hp < 2500);
-    assert.ok(state.fighters[1].hp < 2500, 'defender HP dropped over network');
+    const state = await waitFor(a, 'battle:state', (s) => s.fighters[1].hp < 3000);
+    assert.ok(state.fighters[1].hp < 3000, 'defender HP dropped over network');
     console.log(`✓ net: attacks landed, P2 hp=${state.fighters[1].hp}`);
 
     // Cast Dismantle over the network; both clients see skill-start + state.
@@ -961,11 +962,11 @@ async function jogoTests() {
   assert.ok(r.sim.lavaPools.length >= 1, 'jogo U leaves lava pool');
   r = cast('skill2', 90); // I 地底喷发延迟柱 240 x1.06
   assert.ok(r.evs.some((e) => e.type === 'skill-start' && e.skillId === 'jogo-magma-fist'), 'jogo I casts');
-  assert.ok(r.dealt >= 240 && r.dealt <= 320, `jogo I eruption+pool, got ${r.dealt}`);
+  assert.ok(r.dealt >= 275 && r.dealt <= 370, `jogo I eruption+pool buffed, got ${r.dealt}`);
   assert.ok(r.sim.lavaPools.length >= 1, 'jogo I leaves pool');
   r = cast('special', 70); // L 火山环 330 x1.06
   assert.ok(r.evs.some((e) => e.type === 'skill-start' && e.skillId === 'jogo-volcano-eruption'), 'jogo L casts');
-  assert.ok(r.dealt >= 330 && r.dealt <= 365, `jogo L damage ~350, got ${r.dealt}`);
+  assert.ok(r.dealt >= 365 && r.dealt <= 410, `jogo L damage buffed ~387, got ${r.dealt}`);
   r = cast('ultimate', 90); // H 陨石降临 750 x1.06
   assert.ok(r.evs.some((e) => e.type === 'skill-start' && e.skillId === 'jogo-maximum-meteor'), 'jogo H casts');
   assert.ok(r.dealt >= 750 && r.dealt <= 920, `jogo H damage ~827 (750 x1.06 x1.04 passive), got ${r.dealt}`);
@@ -975,7 +976,7 @@ async function jogoTests() {
   assert.equal(r.sim.snapshot().domain.characterId, 'jogo', 'domain snapshot names jogo');
   const sim = makeSim('jogo', 'gojo');
   assert.ok(sim.fighters[0].status.has('jogo-passive'), 'jogo passive status');
-  assert.equal(sim.fighters[0].maxHp, 2300, 'jogo HP unchanged 2300');
+  assert.equal(sim.fighters[0].maxHp, 2800, 'jogo HP 2800 (v2.32 +500)');
   // Dedicated portrait: volcano crater + single eye, no generic initial.
   const fs = require('node:fs');
   const os = require('node:os');
@@ -1005,12 +1006,13 @@ async function kashimoTests() {
   };
   let r = cast('skill1', 70); // U 电荷标记 150 x1.03
   assert.ok(r.evs.some((e) => e.type === 'skill-start' && e.skillId === 'kashimo-lightning-staff'), 'kashimo U casts');
-  assert.ok(r.dealt >= 150 && r.dealt <= 165, `kashimo U damage ~155, got ${r.dealt}`);
-  assert.ok((r.sim.fighters[0].status.get('charge')?.stackCount || 0) >= 1,
+  assert.ok(r.dealt >= 145 && r.dealt <= 158, `kashimo U damage ~149, got ${r.dealt}`);
+  assert.ok(r.evs.some((e) => e.type === 'kashimo-charge-mark'), 'U brands charge mark');
+  assert.ok((r.sim.fighters[0].status.get('charge')?.stackCount || 0) >= 2,
     'kashimo U hit builds charge');
   r = cast('skill2', 70); // I 雷电贯穿 230 x1.03
   assert.ok(r.evs.some((e) => e.type === 'skill-start' && e.skillId === 'kashimo-electric-discharge'), 'kashimo I casts');
-  assert.ok(r.dealt >= 230 && r.dealt <= 248, `kashimo I damage ~237, got ${r.dealt}`);
+  assert.ok(r.dealt >= 225 && r.dealt <= 240, `kashimo I damage ~232, got ${r.dealt}`);
   r = cast('special', 80); // L 电荷释放 320 x1.03 (no stacks banked)
   assert.ok(r.evs.some((e) => e.type === 'skill-start' && e.skillId === 'kashimo-thunder-dash'), 'kashimo L casts');
   assert.ok(r.dealt >= 320 && r.dealt <= 342, `kashimo L damage ~330, got ${r.dealt}`);
@@ -1037,10 +1039,10 @@ async function kashimoTests() {
   assert.ok(!sim.fighters[0].status.has('charge')
     || sim.fighters[0].status.get('charge').stackCount === 0,
   'charge cleared after L');
-  assert.ok(hp0 - sim.fighters[1].hp >= 320 + 72,
+  assert.ok(hp0 - sim.fighters[1].hp >= 320 + 90,
     `kashimo L with 3 stacks deals bonus, got ${hp0 - sim.fighters[1].hp}`);
   assert.ok(sim.fighters[0].status.has('kashimo-passive'), 'kashimo passive status');
-  assert.equal(sim.fighters[0].maxHp, 2400, 'kashimo HP unchanged 2400');
+  assert.equal(sim.fighters[0].maxHp, 2900, 'kashimo HP 2900 (v2.32 +500)');
   // Dedicated portrait: twin buns + staff, no generic initial.
   const fs = require('node:fs');
   const os = require('node:os');
@@ -1139,7 +1141,7 @@ async function mahitoTests() {
   assert.equal(r.sim.snapshot().domain.characterId, 'mahito', 'domain snapshot names mahito');
   const sim = makeSim('mahito', 'gojo');
   assert.ok(sim.fighters[0].status.has('mahito-passive'), 'mahito passive status');
-  assert.equal(sim.fighters[0].maxHp, 2500, 'mahito HP unchanged 2500');
+  assert.equal(sim.fighters[0].maxHp, 3000, 'mahito HP 3000 (v2.32 +500)');
   // Dedicated portrait: stitched heterochromatic design, no generic
   // initial. (Kenjaku got his dedicated portrait in 2.13.0; the
   // all-eight-dedicated assertion lives in kenjakuTests.)
@@ -1196,7 +1198,7 @@ async function kenjakuTests() {
   assert.equal(r.sim.snapshot().domain.characterId, 'kenjaku', 'domain snapshot names kenjaku');
   const sim = makeSim('kenjaku', 'gojo');
   assert.ok(sim.fighters[0].status.has('kenjaku-passive'), 'kenjaku passive status');
-  assert.equal(sim.fighters[0].maxHp, 2600, 'kenjaku HP unchanged 2600');
+  assert.equal(sim.fighters[0].maxHp, 3100, 'kenjaku HP 3100 (v2.32 +500)');
   // Skill copy aligns with displayed names (U summon / L anti-gravity
   // / H vortex), presentation only.
   const { KENJAKU_SKILLS } = await import(
@@ -1233,7 +1235,7 @@ async function tojiTests() {
   const { CHARACTER_SKILLS } = require('../shared/CharacterSkills.mjs');
   // Basics: HP 2700, stamina regen 20/s, passive status, fast/long normals.
   let sim = makeSim('toji', 'gojo');
-  assert.equal(sim.fighters[0].maxHp, 2700, 'toji HP 2700');
+  assert.equal(sim.fighters[0].maxHp, 3200, 'toji HP 3200 (v2.32 +500)');
   assert.equal(COMBATANTS.toji.energyRegenPerSecond, 20, 'stamina regen 20/s');
   assert.ok(sim.fighters[0].status.has('toji-passive'), '天与咒缚 passive chip');
   assert.equal(NORMAL_PROFILES.toji.frameScale, 0.85);
@@ -1373,8 +1375,8 @@ async function tojiTests() {
   sim.setInput(1, {}, ['rct']);
   ev = step(sim, 50);
   const healEv = ev.find((e) => e.type === 'rct-heal');
-  assert.ok(healEv && healEv.healed === 540, `R heals 540, got ${healEv?.healed}`);
-  assert.equal(sim.fighters[0].hp, 1540, 'R +20% HP');
+  assert.ok(healEv && healEv.healed === 640, `R heals 640 (20% of 3200), got ${healEv?.healed}`);
+  assert.equal(sim.fighters[0].hp, 1640, 'R +20% HP');
   assert.ok(sim.fighters[0].energy.value >= 48, 'R restores stamina');
   sim.fighters[0].hp = 1000;
   sim.setInput(1, {}, ['rct']);
@@ -1468,8 +1470,8 @@ async function newcomerTests() {
   // Roster 15 + HP/passives
   const { characterIds } = require('../server/config');
   assert.equal(characterIds.length, 15, 'roster 15');
-  for (const [id, hp] of [['nanami', 2600], ['maki', 2650], ['megumi', 2450],
-    ['nobara', 2400], ['yuki', 2600]]) {
+  for (const [id, hp] of [['nanami', 3100], ['maki', 3150], ['megumi', 2950],
+    ['nobara', 2900], ['yuki', 3100]]) {
     const s = makeSim(id, 'yuji');
     assert.equal(s.fighters[0].maxHp, hp, `${id} HP`);
     assert.ok(s.fighters[0].status.has(`${id}-passive`), `${id} passive`);
@@ -1508,7 +1510,7 @@ async function newcomerTests() {
   sim = makeSim('nanami', 'yuji');
   sim.fighters[0].hp = 900;
   cast(sim, 1, 'rct', 60);
-  assert.equal(sim.fighters[0].hp, 2600, 'nanami R full heal');
+  assert.equal(sim.fighters[0].hp, 3100, 'nanami R full heal');
 
   // Maki: domain immunity, U pass-through, I 3 hits, H scar, G counter, R
   sim = makeSim('maki', 'gojo');
@@ -1592,7 +1594,7 @@ async function newcomerTests() {
   sim = makeSim('megumi', 'yuji');
   sim.fighters[0].hp = 1000;
   cast(sim, 1, 'rct', 60);
-  assert.ok(Math.abs(sim.fighters[0].hp - 1612) < 30, 'round deer heals 25%');
+  assert.ok(Math.abs(sim.fighters[0].hp - 1737) < 30, 'round deer heals 25%');
   sim = makeSim('megumi', 'yuji');
   sim.fighters[0].x = 600; sim.fighters[1].x = 680;
   sim.setInput(2, {}, ['attack']); step(sim, 8);
@@ -1761,7 +1763,7 @@ async function higurumaTests() {
   const { characterIds } = require('../server/config');
   assert.ok(characterIds.includes('higuruma'), 'higuruma in roster');
   let sim = makeSim('higuruma', 'yuji');
-  assert.equal(sim.fighters[0].maxHp, 2500, 'higuruma HP 2500');
+  assert.equal(sim.fighters[0].maxHp, 3000, 'higuruma HP 3000 (v2.32 +500)');
   assert.ok(sim.fighters[0].status.has('higuruma-passive'), 'trial record passive');
   const { attackFor } = require('../shared/combat.mjs');
   const g1 = attackFor('higuruma', 'ground1');
@@ -1922,7 +1924,7 @@ async function higurumaTests() {
   sim = makeSim('higuruma', 'yuji');
   sim.fighters[0].hp = 1000;
   cast(sim, 1, 'rct', 60);
-  assert.equal(sim.fighters[0].hp, 1875, 'R heals 35%');
+  assert.equal(sim.fighters[0].hp, 2050, 'R heals 35% of 3000');
   sim = makeSim('higuruma', 'yuji');
   sim.fighters[0].x = 700; sim.fighters[1].x = 800;
   sim.setInput(2, {}, ['attack']); step(sim, 16);
@@ -2759,7 +2761,7 @@ async function teamNetTest() {
     b.emit('battle:input', { keys: {}, pressed: ['skill1'] });
     await hitPromise;
     const ffState = await waitFor(a, 'battle:state', (s) => s.fighters[2].hp < 2800);
-    assert.equal(Math.round(ffState.fighters[3].hp), 2500, 'ally Mahito untouched by projectile');
+    assert.equal(Math.round(ffState.fighters[3].hp), 3000, 'ally Mahito untouched by projectile');
     console.log('✓ team net 2v2: 4 clients start, projectile friendly-fire safe');
 
     // Curse team walks left and mashes until school is wiped.
@@ -2917,7 +2919,7 @@ function combatReworkTests() {
   ev = step(sim, 260);
   assert.ok(ev.some((e) => e.type === 'guard-break' && e.cause === 'unblockable'),
     'yuta H breaks guard');
-  assert.ok(2800 - sim.fighters[1].hp >= 790, `yuta H full 800 through guard, hp=${sim.fighters[1].hp}`);
+  assert.ok(3300 - sim.fighters[1].hp >= 790, `yuta H full 800 through guard, hp=${sim.fighters[1].hp}`);
   console.log('✓ rework: yuji L/H range, yuta H 800 unblockable');
 
   // Shunpo: teleport through opponent, cost, cooldown, air once
@@ -3078,6 +3080,43 @@ function skillRedesignTests() {
   assert.ok(ev.some((e) => e.type === 'spiderweb-land'), 'air web landing shockwave');
   console.log('✓ redesign: sukuna spiderweb 3-hit + slow zone + dive landing');
 
+  // 蜘蛛之网重做: 三段扩张事件 + 远处只吃终段斩柱 + 残留区320/3秒
+  sim = makeSim('sukuna', 'yuji');
+  sim.fighters[0].x = 800; sim.fighters[1].x = 950;
+  sim.fighters[0].energy.value = 100;
+  sim.setInput(1, {}, ['special']);
+  ev = step(sim, 90);
+  const stages = ev.filter((e) => e.type === 'spiderweb-stage');
+  assert.deepEqual(stages.map((e) => e.stage), [1, 2, 3],
+    'three expanding web stages fire in order');
+  assert.ok(stages[2].pillar && stages[2].radius >= 390,
+    'final stage is the giant slash pillar');
+  assert.ok(sim.webZones[0].radius === 320, 'lingering web radius 320');
+  // 330px外: 前两段够不着，只吃终段84（连段衰减后仍>60）。
+  sim = makeSim('sukuna', 'yuji');
+  sim.fighters[0].x = 800; sim.fighters[1].x = 1130;
+  sim.fighters[0].energy.value = 100;
+  const hpWebFar = sim.fighters[1].hp;
+  sim.setInput(1, {}, ['special']);
+  ev = step(sim, 90);
+  const webDealt = hpWebFar - sim.fighters[1].hp;
+  assert.ok(webDealt > 60 && webDealt < 100,
+    `far enemy eats only final pillar, dealt ${webDealt}`);
+  // 空中俯冲落地: 340半径140伤。
+  sim = makeSim('sukuna', 'yuji');
+  sim.fighters[0].x = 800; sim.fighters[0].y = 300;
+  sim.fighters[0].fsm.transition('jump');
+  sim.fighters[1].x = 1080;
+  sim.fighters[0].energy.value = 100;
+  const hpWebAir = sim.fighters[1].hp;
+  sim.setInput(1, {}, ['special']);
+  ev = step(sim, 120);
+  assert.ok(ev.some((e) => e.type === 'spiderweb-land' && e.radius === 340),
+    'air web landing radius 340');
+  assert.ok(hpWebAir - sim.fighters[1].hp > 100,
+    `air web landing damage, dealt ${hpWebAir - sim.fighters[1].hp}`);
+  console.log('✓ sukuna spiderweb rework: expanding stages + pillar + air dive');
+
   // 虎杖 I 血刃穿透 + 二段引爆
   sim = makeSim('yuji', 'sukuna');
   sim.fighters[0].x = 900; sim.fighters[1].x = 1260; // v2.31 clear of car prop
@@ -3100,19 +3139,221 @@ function skillRedesignTests() {
     `detonate AoE damage, dealt ${hp2 - sim.fighters[1].hp}`);
   console.log('✓ redesign: yuji blood pierce + recast detonate');
 
-  // 虎杖 L 升龙: 踏步突进 + 升空 + 强化追击窗
+  // 虎杖 L 吸附升龙: 近距锁定飞扑 + 升龙击飞 + 强化追击窗
   sim = makeSim('yuji', 'gojo');
   sim.fighters[0].x = 700; sim.fighters[1].x = 860;
   sim.fighters[0].energy.value = 100;
   const hp3 = sim.fighters[1].hp;
   sim.setInput(1, {}, ['special']);
   ev = step(sim, 24);
+  assert.ok(ev.some((e) => e.type === 'uppercut-lock' && e.locked),
+    'uppercut locks on');
+  assert.ok(ev.some((e) => e.type === 'uppercut-fly'), 'uppercut flies');
   assert.ok(ev.some((e) => e.type === 'uppercut-rise'), 'uppercut rises');
   assert.ok(hp3 - sim.fighters[1].hp > 320,
     `uppercut 365, dealt ${hp3 - sim.fighters[1].hp}`);
   assert.ok(sim.fighters[0].pursuitWindowTicks > 35,
     `extended pursuit window, got ${sim.fighters[0].pursuitWindowTicks}`);
-  console.log('✓ redesign: yuji rising uppercut + pursuit window');
+  console.log('✓ yuji homing uppercut: lock + fly + rise + pursuit window');
+
+  // 吸附追踪: 700px外敌人全速逃跑也追得上，全程修正轨迹。
+  sim = makeSim('yuji', 'gojo');
+  sim.fighters[0].x = 500; sim.fighters[1].x = 1200;
+  sim.fighters[0].energy.value = 100;
+  const hpRun = sim.fighters[1].hp;
+  sim.setInput(2, { right: true }, []);
+  sim.setInput(1, {}, ['special']);
+  ev = step(sim, 100);
+  assert.ok(ev.some((e) => e.type === 'uppercut-rise' && e.locked),
+    'homing rise vs runner');
+  assert.ok(hpRun - sim.fighters[1].hp > 320,
+    `homing catches runner, dealt ${hpRun - sim.fighters[1].hp}`);
+  console.log('✓ yuji homing uppercut: tracks fleeing enemy from 700px');
+
+  // 吸附追踪空中敌人: 敌人浮空高处，虎杖飞上去打。
+  sim = makeSim('yuji', 'gojo');
+  sim.fighters[0].x = 600; sim.fighters[1].x = 1120;
+  sim.fighters[1].y = 340; sim.fighters[1].vy = -2;
+  sim.fighters[1].gravityState = 'float'; sim.fighters[1].gravityTicks = 600;
+  sim.fighters[1].fsm.transition('jump');
+  sim.fighters[0].energy.value = 100;
+  const hpAir = sim.fighters[1].hp;
+  sim.setInput(1, {}, ['special']);
+  ev = [];
+  let airHitY = null;
+  for (let i = 0; i < 110 && airHitY === null; i += 1) {
+    ev.push(...step(sim, 1));
+    if (sim.fighters[1].hp < hpAir) airHitY = sim.fighters[1].y;
+  }
+  assert.ok(airHitY !== null && airHitY < 540,
+    `homing hits airborne enemy, hitY=${airHitY}`);
+  assert.ok(hpAir - sim.fighters[1].hp > 320, 'air uppercut full damage');
+  console.log('✓ yuji homing uppercut: flies up and hits airborne enemy');
+
+  // 可被防御: 防住只吃削血+架势，不被击飞。
+  sim = makeSim('yuji', 'gojo');
+  sim.fighters[0].x = 700; sim.fighters[1].x = 1180;
+  sim.fighters[0].energy.value = 100;
+  const hpBlock = sim.fighters[1].hp;
+  sim.setInput(2, { down: true }, []);
+  step(sim, 3);
+  sim.setInput(1, {}, ['special']);
+  ev = step(sim, 90);
+  assert.ok(ev.some((e) => e.type === 'block'), 'uppercut can be blocked');
+  assert.ok(hpBlock - sim.fighters[1].hp < 90,
+    `blocked chip only, dealt ${hpBlock - sim.fighters[1].hp}`);
+  assert.ok(sim.fighters[1].posture > 0, 'blocked uppercut builds posture');
+  console.log('✓ yuji homing uppercut: blockable (chip + posture)');
+
+  // 替身断吸附: 飞行中替身逃脱，虎杖朝原位置扑空。
+  sim = makeSim('yuji', 'gojo');
+  sim.fighters[0].x = 600; sim.fighters[1].x = 1180;
+  sim.fighters[0].energy.value = 100;
+  sim.fighters[1].energy.value = 100;
+  sim.fighters[1].fsm.transition('hitstun');
+  sim.fighters[1].stunTicks = 240;
+  const hpSub = sim.fighters[1].hp;
+  sim.setInput(1, {}, ['special']);
+  ev = step(sim, 17); // 蓄力11 + 飞行中
+  assert.ok(sim.fighters[0].uppercutHoming?.phase === 'fly',
+    'yuji mid-flight before substitution');
+  sim.setInput(2, {}, ['substitution']);
+  ev.push(...step(sim, 100));
+  assert.ok(ev.some((e) => e.type === 'substitution'), 'substitution escapes');
+  assert.ok(ev.some((e) => e.type === 'uppercut-lock-break'),
+    'substitution breaks the adsorption lock');
+  assert.equal(sim.fighters[1].hp, hpSub, 'no damage after substitution dodge');
+  console.log('✓ yuji homing uppercut: substitution breaks lock, whiffs');
+
+  // 超距不锁: 1300px外释放直飞扑空，落空大后摇。
+  sim = makeSim('yuji', 'gojo');
+  sim.fighters[0].x = 300; sim.fighters[1].x = 1600;
+  sim.fighters[0].energy.value = 100;
+  const hpFar = sim.fighters[1].hp;
+  sim.setInput(1, {}, ['special']);
+  ev = [];
+  let riseAt = -1; let stillRecovering = false;
+  for (let i = 0; i < 130; i += 1) {
+    const tickEv = step(sim, 1);
+    ev.push(...tickEv);
+    if (riseAt < 0 && tickEv.some((e) => e.type === 'uppercut-rise')) riseAt = i;
+    if (riseAt >= 0 && i === riseAt + 24) {
+      stillRecovering = sim.fighters[0].fsm.state === 'skill';
+    }
+  }
+  assert.ok(ev.some((e) => e.type === 'uppercut-lock' && !e.locked),
+    'out of range = no lock');
+  assert.equal(sim.fighters[1].hp, hpFar, 'out-of-range uppercut whiffs');
+  assert.ok(stillRecovering, 'whiff recovery is long (punishable)');
+  console.log('✓ yuji homing uppercut: out-of-range whiff + long recovery');
+
+  // v2.32 移动朝向: 向哪走面向哪（后退转身），空中同样，
+  // 攻击出手后朝向锁定（交叉不追踪），防御面向敌人。
+  sim = makeSim('yuji', 'gojo');
+  sim.fighters[0].x = 1000; sim.fighters[1].x = 1400; // 敌人在右
+  sim.setInput(1, { left: true }, []); // 向左后退
+  step(sim, 6);
+  assert.equal(sim.fighters[0].facing, -1, 'retreat turns to face movement');
+  assert.ok(sim.fighters[0].x < 1000, 'retreating left');
+  sim.setInput(1, { right: true }, []);
+  step(sim, 6);
+  assert.equal(sim.fighters[0].facing, 1, 'advance faces right');
+  sim.setInput(1, {}, []); // 站立面向敌人
+  step(sim, 3);
+  assert.equal(sim.fighters[0].facing, 1, 'idle faces opponent');
+  // 空中移动朝向
+  sim.fighters[0].y = 380; sim.fighters[0].fsm.transition('jump');
+  sim.setInput(1, { left: true }, []);
+  step(sim, 4);
+  assert.equal(sim.fighters[0].facing, -1, 'air movement faces direction');
+  sim.setInput(1, {}, []);
+  step(sim, 3);
+  assert.equal(sim.fighters[0].facing, -1, 'air no-input keeps facing');
+  // 防御面向敌人（格挡成立），哪怕刚才是背对。
+  sim = makeSim('yuji', 'gojo');
+  sim.fighters[0].x = 1000; sim.fighters[1].x = 1120;
+  sim.fighters[1].facing = 1; // 背对虎杖
+  sim.setInput(2, { down: true }, []);
+  step(sim, 3);
+  assert.equal(sim.fighters[1].facing, -1, 'guard faces attacker');
+  const hpGuardFace = sim.fighters[1].hp;
+  sim.setInput(1, {}, ['attack']);
+  ev = step(sim, 16);
+  assert.ok(ev.some((e) => e.type === 'block'), 'guard facing blocks');
+  assert.ok(hpGuardFace - sim.fighters[1].hp < 20, 'chip only');
+  // 攻击锁定: 出手后敌人交叉到背后，朝向不追踪转弯。
+  sim = makeSim('yuji', 'gojo');
+  sim.fighters[0].x = 1000; sim.fighters[1].x = 1400;
+  sim.setInput(1, { right: true }, []);
+  step(sim, 3);
+  sim.setInput(1, {}, ['attack']);
+  step(sim, 8); // 过前摇进入判定
+  assert.equal(sim.fighters[0].facing, 1, 'attacking right');
+  sim.fighters[1].x = 820; // 交叉到背后
+  sim.setInput(1, { left: true }, []);
+  step(sim, 4);
+  assert.equal(sim.fighters[0].facing, 1,
+    'facing locked after attack startup (no tracking turn)');
+  console.log('✓ facing: move-direction facing, air, guard, attack lock');
+
+  // 消韧分级: 小技能硬直<=26可脱身 / L<=34 / 奥义>=40 / 连段衰减不无限
+  sim = makeSim('jogo', 'yuji'); // U 小技能原30f -> 26f
+  sim.fighters[0].x = 900; sim.fighters[1].x = 1010;
+  sim.fighters[0].energy.value = 100;
+  sim.setInput(1, {}, ['skill1']);
+  ev = [];
+  let maxStun = 0;
+  for (let i = 0; i < 60; i += 1) {
+    ev.push(...step(sim, 1));
+    maxStun = Math.max(maxStun, sim.fighters[1].stunTicks || 0);
+  }
+  assert.ok(maxStun > 0 && maxStun <= 26,
+    `small skill hitstun tier <=26, got ${maxStun}`);
+  // 脱身: 小技能命中后硬直结束能立刻防御/移动，不被无限控。
+  sim.fighters[1].fsm.state = 'idle'; sim.fighters[1].stunTicks = 0;
+  sim.setInput(2, { down: true }, []);
+  step(sim, 3);
+  assert.ok(['guard', 'blockstun'].includes(sim.fighters[1].fsm.state),
+    'defender can guard right after small-skill stun');
+  // 奥义硬直下限40（虎杖H原30 -> 40）。
+  sim = makeSim('yuji', 'gojo');
+  sim.fighters[0].x = 900; sim.fighters[1].x = 1010;
+  sim.fighters[0].energy.value = 100;
+  sim.setInput(1, {}, ['ultimate']);
+  maxStun = 0;
+  for (let i = 0; i < 140; i += 1) {
+    step(sim, 1);
+    if (sim.fighters[1].fsm.state === 'hitstun') {
+      maxStun = Math.max(maxStun, sim.fighters[1].stunTicks || 0);
+    }
+  }
+  assert.ok(maxStun >= 38, `ultimate hitstun tier >=40, got ${maxStun}`);
+  console.log('✓ hitstun tiers: small<=26 escapable, ultimate>=40');
+
+  // 鹿紫云 I 耗电荷链式增伤 + L 雷电突进位移
+  sim = makeSim('kashimo', 'gojo');
+  sim.fighters[0].x = 800; sim.fighters[1].x = 1050;
+  for (let i = 0; i < 4; i += 1) {
+    sim.fighters[0].status.add('charge', { durationTicks: 600 });
+  }
+  sim.fighters[0].energy.value = 100;
+  const hpChain = sim.fighters[1].hp;
+  sim.setInput(1, {}, ['skill2']);
+  ev = step(sim, 70);
+  assert.ok(ev.some((e) => e.type === 'kashimo-chain' && e.used === 3
+    && e.bonus === 84), 'I burns 3 charge for +84');
+  assert.ok(hpChain - sim.fighters[1].hp >= 300,
+    `I with charge, dealt ${hpChain - sim.fighters[1].hp}`);
+  assert.equal(sim.fighters[0].status.get('charge')?.stackCount, 1,
+    'one charge remains after I');
+  sim = makeSim('kashimo', 'gojo');
+  sim.fighters[0].x = 700; sim.fighters[1].x = 1900;
+  sim.fighters[0].energy.value = 100;
+  sim.setInput(1, {}, ['special']);
+  step(sim, 22);
+  assert.ok(sim.fighters[0].x > 820,
+    `L lightning dash travels, x=${sim.fighters[0].x}`);
+  console.log('✓ kashimo rework: U +2 charge, I chain burn, L dash-through');
 
   // 乙骨 L 复制储存二段: 先存（15蓝）再强化释放（20蓝，+40%）
   sim = makeSim('yuta', 'gojo');

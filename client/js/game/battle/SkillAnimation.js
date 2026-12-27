@@ -807,11 +807,11 @@ export function poseForSkill(fighter) {
         backHand: [10 - swing * 38, 6 + Math.abs(swing) * 30], ...feet,
       };
     }
-    case 'slam': // Spiderweb: both palms slam down
+    case 'slam': // 蜘蛛之网: 双掌高举蓄斩 -> 猛砸地面裂网 -> 按地收拢
       return {
-        frontHand: [26 - pull * 10, -64 + extend * 96],
-        backHand: [6 - pull * 8, -58 + extend * 92],
-        frontFoot: [30, 0], backFoot: [-30, 0],
+        frontHand: [24 - pull * 16 + extend * 22, -88 * pull + extend * 122],
+        backHand: [2 - pull * 14 + extend * 10, -80 * pull + extend * 114],
+        frontFoot: [34, 0], backFoot: [-34, 0],
       };
     case 'bow': { // Fire Arrow: full draw to the cheek, trembling
       // at full tension, then the string hand snaps through.
@@ -856,12 +856,30 @@ export function poseForSkill(fighter) {
         frontHand: [58, -44], backHand: [-58, -44],
         frontFoot: [28, 0], backFoot: [-28, 0],
       };
-    case 'uppercut': // Yuji rising uppercut: crouch, then fist to the sky
+    case 'uppercut': { // 虎杖吸附升龙: 蓄力下沉 -> 飞扑前冲 -> 升龙冲天
+      const phase = fighter.uppercutHoming?.phase;
+      if (phase === 'fly') {
+        // Streamlined dive: lead fist spears toward the lock point,
+        // body trailing, legs kicked back by the slipstream.
+        return {
+          frontHand: [66, -10], backHand: [-34, 26],
+          frontFoot: [-30, 16], backFoot: [-46, 30],
+        };
+      }
+      if (phase === 'rise') {
+        return {
+          frontHand: [38, -118], backHand: [2, 18],
+          frontFoot: [26, -18], backFoot: [-24, -6],
+        };
+      }
+      // charge: deep crouch sink, fist cocked low at the hip.
+      const sink = Math.min(1, t / 11);
       return {
-        frontHand: [24 - pull * 16 + extend * 30, 26 - pull * 6 - extend * 118],
-        backHand: [4, 22 - extend * 30],
-        frontFoot: [28, -extend * 16], backFoot: [-26, -extend * 8],
+        frontHand: [16 - sink * 14, 30 + sink * 8],
+        backHand: [30, 6 - sink * 4],
+        frontFoot: [34, 0], backFoot: [-34, 0],
       };
+    }
     case 'barrage': { // Yuji H: alternating afterimage punches
       const swing = Math.sin((t / 5) * Math.PI);
       return {

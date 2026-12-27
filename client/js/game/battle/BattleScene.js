@@ -113,18 +113,53 @@ export class BattleScene extends PhaserScene {
       target = gojo ? { zoom: 1.45, cx: gojo.x, cy: gojo.y - 140 }
         : { zoom: 1, cx: 1280, cy: 360 };
     } else if (state.phase === 'domain-cinematic' && state.domainCinematic) {
-      // 诛伏赐死长动画: slow push-in on Higuruma, gavel-freeze close,
-      // then ease back to the full courtroom.
+      // 诛伏赐死长动画镜头调度（不跳切、双人不丢）:
+      // 0-25% 法庭全景双人同框 -> 25-55% 推近日车（被告仍在框内）
+      // -> 55-80% 被告审判特写 -> 80-100% 法槌定格拉回全景。
+      // 镜头目标按 smoothstep 混合，控制器再平滑，杜绝跳帧。
       const owner = state.fighters.find(
         (f) => f.slot === state.domainCinematic.ownerSlot);
+      const defendant = state.fighters
+        .filter((f) => f.active !== false && f.slot !== state.domainCinematic.ownerSlot
+          && (!owner || f.side !== owner.side))
+        .sort((a, b) => Math.abs(a.x - (owner?.x ?? 1280))
+          - Math.abs(b.x - (owner?.x ?? 1280)))[0];
       const k = Math.min(1, (state.phaseTick || 0)
         / (state.domainCinematic.totalTicks || 270));
-      const push = Math.sin(Math.min(1, k * 1.12) * Math.PI * 0.74);
-      target = owner
-        ? { zoom: 0.92 + push * 0.42,
-          cx: owner.x + (1280 - owner.x) * k * 0.55,
-          cy: 350 - push * 36 }
-        : { zoom: 0.94, cx: 1280, cy: 350 };
+      const both = [owner, defendant].filter(Boolean);
+      const fitZoom = (margin, cap) => {
+        if (both.length < 2) return cap;
+        const spread = Math.abs(both[0].x - both[1].x);
+        return Math.max(0.45, Math.min(cap, 1280 / (spread + margin)));
+      };
+      const midX = both.length
+        ? both.reduce((sum, f) => sum + f.x, 0) / both.length : 1280;
+      const wide = { zoom: fitZoom(560, 0.98), cx: midX, cy: 348 };
+      const ownerShot = owner ? {
+        zoom: fitZoom(430, 1.32),
+        cx: owner.x * 0.72 + midX * 0.28, cy: owner.y - 150,
+      } : wide;
+      const defShot = defendant ? {
+        zoom: fitZoom(430, 1.28),
+        cx: defendant.x * 0.72 + midX * 0.28, cy: defendant.y - 150,
+      } : wide;
+      const smooth = (a, b, x) => {
+        const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+        return t * t * (3 - 2 * t);
+      };
+      const mix = (A, B, t) => ({
+        zoom: A.zoom + (B.zoom - A.zoom) * t,
+        cx: A.cx + (B.cx - A.cx) * t,
+        cy: A.cy + (B.cy - A.cy) * t,
+      });
+      target = mix(wide, ownerShot, smooth(0.22, 0.38, k));
+      target = mix(target, defShot, smooth(0.55, 0.68, k));
+      target = mix(target, wide, smooth(0.82, 0.96, k));
+      // Keep the frame inside the arena at the chosen zoom.
+      const halfView = 640 / target.zoom;
+      target.cx = halfView >= ARENA.width / 2 ? ARENA.width / 2
+        : Math.max(halfView, Math.min(ARENA.width - halfView, target.cx));
+      target.cy = Math.max(240, Math.min(400, target.cy));
     } else if (state.phase === 'entrance') {
       target = { zoom: 0.94, cx: 1280, cy: 350 };
     } else if (intro && this.introFx) {
@@ -139,7 +174,11 @@ export class BattleScene extends PhaserScene {
       const minX = Math.min(...framed.map((f) => f.x));
       const maxX = Math.max(...framed.map((f) => f.x));
       const spread = maxX - minX;
-      const zoom = Math.max(0.45, Math.min(1.1, 1280 / (spread + 460))); // v2.31: 2560 arena extremes fit
+      // 法庭领域期间留更大边距: 审判/没收/死刑演出双人不贴边不丢人。
+      const courtUp = state.domain?.skillId === 'higuruma-deadly-sentencing'
+        || state.courtDomain?.skillId === 'higuruma-deadly-sentencing';
+      const margin = courtUp ? 580 : 460;
+      const zoom = Math.max(0.45, Math.min(1.1, 1280 / (spread + margin))); // v2.31: 2560 arena extremes fit
       const halfView = 640 / zoom;
       const midX = (minX + maxX) / 2;
       const cx = halfView >= ARENA.width / 2 ? ARENA.width / 2
@@ -150,7 +189,32 @@ export class BattleScene extends PhaserScene {
     } else {
       target = { zoom: 1, cx: 1280, cy: 360 };
     }
-    const { zoom, tx, ty } = this.camera.update(target, true);
+    // 死刑演出镜头: 1.7秒内双人同框缓推，印章不挡住两人站位。
+    const dsAge = this.deathSentence
+      ? performance.now() - this.deathSentence.startedAt : Infinity;
+    if (dsAge < 1700 && state.phase === 'fight') {
+      const ds = this.deathSentence;
+      const a = state.fighters.find((f) => f.slot === ds.slot);
+      const b = state.fighters.find((f) => f.slot === ds.defenderSlot);
+      const ax = a ? a.x : (ds.ownerX ?? ds.x);
+      const bx = b ? b.x : ds.x;
+      const spread = Math.abs(ax - bx);
+      const push = Math.sin(Math.min(1, dsAge / 1700) * Math.PI);
+      target = {
+        zoom: Math.max(0.5, Math.min(1.05 + push * 0.16,
+          1280 / (spread + 520))),
+        cx: (ax + bx) / 2,
+        cy: 340 - push * 22,
+      };
+      const halfView = 640 / target.zoom;
+      target.cx = halfView >= ARENA.width / 2 ? ARENA.width / 2
+        : Math.max(halfView, Math.min(ARENA.width - halfView, target.cx));
+    }
+    // 战斗跟随用快平滑（不拖尾丢人），演出镜头用慢平滑（不跳）。
+    const cinematicCam = ['intro', 'domain-cinematic', 'team-swap',
+      'fated-title', 'fated-line', 'entrance', 'end'].includes(state.phase)
+      || dsAge < 1700;
+    const { zoom, tx, ty } = this.camera.update(target, cinematicCam);
     const scale = this.viewScale * zoom;
     const ox = this.offsetX + tx * this.viewScale;
     const oy = this.offsetY + ty * this.viewScale;
@@ -802,6 +866,31 @@ export class BattleScene extends PhaserScene {
         if (this.camera) this.camera.addImpact(0.75);
         soundFX.hit(true);
         break;
+      case 'spiderweb-stage': {
+        // 三段蔓延: 斩线环逐段扩散，终段斩柱冲天+全屏震感。
+        const R = event.radius || 200;
+        for (let i = 0; i < (event.pillar ? 7 : 4); i += 1) {
+          this.impactFx.ring(event.x, ARENA.groundY + 8, {
+            color: i % 2 ? 0xff3355 : 0xffffff,
+            maxRadius: R * (0.35 + i * 0.16), width: event.pillar ? 5 : 3.6,
+            speed: 13,
+          });
+        }
+        this.impactFx.burst(event.x, ARENA.groundY - 16, {
+          count: event.pillar ? 70 : 36,
+          color: [0xff3355, 0x1a050c, 0xffffff],
+          speed: event.pillar ? 13 : 9, size: 5, streak: true,
+        });
+        if (event.pillar) {
+          this.spawnDamageNumber(event.x, ARENA.groundY - 330,
+            '终段・斩柱！', true);
+          if (this.manga) this.manga.speedLines(event.x, ARENA.groundY - 160,
+            { intensity: 1.5, color: 0xff3355 });
+          if (this.camera) this.camera.addImpact(0.85);
+          soundFX.hit(true);
+        } else if (this.camera) this.camera.addImpact(0.35);
+        break;
+      }
       case 'spiderweb-cast':
       case 'spiderweb-land': {
         for (let i = 0; i < 6; i += 1) {
@@ -825,6 +914,24 @@ export class BattleScene extends PhaserScene {
         });
         this.spawnDamageNumber(event.x, event.y - 150, '赫・斥力爆发', true);
         if (this.camera) this.camera.addImpact(0.7);
+        break;
+      case 'uppercut-lock':
+        if (event.locked) {
+          this.impactFx.ring(event.tx, event.ty - 78, {
+            color: 0xffb03c, maxRadius: 84, width: 4, speed: 9,
+          });
+          this.spawnDamageNumber(event.tx, event.ty - 168, '吸附锁定', true);
+        }
+        break;
+      case 'uppercut-fly':
+        this.impactFx.burst(event.x, event.y - 40, {
+          count: 34, color: [0x33c8ff, 0xffb03c, 0xffffff],
+          speed: 9, size: 5, streak: true,
+        });
+        if (this.camera) this.camera.addImpact(0.35);
+        break;
+      case 'uppercut-lock-break':
+        this.spawnDamageNumber(event.x, event.y - 170, '吸附断开！', true);
         break;
       case 'uppercut-rise':
         this.impactFx.ring(event.x, ARENA.groundY + 6, {
@@ -887,6 +994,17 @@ export class BattleScene extends PhaserScene {
         this.spawnDamageNumber(640, 250, `宿命的黑闪 ×${event.chain}`, true);
         if (this.camera) this.camera.addImpact(0.9);
         soundFX.blackFlash(event.chain + 2);
+        break;
+      case 'kashimo-charge-mark':
+        this.spawnSparks(event.x, event.y, 0xffe14d, 16);
+        this.impactFx.ring(event.x, event.y,
+          { color: 0xffe14d, maxRadius: 54, width: 4, speed: 8 });
+        break;
+      case 'kashimo-chain':
+        this.spawnSparks(event.x, event.y, 0x9fe8ff, 26);
+        this.impactFx.ring(event.x, event.y,
+          { color: 0x9fe8ff, maxRadius: 90, width: 5, speed: 11 });
+        this.showAnnouncement(`雷电贯穿！电荷×${event.used} +${event.bonus}`, true);
         break;
       case 'slash-consume':
         if (this.manga) {
@@ -1340,7 +1458,9 @@ export class BattleScene extends PhaserScene {
         // 死刑判决: full-screen red stamp overlay + gavel slam.
         soundFX.ko();
         this.deathSentence = { startedAt: performance.now(),
-          x: event.x, y: event.y, charges: event.charges };
+          x: event.x, y: event.y, charges: event.charges,
+          slot: event.slot, defenderSlot: event.defenderSlot,
+          ownerX: event.ownerX, ownerY: event.ownerY };
         this.cameras.main.flash(420, 255, 30, 30, false);
         this.cameras.main.shake(520, 0.016);
         if (this.manga) {
@@ -1873,6 +1993,7 @@ export class BattleScene extends PhaserScene {
       this.skillFx.drawBuffs(this.fxG, activeFighters, time);
       this.skillFx.drawYutaCharge(this.fxG, activeFighters, time);
       this.skillFx.drawYujiBloodCharge(this.fxG, activeFighters, time);
+      this.skillFx.drawYujiUppercutHoming(this.fxG, activeFighters, time);
       this.skillFx.drawJogoCast(this.fxG, activeFighters, time);
       this.skillFx.drawKashimoCast(this.fxG, activeFighters, time);
       this.skillFx.drawMahitoCast(this.fxG, activeFighters, time);
@@ -1900,22 +2021,53 @@ export class BattleScene extends PhaserScene {
         }
       }
       for (const zone of state.webZones || []) {
-        // 残留斩网: red web lattice on the ground (slow zone).
-        const frac = Math.max(0, Math.min(1, zone.remainingTicks / 150));
+        // 残留斩网: 裂纹蔓延 + 斩线交织成网收拢 + 中心斩气柱。
+        const frac = Math.max(0, Math.min(1,
+          zone.remainingTicks / (zone.durationTicks || 180)));
+        const grow = Math.min(1, (1 - frac) * 6 + 0.25); // 蔓延展开
+        const R = zone.radius * grow;
+        const cy = ARENA.groundY + 8;
         this.fxG.fillStyle(0x2a0510, 0.42 * frac + 0.1);
-        this.fxG.fillEllipse(zone.x, ARENA.groundY + 8, zone.radius * 2, 52);
-        for (let i = 1; i <= 4; i += 1) {
-          this.fxG.lineStyle(2.2, 0xff3355, (0.75 - i * 0.13) * frac + 0.12);
-          this.fxG.strokeEllipse(zone.x, ARENA.groundY + 8,
-            (zone.radius * 2 * i) / 4, (52 * i) / 4);
+        this.fxG.fillEllipse(zone.x, cy, R * 2, 56);
+        // Ground cracks: deterministic jagged polylines radiating out.
+        for (let i = 0; i < 14; i += 1) {
+          const dir = i % 2 ? 1 : -1;
+          const len = R * (0.45 + ((i * 37) % 50) / 90);
+          let px = zone.x; let py = cy;
+          this.fxG.lineStyle(i % 3 ? 2.4 : 3.6, i % 3 ? 0xff3355 : 0xff8899,
+            (0.8 - (i % 4) * 0.12) * frac + 0.15);
+          this.fxG.beginPath();
+          this.fxG.moveTo(px, py);
+          for (let k = 1; k <= 4; k += 1) {
+            px = zone.x + dir * len * (k / 4);
+            py = cy + (((i * 53 + k * 29) % 17) - 8) * (k / 4);
+            this.fxG.lineTo(px, py);
+          }
+          this.fxG.strokePath();
         }
-        for (let i = 0; i < 10; i += 1) {
-          const ang = (i / 10) * Math.PI * 2 + time * 0.0004;
-          this.fxG.lineStyle(2, 0xff5577, 0.55 * frac + 0.1);
-          this.fxG.lineBetween(zone.x, ARENA.groundY + 8,
-            zone.x + Math.cos(ang) * zone.radius,
-            ARENA.groundY + 8 + Math.sin(ang) * 26);
+        // Concentric web arcs + radial slash threads converging.
+        for (let i = 1; i <= 5; i += 1) {
+          this.fxG.lineStyle(2.4, 0xff3355, (0.8 - i * 0.12) * frac + 0.12);
+          this.fxG.strokeEllipse(zone.x, cy, (R * 2 * i) / 5, (58 * i) / 5);
         }
+        for (let i = 0; i < 16; i += 1) {
+          const ang = (i / 16) * Math.PI * 2 + time * 0.00035;
+          const shrink = 1 - 0.12 * Math.sin(time * 0.006 + i); // 收拢呼吸
+          this.fxG.lineStyle(2, 0xff5577, 0.6 * frac + 0.1);
+          this.fxG.lineBetween(zone.x, cy,
+            zone.x + Math.cos(ang) * R * shrink,
+            cy + Math.sin(ang) * 29 * shrink);
+        }
+        // Rising slash threads + faint center pillar.
+        for (let i = 0; i < 12; i += 1) {
+          const px = zone.x - R + ((i * 97 + time * 0.09) % Math.max(1, R * 2));
+          const ph = 26 + ((i * 41) % 70);
+          this.fxG.lineStyle(2.2, 0xff8899, 0.55 * frac);
+          this.fxG.lineBetween(px, cy, px + 7, cy - ph);
+        }
+        this.fxG.fillStyle(0xff3355, 0.10 * frac + 0.03);
+        this.fxG.fillTriangle(zone.x - 34, cy, zone.x + 34, cy,
+          zone.x, cy - 190 - Math.sin(time * 0.008) * 22);
       }
       if (state.phase === 'entrance' && state.entrance) {
         const k = Math.min(1, state.phaseTick / state.entrance.totalTicks);

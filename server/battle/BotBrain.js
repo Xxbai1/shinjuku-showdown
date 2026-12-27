@@ -65,6 +65,7 @@ class BotBrain {
     this._bfPressTick = -1;
     this._qtePromptSeen = '';
     this._qtePressTick = -1;
+    this._enemyAttackMark = '';
   }
 
   roll(chance) { return this.rand() < chance; }
@@ -131,6 +132,25 @@ class BotBrain {
     if (this._bfPressTick >= 0 && tick >= this._bfPressTick) {
       pressed.push('blackflash');
       this._bfPressTick = -1;
+    }
+
+    // Defense reflex: enemy starts an attack/skill close by ->
+    // one guard roll per enemy action (even between think cycles,
+    // so a bot finishing its own combo still blocks the reply).
+    {
+      const enemyActing = ['attack', 'skill'].includes(enemy.fsm.state)
+        && Math.abs(enemy.x - fighter.x) < 300;
+      const mark = enemyActing
+        ? `${enemy.slot}:${enemy.attackId || enemy.skillId}:${tick - enemy.fsm.stateTick}`
+        : '';
+      if (mark && mark !== this._enemyAttackMark) {
+        this._enemyAttackMark = mark;
+        if (fighter.grounded && fighter.fsm.isNeutral
+          && this.roll(p.guardChance)) {
+          this.guardUntilTick = tick + 16 + Math.floor(this.rand() * 14);
+          this.moveDir = 0;
+        }
+      } else if (!mark) this._enemyAttackMark = '';
     }
 
     // Parry: one roll per blockstun entry, inside the 8f window.
@@ -355,6 +375,12 @@ class BotBrain {
       if (dist > 420 && this.#canUse(sim, fighter, 'special')) {
         pressed.push('special'); return;
       }
+    }
+    // 虎杖: 中远距吸附升龙飞扑（空中敌人也追），防着的不乱送。
+    if (fighter.characterId === 'yuji' && dist >= 230 && dist <= 800
+      && enemy.fsm.state !== 'guard' && enemy.fsm.state !== 'down'
+      && this.#canUse(sim, fighter, 'special') && this.roll(p.skillRate)) {
+      pressed.push('special'); return;
     }
     // Domain (Kashimo's G is Amber form: pop it up close instead).
     if (fighter.grounded && this.#canUse(sim, fighter, 'domain')

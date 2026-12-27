@@ -23,7 +23,7 @@ export const FIGHTER = {
   // All characters (incl. future) share this default max HP.
   // Raised 1000 -> 1500 (1.5x) for longer, tankier fights; damage
   // numbers intentionally NOT scaled up with it.
-  maxHp: 2500, // default; per-character maxHp in COMBATANTS
+  maxHp: 3000, // default; per-character maxHp in COMBATANTS
   hurtbox: { w: 56, h: 132 }, // body box, centered on x, feet at bottom
   walkSpeed: 5.4, // px per tick
   airSpeed: 5.7, // freer air movement / cross-ups
@@ -131,7 +131,7 @@ export const ROUND = {
 export const COMBATANTS = {
   sukuna: {
     id: 'sukuna', accent: '#ff3355', walkScale: 1.0, damageScale: 1.05,
-    maxHp: 3000, faction: '咒灵阵营', // highest HP in the roster
+    maxHp: 3500, faction: '咒灵阵营', // highest HP in the roster
     // Passive: Reverse Cursed Technique regeneration (very slow, always on).
     // Tune here: HP restored per second while alive and below max HP.
     passiveRegenHpPerSecond: 10, // cursed-spirit regen, Sukuna fastest
@@ -139,28 +139,28 @@ export const COMBATANTS = {
   },
   gojo: {
     id: 'gojo', accent: '#33aaff', walkScale: 1.08, damageScale: 0.97,
-    maxHp: 2500, faction: '咒术师',
+    maxHp: 3000, faction: '咒术师',
     passiveRegenHpPerSecond: 0,
     // Six Eyes passive: fastest cursed-energy regen in the roster (23/s).
     energyRegenPerSecond: 23,
   },
-  yuji: { id: 'yuji', accent: '#ff7a59', walkScale: 1.05, damageScale: 1.02, maxHp: 2800, faction: '咒术师', passiveRegenHpPerSecond: 0, energyRegenPerSecond: 15 },
-  yuta: { id: 'yuta', accent: '#7fd4ff', walkScale: 1.03, damageScale: 1.0, maxHp: 2600, faction: '咒术师', passiveRegenHpPerSecond: 0, energyRegenPerSecond: 18.4 },
-  kashimo: { id: 'kashimo', accent: '#ffe14d', walkScale: 1.1, damageScale: 1.03, maxHp: 2400, faction: '独立术师', passiveRegenHpPerSecond: 0, energyRegenPerSecond: 15 },
-  mahito: { id: 'mahito', accent: '#b8c7ff', walkScale: 1.04, damageScale: 0.99, maxHp: 2500, faction: '咒灵阵营', passiveRegenHpPerSecond: 5, energyRegenPerSecond: 15 },
-  jogo: { id: 'jogo', accent: '#ff8a3c', walkScale: 0.98, damageScale: 1.06, maxHp: 2300, faction: '咒灵阵营', passiveRegenHpPerSecond: 5, energyRegenPerSecond: 15 },
-  kenjaku: { id: 'kenjaku', accent: '#c792ff', walkScale: 1.0, damageScale: 1.01, maxHp: 2600, faction: '反派阵营', passiveRegenHpPerSecond: 0, energyRegenPerSecond: 16.1 },
+  yuji: { id: 'yuji', accent: '#ff7a59', walkScale: 1.05, damageScale: 1.02, maxHp: 3300, faction: '咒术师', passiveRegenHpPerSecond: 0, energyRegenPerSecond: 15 },
+  yuta: { id: 'yuta', accent: '#7fd4ff', walkScale: 1.03, damageScale: 1.0, maxHp: 3100, faction: '咒术师', passiveRegenHpPerSecond: 0, energyRegenPerSecond: 18.4 },
+  kashimo: { id: 'kashimo', accent: '#ffe14d', walkScale: 1.1, damageScale: 1.03, maxHp: 2900, faction: '独立术师', passiveRegenHpPerSecond: 0, energyRegenPerSecond: 15 },
+  mahito: { id: 'mahito', accent: '#b8c7ff', walkScale: 1.04, damageScale: 0.99, maxHp: 3000, faction: '咒灵阵营', passiveRegenHpPerSecond: 5, energyRegenPerSecond: 15 },
+  jogo: { id: 'jogo', accent: '#ff8a3c', walkScale: 0.98, damageScale: 1.06, maxHp: 2800, faction: '咒灵阵营', passiveRegenHpPerSecond: 5, energyRegenPerSecond: 15 },
+  kenjaku: { id: 'kenjaku', accent: '#c792ff', walkScale: 1.0, damageScale: 1.01, maxHp: 3100, faction: '反派阵营', passiveRegenHpPerSecond: 0, energyRegenPerSecond: 16.1 },
   // Toji: no cursed energy — the gauge is 体力 (stamina), regen 20/s.
   // 天与咒缚 passive speed is in status.mjs (toji-passive +7%).
-  toji: { id: 'toji', accent: '#8fb8d8', walkScale: 1.06, damageScale: 1.04, maxHp: 2700, faction: '天与咒缚', passiveRegenHpPerSecond: 0, energyRegenPerSecond: 20 },
-  nanami: { id: 'nanami', accent: '#35d0c0', walkScale: 1.0, damageScale: 1.03, maxHp: 2600, faction: '咒术师', passiveRegenHpPerSecond: 0, energyRegenPerSecond: 15 },
+  toji: { id: 'toji', accent: '#8fb8d8', walkScale: 1.06, damageScale: 1.04, maxHp: 3200, faction: '天与咒缚', passiveRegenHpPerSecond: 0, energyRegenPerSecond: 20 },
+  nanami: { id: 'nanami', accent: '#35d0c0', walkScale: 1.0, damageScale: 1.03, maxHp: 3100, faction: '咒术师', passiveRegenHpPerSecond: 0, energyRegenPerSecond: 15 },
   // Maki: fully awakened Heavenly Restriction — stamina gauge like Toji.
-  maki: { id: 'maki', accent: '#3fae6a', walkScale: 1.08, damageScale: 1.04, maxHp: 2650, faction: '天与咒缚', passiveRegenHpPerSecond: 0, energyRegenPerSecond: 20 },
-  megumi: { id: 'megumi', accent: '#4a6fd8', walkScale: 1.02, damageScale: 0.98, maxHp: 2450, faction: '咒术师', passiveRegenHpPerSecond: 0, energyRegenPerSecond: 16.5 },
-  nobara: { id: 'nobara', accent: '#ff8a4a', walkScale: 1.04, damageScale: 1.0, maxHp: 2400, faction: '咒术师', passiveRegenHpPerSecond: 0, energyRegenPerSecond: 15.5 },
-  yuki: { id: 'yuki', accent: '#ffd94d', walkScale: 1.03, damageScale: 1.06, maxHp: 2600, faction: '咒术师', passiveRegenHpPerSecond: 0, energyRegenPerSecond: 16 },
-  // Higuruma: tired lawyer, HP2500, gavel mid-range heavy posture.
-  higuruma: { id: 'higuruma', accent: '#e8c85e', walkScale: 1.0, damageScale: 1.02, maxHp: 2500, faction: '咒术师', passiveRegenHpPerSecond: 0, energyRegenPerSecond: 15.5 },
+  maki: { id: 'maki', accent: '#3fae6a', walkScale: 1.08, damageScale: 1.04, maxHp: 3150, faction: '天与咒缚', passiveRegenHpPerSecond: 0, energyRegenPerSecond: 20 },
+  megumi: { id: 'megumi', accent: '#4a6fd8', walkScale: 1.02, damageScale: 0.98, maxHp: 2950, faction: '咒术师', passiveRegenHpPerSecond: 0, energyRegenPerSecond: 16.5 },
+  nobara: { id: 'nobara', accent: '#ff8a4a', walkScale: 1.04, damageScale: 1.0, maxHp: 2900, faction: '咒术师', passiveRegenHpPerSecond: 0, energyRegenPerSecond: 15.5 },
+  yuki: { id: 'yuki', accent: '#ffd94d', walkScale: 1.03, damageScale: 1.06, maxHp: 3100, faction: '咒术师', passiveRegenHpPerSecond: 0, energyRegenPerSecond: 16 },
+  // Higuruma: tired lawyer, HP3000 (v2.32 all +500), gavel mid-range heavy posture.
+  higuruma: { id: 'higuruma', accent: '#e8c85e', walkScale: 1.0, damageScale: 1.02, maxHp: 3000, faction: '咒术师', passiveRegenHpPerSecond: 0, energyRegenPerSecond: 15.5 },
 
 };
 

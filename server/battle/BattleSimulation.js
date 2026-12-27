@@ -137,6 +137,7 @@ class Fighter {
     this.yukiFormTicks = 0;
     // v2.29 Higuruma: 罪状 on the victim, 处刑人之剑 on Higuruma.
     this.crimeCharges = 0; this.crimeOwner = null; this.crimeIdleTicks = 0;
+    this.uppercutHoming = null; // 虎杖L吸附升龙 {targetSlot,phase,flyTicks,strikeTick,aimX,aimY,locked,broken}
     this.executionerSword = false;
   }
 
@@ -907,9 +908,19 @@ class BattleSimulation {
       }
     } else if (state === 'skill' && fighter.skillDef) {
       const def = fighter.skillDef;
-      if (stateTick >= def.startup + def.active + def.recovery) {
+      // 虎杖L吸附升龙: 总时长随飞行距离浮动，升龙判定后
+      // 命中/防住收招17f、落空收招28f（可被确反）。
+      const homing = def.homingUppercut ? fighter.uppercutHoming : null;
+      const total = homing && homing.phase === 'rise'
+        ? homing.strikeTick + def.homingUppercut.strikeActive
+          + (fighter.skillHits > 0
+            ? def.homingUppercut.hitRecovery
+            : def.homingUppercut.whiffRecovery)
+        : def.startup + def.active + def.recovery;
+      if (stateTick >= total) {
         fighter.skillId = null;
         fighter.skillDef = null;
+        fighter.uppercutHoming = null;
         fighter.fsm.transition(fighter.grounded ? 'idle' : 'jump');
       }
     } else if (state === 'dash' && stateTick >= FIGHTER.dashTicks) {
@@ -948,7 +959,18 @@ class BattleSimulation {
       return;
     }
     if (!fighter.fsm.isNeutral) return;
-    if (opponent.x !== fighter.x) {
+    // v2.32 移动朝向: 向哪走就面向哪（后退转身跑，不再倒退走），
+    // 空中移动同样。例外: 按防御（下）时面向敌人保证格挡成立；
+    // 无方向输入站立时面向敌人；空中无输入保持当前朝向。
+    // 攻击/技能期间朝向锁定（上方前摇微调一次除外，出手后不追踪）。
+    const moveDir = fighter.input.left ? -1 : fighter.input.right ? 1 : 0;
+    if (fighter.input.down && fighter.grounded) {
+      if (opponent.x !== fighter.x) {
+        fighter.facing = opponent.x > fighter.x ? 1 : -1;
+      }
+    } else if (moveDir) {
+      fighter.facing = moveDir;
+    } else if (fighter.grounded && opponent.x !== fighter.x) {
       fighter.facing = opponent.x > fighter.x ? 1 : -1;
     }
   }
@@ -1437,12 +1459,20 @@ class BattleSimulation {
           // Rooted charge (Yuta H): no drift, no fall, inputs ignored.
           fighter.vx = 0;
           fighter.vy = 0;
+        } else if (def.homingUppercut && fighter.uppercutHoming) {
+          this.#steerUppercut(fighter, def);
         } else if (def.id === 'maki-sky-step' && !fighter.grounded) {
           fighter.vx = fighter.facing * 12;
           fighter.vy = Math.min(fighter.vy + 0.4, 11); // 踏行俯冲
+        } else if (def.id === 'kashimo-thunder-dash'
+          && fighter.fsm.stateTick >= def.startup
+          && fighter.fsm.stateTick < def.startup + def.active) {
+          // 电荷释放: lightning dash-through, ground or air.
+          fighter.vx = fighter.facing * 13.5;
+          if (!fighter.grounded) fighter.vy = Math.min(fighter.vy, 0.4);
         } else if (def.id === 'sukuna-spiderweb' && !fighter.grounded) {
-          fighter.vx = fighter.facing * 5.5;
-          fighter.vy = Math.max(fighter.vy, 12); // diving slash
+          fighter.vx = fighter.facing * 7.5;
+          fighter.vy = Math.max(fighter.vy, 15); // 俯冲斩网
         } else if (fighter.grounded) {
           // 升龙踏步突进只在前摇推进，起跳后不再滑行。
           const stepWindow = def.id === 'yuji-soul-punch'
@@ -1458,12 +1488,17 @@ class BattleSimulation {
       }
     }
 
-    if (fighter.gravityState === 'float' && !fighter.grounded && !fighter.chargingArmor) {
+    const uppercutFlying = state === 'skill' && fighter.skillDef?.homingUppercut
+      && fighter.uppercutHoming
+      && ['charge', 'fly'].includes(fighter.uppercutHoming.phase);
+    if (fighter.gravityState === 'float' && !fighter.grounded && !fighter.chargingArmor
+      && !uppercutFlying) {
       fighter.vy = Math.min(fighter.vy, -1.6); // 浮空上飘失控
     }
     // Gravity (air attacks float a little, anime-style). An armored
     // charge hangs perfectly still even if started mid-air.
-    if (!fighter.chargingArmor && (!fighter.grounded || fighter.vy < 0)) {
+    if (!fighter.chargingArmor && !uppercutFlying
+      && (!fighter.grounded || fighter.vy < 0)) {
       const floaty = (state === 'attack' || state === 'skill') && !fighter.grounded;
       fighter.vy = Math.min(
         fighter.vy + FIGHTER.gravity * (floaty ? 0.65 : 1),
@@ -1477,6 +1512,11 @@ class BattleSimulation {
     const wasStanding = fighter.grounded && fighter.platformId;
     fighter.x += fighter.vx;
     fighter.y += fighter.vy;
+    if (uppercutFlying && fighter.uppercutHoming.phase === 'fly'
+      && fighter.y > ARENA.groundY - 2) {
+      fighter.y = ARENA.groundY - 2; // 贴地飞扑不触发落地取消
+      fighter.vy = Math.min(fighter.vy, 0);
+    }
     fighter.x = Math.max(ARENA.minX, Math.min(ARENA.maxX, fighter.x));
 
     // Walked / pushed off a platform edge (or it broke): start falling.
@@ -1492,7 +1532,7 @@ class BattleSimulation {
     }
     // Landing: one-way platforms first (falling onto the top surface),
     // then the arena floor. Rising through a platform never collides.
-    if (fighter.vy > 0 && fighter.dropTicks <= 0) {
+    if (fighter.vy > 0 && fighter.dropTicks <= 0 && !uppercutFlying) {
       const surf = this.platforms
         .filter((pl) => pl.alive && fighter.x >= pl.x1 - 8 && fighter.x <= pl.x2 + 8
           && prevY <= pl.y + 1 && fighter.y >= pl.y)
@@ -1549,6 +1589,10 @@ class BattleSimulation {
     } else if (state === 'attack' && fighter.attackId && attackFor(fighter.characterId, fighter.attackId, fighter.attackSpeedActive).air) {
       fighter.attackId = null;
       fighter.fsm.transition('idle');
+    } else if (state === 'skill' && fighter.skillDef?.homingUppercut
+      && fighter.uppercutHoming?.phase === 'rise') {
+      // 升龙落空落地不取消收招：后摇打满，可被确反。
+      fighter.vx *= 0.5;
     } else if (state === 'skill') {
       // 蜘蛛之网空中下坠斩落地: 斩网冲击波 + 残留斩网。
       if (fighter.skillDef?.id === 'sukuna-spiderweb') {
@@ -1666,6 +1710,36 @@ class BattleSimulation {
    */
   #applyDamage(attacker, defender, attack, blocked, opts = {}) {
     const source = opts.source || 'skill';
+    // 消韧分级 (hitstun tiers): small skills stun about like a
+    // normal (short, escapable), L specials mid, ultimates/domains
+    // keep their long control. Bind/root skills are exempt.
+    //   平A: 25-36f (unchanged) | 小技能U/I: <=26f, 防<=13f
+    //   L大技能: <=34f, 防<=16f | 奥义H: >=40f, 防>=20f | 领域: 不变
+    const BIND_EXEMPT = ['nanami-tie-bind', 'yuki-garuda-bind',
+      'toji-chain', 'higuruma-adjourn'];
+    if (source !== 'normal' && source !== 'domain'
+      && !BIND_EXEMPT.includes(attack.id)
+      && attack.hitstun !== undefined) {
+      const isUlt = source === 'ultimate' || attack.kind === 'ultimate';
+      const isSpecial = attack.kind === 'special'
+        || (attack.cost || 0) >= 30;
+      attack = { ...attack };
+      if (isUlt) {
+        attack.hitstun = Math.max(40, attack.hitstun);
+        attack.blockstun = Math.max(20, attack.blockstun || 0);
+      } else if (isSpecial) {
+        attack.hitstun = Math.min(34, attack.hitstun);
+        attack.blockstun = Math.min(16, attack.blockstun || 16);
+        attack.knockback = Math.sign(attack.knockback || 0)
+          * Math.min(9.5, Math.abs(attack.knockback || 0));
+      } else {
+        attack.hitstun = Math.min(26, attack.hitstun);
+        attack.blockstun = Math.min(13, attack.blockstun || 13);
+        attack.knockback = Math.sign(attack.knockback || 0)
+          * Math.min(7.5, Math.abs(attack.knockback || 0));
+        if ((attack.launch || 0) < -9) attack.launch = -9;
+      }
+    }
     const dir = opts.dir !== undefined ? opts.dir : attacker.facing;
     const impactX = opts.x !== undefined ? opts.x : defender.x - dir * 24;
     const impactY = opts.y !== undefined ? opts.y : defender.y - 92;
@@ -1952,8 +2026,25 @@ class BattleSimulation {
       const stacks = attacker.status.get(stackId)?.stackCount || 0;
       const consumes = (attacker.characterId === 'kashimo' && attack.kind === 'special')
         || (attacker.characterId === 'jogo' && stacks >= 5 && attack.kind !== 'ultimate');
-      if (consumes && stacks > 0) {
-        const bonus = stacks * 24;
+      if (attacker.characterId === 'kashimo'
+        && attack.id === 'kashimo-electric-discharge' && stacks > 0) {
+        // 雷电贯穿: burn up to 3 charge, +28 each, chain arcs.
+        const used = Math.min(3, stacks);
+        const bonus = used * 28;
+        defender.hp = Math.max(0, defender.hp - bonus);
+        attacker.record.damageDealt += bonus;
+        defender.record.damageTaken += bonus;
+        attacker.status.remove(stackId);
+        for (let i = used; i < stacks; i += 1) {
+          attacker.status.add(stackId, { durationTicks: 600 });
+        }
+        this.events.push({
+          type: 'kashimo-chain', slot: attacker.slot,
+          defenderSlot: defender.slot, used, bonus,
+          x: impactX, y: impactY,
+        });
+      } else if (consumes && stacks > 0) {
+        const bonus = stacks * (attacker.characterId === 'kashimo' ? 30 : 24);
         defender.hp = Math.max(0, defender.hp - bonus);
         attacker.record.damageDealt += bonus;
         defender.record.damageTaken += bonus;
@@ -1964,6 +2055,16 @@ class BattleSimulation {
         });
       } else {
         attacker.status.add(stackId, { durationTicks: 600 });
+        if (attack.id === 'kashimo-lightning-staff') {
+          // 电荷标记: the staff hit brands the target, +2 charge.
+          attacker.status.add(stackId, { durationTicks: 600 });
+          this.events.push({
+            type: 'kashimo-charge-mark', slot: attacker.slot,
+            defenderSlot: defender.slot,
+            stacks: attacker.status.get(stackId)?.stackCount || 0,
+            x: impactX, y: impactY,
+          });
+        }
       }
     }
     if (defender.characterId === 'yuta') {
@@ -2324,6 +2425,7 @@ class BattleSimulation {
     fighter.skillDef = def;
     fighter.skillExecuted = false;
     fighter.skillHits = 0;
+    fighter.webHitStage = 0; fighter.webStageShown = 0;
     fighter.skillKind = kind;
     fighter.skillVariant = (!fighter.grounded && fighter.input.down
       && ['skill1', 'skill2'].includes(kind)) ? 'dive' : null;
@@ -2335,6 +2437,28 @@ class BattleSimulation {
     if (kind !== 'rct') fighter.record.skillsUsed += 1;
     if (kind === 'domain') fighter.record.domainUsed = true;
     if (kind === 'awakening') fighter.record.awakeningUsed = true;
+    if (def.homingUppercut) {
+      // 吸附锁定: 860px内最近敌人（空中/平台上也锁）；超距不锁，
+      // 朝前方直飞扑空，落空大后摇。
+      const foe = this.nearestEnemy(fighter);
+      const dist = foe ? Math.hypot(foe.x - fighter.x, foe.y - fighter.y) : Infinity;
+      const locked = Boolean(foe && foe.hp > 0 && dist <= def.homingUppercut.range);
+      if (locked && foe.x !== fighter.x) {
+        fighter.facing = foe.x > fighter.x ? 1 : -1;
+      }
+      fighter.uppercutHoming = {
+        targetSlot: locked ? foe.slot : null,
+        phase: 'charge', flyTicks: 0, strikeTick: null,
+        aimX: locked ? foe.x : fighter.x + fighter.facing * 520,
+        aimY: locked ? foe.y : fighter.y,
+        locked, broken: false,
+      };
+      this.events.push({ type: 'uppercut-lock', slot: fighter.slot,
+        targetSlot: fighter.uppercutHoming.targetSlot, locked,
+        x: fighter.x, y: fighter.y,
+        tx: locked ? foe.x : fighter.uppercutHoming.aimX,
+        ty: locked ? foe.y : fighter.uppercutHoming.aimY });
+    }
     this.events.push({
       type: 'skill-start', slot: fighter.slot, kind, skillId: def.id,
       name: def.name, nameEn: def.nameEn, effect: def.effect, sound: def.sound,
@@ -2754,12 +2878,25 @@ class BattleSimulation {
       default: {
         // melee / aoe resolve through #resolveSkillHits; execute
         // hooks only add movement / zones / presentation events.
-        if (def.id === 'yuji-soul-punch' && fighter.grounded) {
-          fighter.vy = -12.5; // 冲天升龙: 本体随拳压升空
-          fighter.vx = fighter.facing * 3.2;
-          fighter.y = Math.min(fighter.y, ARENA.groundY - 2);
-          this.events.push({ type: 'uppercut-rise', slot: fighter.slot,
-            x: fighter.x + fighter.facing * 60, y: fighter.y });
+        if (def.homingUppercut && fighter.uppercutHoming) {
+          // 蓄力结束 -> 吸附飞扑: 初速朝锁定点，之后每帧修正轨迹。
+          const homing = fighter.uppercutHoming;
+          homing.phase = 'fly';
+          const foe = homing.targetSlot
+            ? this.fighters[homing.targetSlot - 1] : null;
+          const tx = foe && homing.locked ? foe.x : homing.aimX;
+          const ty = foe && homing.locked ? foe.y - 6 : homing.aimY;
+          const dx = tx - fighter.x; const dy = ty - fighter.y;
+          const len = Math.max(1, Math.hypot(dx, dy));
+          const sp = def.homingUppercut.speed * 0.6;
+          fighter.vx = (dx / len) * sp;
+          fighter.vy = (dy / len) * sp;
+          if (fighter.grounded) fighter.y = Math.min(fighter.y, ARENA.groundY - 2);
+          fighter.platformId = null;
+          fighter.floorY = ARENA.groundY;
+          this.events.push({ type: 'uppercut-fly', slot: fighter.slot,
+            targetSlot: homing.targetSlot, locked: homing.locked,
+            x: fighter.x, y: fighter.y, tx, ty });
         }
         if (def.id === 'yuki-star-punch') {
           const fromX = fighter.x;
@@ -2871,6 +3008,77 @@ class BattleSimulation {
     }
   }
 
+  /**
+   * 虎杖L吸附升龙飞行: 每帧朝目标面前修正速度（转向混合0.38），
+   * 敌人移动/跳跃/平台上都能追；目标替身/瞬步无敌或死亡则断吸附，
+   * 朝原锁定点直飞扑空。到面前（或飞行超时）触发升龙判定。
+   */
+  #steerUppercut(fighter, def) {
+    const homing = fighter.uppercutHoming;
+    const cfg = def.homingUppercut;
+    if (homing.phase === 'charge') {
+      fighter.vx = 0;
+      if (!fighter.grounded) fighter.vy *= 0.7; // 空中蓄力悬停下沉
+      const foe = homing.targetSlot ? this.fighters[homing.targetSlot - 1] : null;
+      if (foe && homing.locked && foe.hp > 0 && foe.x !== fighter.x) {
+        fighter.facing = foe.x > fighter.x ? 1 : -1;
+      }
+      return;
+    }
+    if (homing.phase === 'rise') {
+      fighter.vx *= 0.97;
+      return;
+    }
+    // phase === 'fly'
+    homing.flyTicks += 1;
+    const foe = homing.targetSlot ? this.fighters[homing.targetSlot - 1] : null;
+    if (homing.locked && foe) {
+      const escaped = foe.hp <= 0 || foe.active === false
+        || foe.substitutionInvulnTicks > 0 || foe.invulnTicks > 0
+        || foe.dashInvuln || foe.skillInvuln;
+      if (escaped) {
+        homing.locked = false;
+        homing.broken = true;
+        this.events.push({ type: 'uppercut-lock-break', slot: fighter.slot,
+          targetSlot: foe.slot, x: fighter.x, y: fighter.y });
+      } else {
+        const dir = foe.x >= fighter.x ? 1 : -1;
+        homing.aimX = foe.x - dir * 76; // 飞到敌人面前
+        homing.aimY = Math.min(foe.y - 6, ARENA.groundY - 26);
+        fighter.facing = dir;
+      }
+    }
+    const dx = homing.aimX - fighter.x;
+    const dy = homing.aimY - fighter.y;
+    const distAim = Math.hypot(dx, dy);
+    const distFoe = foe && homing.locked
+      ? Math.hypot(foe.x - fighter.x, (foe.y - 70) - (fighter.y - 70))
+      : Infinity;
+    const arrive = distAim <= 36 || distFoe <= cfg.strikeRange
+      || homing.flyTicks >= cfg.maxFlyTicks;
+    if (arrive) {
+      homing.phase = 'rise';
+      homing.strikeTick = fighter.fsm.stateTick;
+      if (foe && homing.locked && foe.x !== fighter.x) {
+        fighter.facing = foe.x > fighter.x ? 1 : -1;
+      }
+      fighter.vy = -12.5; // 升龙冲天
+      fighter.vx = fighter.facing * 3.2;
+      fighter.platformId = null;
+      fighter.floorY = ARENA.groundY;
+      this.events.push({ type: 'uppercut-rise', slot: fighter.slot,
+        targetSlot: homing.targetSlot, locked: homing.locked,
+        broken: homing.broken, flyTicks: homing.flyTicks,
+        x: fighter.x + fighter.facing * 60, y: fighter.y });
+      return;
+    }
+    const len = Math.max(1, distAim);
+    const desiredVx = (dx / len) * cfg.speed;
+    const desiredVy = (dy / len) * cfg.speed;
+    fighter.vx += (desiredVx - fighter.vx) * 0.38;
+    fighter.vy += (desiredVy - fighter.vy) * 0.38;
+  }
+
   #resolveSkillHits() {
     for (const attacker of this.fighters) {
       if (attacker.hp <= 0 || attacker.active === false) continue;
@@ -2879,11 +3087,35 @@ class BattleSimulation {
       if (def.type !== 'melee' && def.type !== 'aoe') continue;
       const t = attacker.fsm.stateTick;
       if (t < def.startup || t >= def.startup + def.active) continue;
+      // 吸附升龙飞行途中无判定，到面前升龙的9f才是打击窗。
+      if (def.homingUppercut) {
+        const homing = attacker.uppercutHoming;
+        if (!homing || homing.phase !== 'rise' || homing.strikeTick === null
+          || t < homing.strikeTick
+          || t >= homing.strikeTick + def.homingUppercut.strikeActive) continue;
+      }
       const maxHits = def.maxHits || 1;
       if (attacker.skillHits >= maxHits) continue;
       const interval = def.multiHitInterval || def.active;
       if (t < def.startup + attacker.skillHits * interval) continue;
-      const box = HitboxSystem.hitbox(attacker, def);
+      // 蜘蛛之网三段扩张: 判定逐段变宽变高，终段斩柱冲天；
+      // 每段最多命中一次（远处敌人只吃得到蔓延到的那一段）。
+      let webStage = 0;
+      let boxDef = def;
+      if (def.webStages) {
+        webStage = Math.min(def.webStages.length,
+          Math.floor((t - def.startup) / interval) + 1);
+        const st = def.webStages[webStage - 1];
+        boxDef = { ...def, hitbox: { x: 0, y: st.y, w: st.w, h: st.h } };
+        if (attacker.webStageShown < webStage) {
+          attacker.webStageShown = webStage;
+          this.events.push({ type: 'spiderweb-stage', slot: attacker.slot,
+            stage: webStage, x: attacker.x, y: ARENA.groundY,
+            radius: st.w / 2, pillar: webStage >= 3 });
+        }
+        if (attacker.webHitStage >= webStage) continue;
+      }
+      const box = HitboxSystem.hitbox(attacker, boxDef);
       if (attacker.skillPropTick !== this.tickCount) {
         attacker.skillPropTick = this.tickCount;
         this.#hitPropsAt(attacker, box.x + box.w / 2, box.y + box.h / 2,
@@ -2900,13 +3132,19 @@ class BattleSimulation {
         ? inBox
         : [inBox.reduce((a, b) => (Math.abs(a.x - attacker.x) <= Math.abs(b.x - attacker.x) ? a : b))];
       attacker.skillHits += 1;
+      if (webStage) attacker.webHitStage = webStage;
       if (def.id === 'jogo-volcano-eruption') {
         const empowered = this.#consumeHeat(attacker);
-        this.#addLavaPool(attacker, attacker.x, empowered ? 260 : 200, 360);
+        this.#addLavaPool(attacker, attacker.x, empowered ? 320 : 255, 420);
       }
-      // 蜘蛛之网末段斩: 更重 + 高击飞（前两段 52，末段 68）。
-      const hitDef = def.id === 'sukuna-spiderweb' && attacker.skillHits >= 3
-        ? { ...def, damage: 68, launch: -15, knockback: 8.5, hitstun: 36 }
+      // 蜘蛛之网分段伤害: 48 / 56 / 终段斩柱 84 高击飞。
+      const webSt = def.webStages && webStage ? def.webStages[webStage - 1] : null;
+      const hitDef = webSt
+        ? { ...def, damage: webSt.damage,
+          launch: webSt.launch ?? def.launch,
+          knockback: webSt.knockback ?? def.knockback,
+          hitstun: webSt.hitstun ?? def.hitstun,
+          blockstun: webSt.blockstun ?? def.blockstun }
         : def.id === 'maki-playful-cloud' && attacker.skillHits >= 3
           ? { ...def, damage: 115, launch: -14, knockback: 10, hitstun: 38 }
           : def;
@@ -3690,9 +3928,9 @@ class BattleSimulation {
         if (pl.fromDomain && foe.domainImmune) continue;
         if (foe.hp > 0 && foe.grounded && Math.abs(foe.y - (pl.y ?? ARENA.groundY)) < 12 && Math.abs(foe.x - pl.x) < pl.radius
           && foe.invulnTicks <= 0) {
-          foe.hp = Math.max(1, foe.hp - 14); // 灼伤不致死
+          foe.hp = Math.max(1, foe.hp - 17); // 灼伤不致死 (v2.32 14->17)
           foe.postureIdleTicks = 0;
-          this.events.push({ type: 'lava-burn', slot: owner.slot, x: foe.x, y: foe.y - 20, damage: 14 });
+          this.events.push({ type: 'lava-burn', slot: owner.slot, x: foe.x, y: foe.y - 20, damage: 17 });
         }
       }
       if (owner.hp > 0 && owner.grounded && Math.abs(owner.y - (pl.y ?? ARENA.groundY)) < 12 && Math.abs(owner.x - pl.x) < pl.radius) {
@@ -4072,9 +4310,9 @@ class BattleSimulation {
       case 'jogo-magma-fist': { // 地底喷发: 敌人脚下延迟柱+池
         const empowered = this.#consumeHeat(fighter);
         this.pendingEruptions.push({ ownerSlot: fighter.slot,
-          x: foe ? foe.x : fighter.x + fighter.facing * 220, delayTicks: 36,
-          damage: empowered ? 310 : 240, radius: empowered ? 165 : 130,
-          kind: 'magma-pillar', leavePool: empowered ? 170 : 130 });
+          x: foe ? foe.x : fighter.x + fighter.facing * 220, delayTicks: 30,
+          damage: empowered ? 355 : 275, radius: empowered ? 195 : 165,
+          kind: 'magma-pillar', leavePool: empowered ? 220 : 175 });
         this.events.push({ type: 'eruption-warn', slot: fighter.slot, x: foe ? foe.x : fighter.x, y: ARENA.groundY });
         break;
       }
@@ -4583,18 +4821,20 @@ class BattleSimulation {
     this.#addWebZone(fighter, fighter.x,
       def?.webZone?.radius || 250, def?.webZone?.durationTicks || 150);
     this.events.push({ type: 'spiderweb-land', slot: fighter.slot,
-      x: fighter.x, y: ARENA.groundY, radius: 270 });
+      x: fighter.x, y: ARENA.groundY, radius: 340 });
+    this.events.push({ type: 'spiderweb-stage', slot: fighter.slot,
+      stage: 3, x: fighter.x, y: ARENA.groundY, radius: 340, pillar: true });
     for (const foe of this.enemiesOf(fighter)) {
       if (foe.hp <= 0 || foe.dashInvuln || foe.skillInvuln) continue;
-      if (Math.abs(foe.x - fighter.x) > 270 || foe.y < ARENA.groundY - 190) continue;
+      if (Math.abs(foe.x - fighter.x) > 340 || foe.y < ARENA.groundY - 250) continue;
       const blocked = CombatSystem.isBlocking(foe, fighter);
       this.#applyDamage(fighter, foe, {
-        id: 'sukuna-spiderweb-land', kind: 'special', damage: 125,
-        hitstun: 32, blockstun: 16, knockback: 8, launch: -13,
+        id: 'sukuna-spiderweb-land', kind: 'special', damage: 140,
+        hitstun: 34, blockstun: 17, knockback: 9, launch: -15,
       }, blocked, { source: 'melee-skill',
         dir: foe.x >= fighter.x ? 1 : -1, x: foe.x, y: foe.y - 80 });
     }
-    this.#hitPropsAt(fighter, fighter.x, ARENA.groundY - 40, 270, 125, 'melee-skill');
+    this.#hitPropsAt(fighter, fighter.x, ARENA.groundY - 40, 340, 140, 'melee-skill');
   }
 
   #updatePending() {
@@ -5129,6 +5369,13 @@ class BattleSimulation {
         gravityState: f.gravityState,
         comboDamage: f.combo.totalDamage,
         skillId: f.skillId,
+        uppercutHoming: f.skillId === 'yuji-soul-punch' && f.uppercutHoming
+          ? { phase: f.uppercutHoming.phase,
+            targetSlot: f.uppercutHoming.targetSlot,
+            locked: f.uppercutHoming.locked,
+            aimX: Math.round(f.uppercutHoming.aimX),
+            aimY: Math.round(f.uppercutHoming.aimY) }
+          : null,
         cooldowns: f.skills.cooldownSnapshot(this.tickCount),
         buffs: {
           superArmor: f.chargingArmor,
@@ -5176,7 +5423,7 @@ class BattleSimulation {
       })),
       webZones: this.webZones.map((z) => ({
         ownerSlot: z.ownerSlot, x: Math.round(z.x), radius: z.radius,
-        remainingTicks: z.remainingTicks,
+        remainingTicks: z.remainingTicks, durationTicks: 180,
       })),
       summons: this.summons.map((m) => ({
         id: m.id, ownerSlot: m.ownerSlot, kind: m.kind, spiritType: m.spiritType,
