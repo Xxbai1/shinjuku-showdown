@@ -1,3 +1,6 @@
+（已停用）
+
+
 # Jujutsu Kaisen: Shinjuku Showdown
 
 浏览器在线 1v1 格斗小游戏。两名玩家通过房间码 / 邀请链接实时联机：
